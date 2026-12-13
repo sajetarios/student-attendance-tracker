@@ -1,0 +1,83 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {assertCachedAsset}=require('./support/asset-contract');
+const fs=require('node:fs');
+const portal=fs.readFileSync('public/portal.js','utf8');
+const html=fs.readFileSync('public/portal.html','utf8');
+const worker=fs.readFileSync('public/sw.js','utf8');
+const server=fs.readFileSync('server.js','utf8');
+const route=fs.readFileSync('staff-gate-dtr-routes.js','utf8');
+
+test('Gatekeeper scanner preserves physical movement actions and adds separate verified DTR',()=>{
+ assert.match(portal,/recordTeacherGatePunch\('TIME_IN'\)/);
+ assert.match(portal,/recordTeacherGatePunch\('TIME_OUT'\)/);
+ assert.match(portal,/isTeacherPerson && user.role === 'GATE_KEEPER'/);
+ assert.match(portal,/teacherQrToken: scannedTeacher.qrToken, slot, photoVerified: true/);
+ assert.match(portal,/api\('\/api\/staff-attendance\/gatekeeper\/dtr'/);
+ for(const slot of ['AM_IN','AM_OUT','PM_IN','PM_OUT'])assert.match(portal,new RegExp('value="'+slot+'"'));
+ assert.match(portal,/if \(\$\('teacherDtrRecord'\)\) \$\('teacherDtrRecord'\)\.disabled = !verified/);
+});
+test('Gatekeeper DTR remains protected by role and school-bound photo verification',()=>{
+ assert.match(route,/requireSchoolRoles\('GATE_KEEPER'\)/);
+ assert.match(route,/req.body\?\.photoVerified!==true/);
+ assert.match(route,/teacher_photo_path IS NOT NULL/);
+ assert.match(route,/school_id=\$1 AND teacher_qr_token=\$2/);
+ assert.match(route,/ON CONFLICT DO NOTHING/);
+ assert.match(route,/INSERT INTO staff_attendance_audit/);
+ assert.match(server,/registerStaffGateDtrRoutes\(app, pool/);
+});
+test('one personal attendance table aligns official DTR with gate evidence without conflating them',()=>{
+ assert.match(html,/id="myGateRows"/);
+ assert.match(html,/Official Form 48 DTR/);
+ assert.match(html,/Physical gate scans/);
+ assert.match(html,/id="myGateFrom"/);
+ assert.match(html,/id="myGateTo"/);
+ assert.doesNotMatch(html,/id="myGateDtrDetails"/);
+ assert.doesNotMatch(html,/id="myGateDtrSlots"/);
+ assert.match(portal,/Promise\.allSettled/);
+ assert.match(portal,/api\/teacher\/my-gate-attendance/);
+ assert.match(portal,/api\/staff-attendance\/my\/dtr-history/);
+ assert.match(portal,/myStaffDtrSlots/);
+ assert.match(portal,/day\.dtr\.size/);
+ assert.match(portal,/Photo verified/);
+ assert.match(portal,/DTR unavailable/);
+ assert.match(portal,/No gate scan/);
+ assert.match(html,/Missing lunch scans, OB, and uncertain movements are not guessed/);
+ assertCachedAsset(html,worker,'portal.js',{minimumVersion:203});
+ assertCachedAsset(html,worker,'portal.css');
+});
+test('personal DTR history rejects non-self queries and returns only verified four-slot events',()=>{
+ const start=route.indexOf("app.get('/api/staff-attendance/my/dtr-history'");
+ const end=route.indexOf('// School Admin only:',start);
+ assert.ok(start>0&&end>start,'History endpoint registered before admin routes');
+ const block=route.slice(start,end);
+ assert.match(block,/requireSchoolRoles\('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'\)/);
+ assert.match(block,/school_id=\$1 AND staff_user_id=\$2/);
+ assert.match(block,/req\.auth\.schoolId,req\.auth\.userId,from,to/);
+ assert.match(block,/verification_status='VERIFIED'/);
+ assert.match(block,/event_kind='DTR_SLOT'/);
+ assert.match(block,/31\*86400000/);
+ assert.doesNotMatch(block,/req\.query\?\.staffUserId|req\.query\?\.teacherUserId/);
+});
+
+test('private staff gate QR opens a large, keyboard-accessible preview without recording attendance',()=>{
+  const css=fs.readFileSync('public/my-gate-insights.css','utf8');
+  assert.match(html,/id="adminStaffBadgeExpand"[^>]*aria-haspopup="dialog"/);
+  assert.match(html,/id="staffGateBadgeModal"[^>]*role="dialog"[^>]*aria-modal="true"/);
+  assert.match(html,/id="staffGateBadgeLargeImage"/);
+  assert.match(html,/id="staffGateBadgeClose"/);
+  assert.match(portal,/function openStaffGateBadgePreview\(trigger\)/);
+  assert.match(portal,/function closeStaffGateBadgePreview\(\)/);
+  assert.match(portal,/openStaffGateBadgePreview\(button\)/);
+  assert.match(portal,/img\.getAttribute\('src'\)/);
+  assert.match(portal,/if \(event\.key === 'Escape'\)/);
+  assert.match(portal,/if \(event\.target === event\.currentTarget\) closeStaffGateBadgePreview\(\)/);
+  const section=portal.slice(portal.indexOf('function openStaffGateBadgePreview'),portal.indexOf("  $('myGateApply')"));
+  assert.doesNotMatch(section,/\/api\/staff-attendance\/gatekeeper\/dtr|\/api\/staff-attendance\/gatekeeper\/record|\/api\/staff-attendance\/my\/dtr-history/);
+  assert.match(css,/\.staff-gate-badge-modal\{position:fixed/);
+  assert.match(css,/\.staff-gate-badge-large-image\{display:block/);
+  assert.match(css,/#staffGateBadgeModal\[hidden\]/);
+  assertCachedAsset(html,worker,'portal.js',{minimumVersion:223});
+  assertCachedAsset(html,worker,'my-gate-insights.css',{minimumVersion:3});
+});

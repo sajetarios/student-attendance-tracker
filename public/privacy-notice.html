@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Data Privacy Notice (RA 10173) · Attendigo</title>
+  <link rel="stylesheet" href="/portal.css">
+  <link rel="stylesheet" href="/responsive.css">
+  <link rel="stylesheet" href="/comfort-ui.css?v=0.8.8">
+  <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
+  <link rel="apple-touch-icon" href="/assets/attendigo-apple-touch-icon.png?v=3">
+  <link rel="stylesheet" href="/attendigo-brand.css?v=2">
+  <link rel="stylesheet" href="/attendigo-brand-refresh.css?v=5">
+  <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/typography.css?v=1">
+  <style>
+    body.privacy-page { background: #f0f4f9; color: #142b45; margin: 0; padding: clamp(16px, 4vw, 40px); line-height: 1.6; }
+    .privacy-card { max-width: 820px; margin: 0 auto; background: #fff; border: 1px solid #dce5ef; border-radius: 20px; padding: clamp(20px, 4vw, 40px); box-shadow: 0 12px 40px rgba(16, 39, 92, 0.06); }
+    .privacy-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .privacy-brand img { width: 44px; height: 44px; object-fit: contain; }
+    .privacy-brand strong { display: block; font-size: 20px; color: #10275c; }
+    .privacy-brand span { display: block; font-size: 13px; color: #43576f; }
+    .privacy-card h1 { font-size: clamp(24px, 3.5vw, 30px); margin: 0 0 8px; color: #10275c; }
+    .privacy-card h2 { font-size: 18px; margin: 24px 0 8px; color: #142b45; border-top: 1px solid #e4ecf5; padding-top: 16px; }
+    .privacy-card p, .privacy-card li { color: #243b55; font-size: 15px; }
+    .privacy-card ul { padding-left: 20px; }
+    .privacy-meta { font-size: 13px; color: #43576f; margin-bottom: 18px; }
+    .privacy-actions { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .privacy-actions a { display: inline-flex; align-items: center; padding: 10px 16px; border-radius: 10px; background: #10275c; color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; }
+    .privacy-actions a.secondary { background: #eef4fb; color: #10275c; border: 1px solid #c9d9ec; }
+    .privacy-card :focus-visible { outline: 3px solid #205ea4; outline-offset: 2px; }
+  </style>
+</head>
+<body class="privacy-page">
+  <a class="skip-link" href="#privacyMain" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;">Skip to main content</a>
+  <main id="privacyMain" class="privacy-card">
+    <div class="privacy-brand">
+      <img src="/assets/attendigo-favicon.png?v=3" alt="" width="44" height="44">
+      <div>
+        <strong>Attendigo</strong>
+        <span>Philippine Data Privacy Act (RA 10173) Notice</span>
+      </div>
+    </div>
+    <h1>Data Privacy Notice</h1>
+    <p class="privacy-meta">Policy Version: <code>ra10173-v1</code> · Effective Date: December 2026</p>
+
+    <p>Attendigo processes personal and sensitive personal information strictly on behalf of participating educational institutions (Personal Information Controllers) in compliance with Republic Act No. 10173 (Data Privacy Act of 2012), its Implementing Rules and Regulations, and applicable Department of Education (DepEd) and National Privacy Commission (NPC) issuances.</p>
+
+    <h2>1. Information We Collect</h2>
+    <ul>
+      <li><strong>Learner records:</strong> Learner Reference Number (LRN), school student ID, full name, grade level, section, sex, birth date, home address, guardian/parent names and contact numbers, enrollment status, official attendance logs, and academic grading records required for DepEd SF1, SF2, and SF9 reporting.</li>
+      <li><strong>Parent and guardian accounts:</strong> Full name, mobile number, relationship to the learner, login username, and school-approved parent-learner link status.</li>
+      <li><strong>School personnel records:</strong> Name, role, department, class assignments, daily time records (CS Form No. 48), official business, and leave filings.</li>
+      <li><strong>Security and audit telemetry:</strong> Authentication session metadata, role-based access actions, and append-only audit logs required to protect records against unauthorized access.</li>
+    </ul>
+
+    <h2>2. Purpose and Lawful Basis of Processing</h2>
+    <p>Data is processed solely to deliver authorized school attendance monitoring, DepEd official form generation, learner progress reporting, parent communication, and personnel attendance administration under statutory educational obligations and documented school/parent consent. Attendigo never sells, rents, or uses learner or personnel data for advertising.</p>
+
+    <h2>3. Data Protection, Isolation, and Offline Storage</h2>
+    <ul>
+      <li>Each school's records are logically isolated by school tenant identifiers, role-based access control, and database Row-Level Security (RLS).</li>
+      <li>Sensitive credentials use per-user cryptographic hashing and HttpOnly, Secure, SameSite session cookies.</li>
+      <li>Offline snapshots stored on authorized school devices are encrypted with AES-256-GCM and bound to device-scoped keys, automatically revoked on sign-out or session expiration.</li>
+      <li>Automated database backups are encrypted prior to offsite storage and verified through restoration drills.</li>
+    </ul>
+
+    <h2>4. Retention and Disposal</h2>
+    <p>Academic, attendance, and official DepEd records are retained in accordance with each school's and DepEd's official retention schedule. Temporary operational sessions and transient sync caches expire automatically. Upon verified administrative request or school exit, non-statutory personal identifiers may be anonymized or erased under audited procedures.</p>
+
+    <h2>5. Rights of Data Subjects</h2>
+    <p>Under RA 10173, learners, parents/guardians, and school personnel have the right to be informed, to access their personal data (Data Subject Access Request), to object to unauthorized processing, to rectify inaccurate entries, to request erasure or blocking where legally applicable, and to lodge a complaint with the National Privacy Commission. Submit requests through your school's designated Data Protection Officer (DPO) or School Administrator.</p>
+
+    <h2>6. Breach Notification</h2>
+    <p>In the event of a personal data breach requiring mandatory notification under NPC Circular 16-03, Attendigo maintains a formal breach incident register and notifies affected schools, data subjects, and the National Privacy Commission within seventy-two (72) hours of discovery.</p>
+
+    <div class="privacy-actions">
+      <a href="/portal-login.html">Back to Sign In</a>
+      <a class="secondary" href="/parent-register.html">Parent Registration</a>
+    </div>
+  </main>
+</body>
+</html>

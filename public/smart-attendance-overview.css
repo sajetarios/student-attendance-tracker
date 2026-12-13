@@ -1,0 +1,176 @@
+/* Compact school-wide attendance triage, separate from official Form 48 printing. */
+.smart-attendance-overview{margin:14px 0 20px;padding:15px;border:1px solid var(--border-color,#d4e0eb);border-radius:13px;background:var(--surface,#fff);min-width:0;color:inherit}
+.smart-attendance-head{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:13px}
+.smart-attendance-head h4{margin:0 0 5px;font-size:17px;font-weight:750}
+.smart-attendance-head p{margin:0;max-width:600px;font-size:12px;line-height:1.5;color:var(--text-muted,#65758a)}
+.smart-attendance-date-control{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.smart-attendance-date-control label{display:grid;gap:5px;font-size:12px;font-weight:650}
+.smart-attendance-date-control input,.smart-attendance-hours-grid input{min-width:0;min-height:40px;width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border-color,#bdd0df);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit}
+.smart-attendance-date-control button{min-height:40px}
+.smart-attendance-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0 11px}
+.smart-attendance-counts>div{display:grid;gap:6px;padding:12px;border:1px solid var(--border-color,#d4e0eb);border-radius:9px;background:var(--surface-secondary,#f7f9fc);min-width:0}
+.smart-attendance-counts span{font-size:12px;color:var(--text-muted,#64748b);line-height:1.35}
+.smart-attendance-counts strong{font-size:22px;font-variant-numeric:tabular-nums}
+#smartAttendanceStatus{margin:10px 0;font-size:12px;line-height:1.5;color:var(--text-muted,#64748b)}
+#smartAttendanceStatus.is-error{color:#b42318}
+.smart-attendance-items{display:grid;gap:7px;max-height:370px;overflow-y:auto;overscroll-behavior:contain}
+.smart-attendance-person{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--border-color,#d4e0eb);border-radius:9px;padding:10px 12px;min-width:0}
+.smart-attendance-person>div{min-width:0}
+.smart-attendance-person strong{display:block;font-size:13px;overflow-wrap:anywhere}
+.smart-attendance-person p{margin:4px 0 0;font-size:12px;line-height:1.4;color:var(--text-muted,#64748b);overflow-wrap:anywhere}
+.smart-attendance-person small{display:block;font-size:11px;color:var(--text-muted,#64748b);margin-bottom:6px}
+.smart-attendance-person button{min-height:34px;white-space:nowrap}
+.smart-attendance-all-clear{margin:2px 0;color:var(--text-muted,#64748b);font-size:12px;line-height:1.5}
+.smart-attendance-other{margin-top:10px;border-top:1px solid var(--border-color,#d4e0eb)}
+.smart-attendance-other>summary,.smart-attendance-hours>summary{cursor:pointer;padding:12px 2px;list-style:none;font-weight:650;font-size:13px}
+.smart-attendance-other>summary::-webkit-details-marker,.smart-attendance-hours>summary::-webkit-details-marker{display:none}
+.smart-attendance-other>summary:focus-visible,.smart-attendance-hours>summary:focus-visible{outline:2px solid #3486d4;outline-offset:2px}
+.smart-attendance-hours{margin-top:14px;border-top:1px solid var(--border-color,#d4e0eb)}
+.smart-attendance-hours>summary{display:flex;gap:8px;justify-content:space-between;align-items:center}
+.smart-attendance-hours>summary small{font-size:12px;font-weight:400;color:var(--text-muted,#64748b)}
+.smart-attendance-hours-body>p,.smart-attendance-note{font-size:12px;line-height:1.5;color:var(--text-muted,#64748b);margin:10px 0}
+.smart-attendance-hours-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.smart-attendance-hours-grid label{display:grid;gap:5px;font-size:12px;font-weight:650;min-width:0}
+.smart-attendance-hours-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:12px 0}
+.smart-attendance-hours-actions button{min-height:39px}
+.smart-attendance-hours-actions span{font-size:12px;line-height:1.5;color:var(--text-muted,#64748b)}
+.smart-attendance-hours-actions button:disabled{opacity:.6;cursor:not-allowed}
+@media(max-width:800px){.smart-attendance-counts{grid-template-columns:repeat(3,minmax(0,1fr))}.smart-attendance-hours-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.smart-attendance-overview{padding:12px}.smart-attendance-head,.smart-attendance-date-control{display:grid;grid-template-columns:1fr;width:100%}.smart-attendance-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.smart-attendance-counts>div:last-child{grid-column:1/-1}.smart-attendance-person{align-items:stretch;flex-direction:column}.smart-attendance-person button{width:100%}}
+@media print{.smart-attendance-overview{display:none!important}}
+
+/* Keep rarely used Form 48 settings unobtrusive during daily review. */
+#form48AdvancedSettings>.form48-advanced-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 14px;padding:5px 0;cursor:pointer;list-style:none;font-size:13px;font-weight:650}
+#form48AdvancedSettings>.form48-advanced-summary::-webkit-details-marker{display:none}
+#form48AdvancedSettings>.form48-advanced-summary small{font-size:12px;color:var(--text-muted,#64748b);font-weight:400}
+#form48AdvancedSettings>.form48-advanced-summary:focus-visible{outline:2px solid #3486d4;outline-offset:3px}
+#form48AdvancedSettings[open]>.form48-advanced-summary{border-bottom:1px solid var(--border-color,#d4e0eb);padding-bottom:12px;margin-bottom:12px}
+@media print{#form48AdvancedSettings{display:none!important}}
+
+.form48-advanced-wrapper{margin:10px 0}
+.form48-advanced-wrapper>.form48-advanced-summary{border:1px solid var(--border-color,#d4e0eb);border-radius:9px;padding:12px!important;background:var(--surface,#fff)}
+.form48-advanced-wrapper>.form48-settings-panel{margin-top:8px}
+
+/* Keep Form 48 report-first: daily triage and setup expand only when needed. */
+.form48-daily-insights{margin:12px 0 3px;border:1px solid var(--border-color,#d4e0eb);border-radius:10px;min-width:0}
+.form48-daily-insights>summary{cursor:pointer;list-style:none;padding:12px 14px;font-size:13px;font-weight:650;display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.form48-daily-insights>summary::-webkit-details-marker{display:none}
+.form48-daily-insights>summary small{font-weight:400;color:var(--text-muted,#64748b)}
+.form48-daily-insights>summary:focus-visible{outline:2px solid #3486d4;outline-offset:2px}
+.form48-daily-insights .smart-attendance-overview{margin:0;border:0;border-top:1px solid var(--border-color,#d4e0eb);border-radius:0}
+.smart-hours-preset{display:grid;gap:6px;font-size:13px;font-weight:650;max-width:530px;margin:12px 0}
+.smart-hours-preset select{width:100%;min-height:42px;border:1px solid var(--border-color,#bdd0df);border-radius:8px;background:var(--surface,#fff);color:inherit;padding:8px 10px;font:inherit}
+@media print{.form48-daily-insights{display:none!important}}
+
+/* iPad Safari native dates cannot share a narrow grid track with Refresh.
+   Stack the two controls at every viewport size, never overpaint the input. */
+@media screen {
+ body.portal-page #smartAttendanceOverview .smart-attendance-head{
+  min-width:0;align-items:flex-start;gap:14px;
+ }
+ body.portal-page #smartAttendanceOverview .smart-attendance-date-control{
+  box-sizing:border-box;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-auto-rows:min-content;
+  flex:0 1 315px;
+  width:min(315px,100%);
+  max-width:100%;
+  min-width:0;
+  gap:8px;
+  align-items:stretch;
+  justify-items:stretch;
+ }
+ body.portal-page #smartAttendanceOverview .smart-attendance-date-control label{
+  display:grid;grid-template-columns:minmax(0,1fr);
+  gap:6px;min-width:0;width:100%;max-width:100%;
+ }
+ body.portal-page #smartAttendanceOverview #smartAttendanceDate{
+  display:block;
+  min-width:0!important;
+  max-width:100%!important;
+  width:100%!important;
+  height:auto;
+  min-height:44px;
+  box-sizing:border-box;
+  padding:9px 10px;
+  font-size:14px;
+  line-height:1.35;
+ }
+ body.portal-page #smartAttendanceOverview #smartAttendanceDate::-webkit-date-and-time-value{
+  min-width:0;text-align:left;
+ }
+ body.portal-page #smartAttendanceOverview #smartAttendanceRefresh{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  position:static!important;
+  width:100%;
+  max-width:100%;
+  min-width:0!important;
+  min-height:44px;
+  margin:0;
+  box-sizing:border-box;
+  white-space:normal;
+  line-height:1.3;
+ }
+}
+@media screen and (max-width:940px){
+ body.portal-page #smartAttendanceOverview .smart-attendance-head{
+  flex-direction:column;
+  align-items:stretch;
+ }
+ body.portal-page #smartAttendanceOverview .smart-attendance-date-control{
+  flex:0 0 auto;
+  width:100%;
+  max-width:100%;
+ }
+}
+
+/* Form 48 review workspace: compact and contained at phone/tablet/desktop widths. */
+@media screen{
+ body.portal-page #form48ReportCard :is(#form48GateIntelligence,#form48DailyInsights,#smartAttendanceOverview,#smartAttendanceHours,.form48-intelligence-body,.smart-attendance-hours-body,.smart-attendance-head,.smart-attendance-date-control,.smart-attendance-hours-grid,.smart-hours-preset,.form48-intelligence-controls){box-sizing:border-box;min-width:0!important;min-inline-size:0!important;max-width:100%!important}
+ body.portal-page #form48ReportCard :is(.smart-attendance-date-control,.smart-attendance-hours-grid,.smart-hours-preset,.form48-intelligence-controls,.form48-hour-inputs) :is(input,select){display:block;box-sizing:border-box!important;width:100%!important;inline-size:100%!important;min-width:0!important;min-inline-size:0!important;max-width:100%!important;max-inline-size:100%!important;min-height:44px!important;height:auto!important;font-size:16px;padding:8px}
+ body.portal-page #form48ReportCard :is(input[type=date],input[type=time])::-webkit-date-and-time-value{min-width:0;min-inline-size:0;text-align:left}
+ body.portal-page #form48ReportCard :is(.smart-attendance-hours-grid,.form48-hour-inputs) label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0!important;max-width:100%!important}
+ body.portal-page #form48ReportCard .smart-attendance-head{display:flex!important;flex-wrap:wrap;align-items:flex-end!important;gap:10px}
+ body.portal-page #form48ReportCard .smart-attendance-head>div:first-child{flex:1 1 230px;min-width:0}
+ body.portal-page #form48ReportCard :is(.smart-attendance-date-control,.form48-intelligence-controls){display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;width:100%;min-width:0}
+ body.portal-page #form48ReportCard .smart-attendance-date-control{flex:1 1 330px;max-width:440px!important}
+ body.portal-page #form48ReportCard :is(.smart-attendance-date-control,.form48-intelligence-controls) label{min-width:0;width:100%;display:grid;grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard :is(.smart-attendance-date-control,.form48-intelligence-controls) button{width:auto!important;min-width:0!important;min-height:44px!important;max-width:100%;white-space:normal;padding:8px 12px}
+ body.portal-page #form48ReportCard .smart-attendance-counts{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+ body.portal-page #form48ReportCard .smart-attendance-counts>div{grid-column:auto;padding:9px;gap:4px;min-width:0}
+ body.portal-page #form48ReportCard .smart-attendance-counts strong{font-size:20px;line-height:1.2}
+ body.portal-page #form48ReportCard .smart-attendance-counts span{font-size:11px;overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard .smart-attendance-person{padding:10px;gap:8px;min-width:0}
+ body.portal-page #form48ReportCard .smart-attendance-person button{min-height:44px;white-space:normal}
+ body.portal-page #form48ReportCard .smart-attendance-items{max-height:none;overflow:visible}
+ body.portal-page #form48ReportCard .smart-attendance-hours-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+ body.portal-page #form48ReportCard :is(#form48GateIntelligence,#form48DailyInsights,#smartAttendanceHours){scroll-margin-top:100px}
+ body.portal-page #form48ReportCard .smart-hours-preset[hidden]{display:none!important}
+ body.portal-page #form48ReportCard .smart-attendance-hours>summary::after{content:"⌄";font-size:18px}
+ body.portal-page #form48ReportCard .smart-attendance-hours[open]>summary::after{transform:rotate(180deg)}
+}
+@media screen and (max-width:760px){
+ body.portal-page #form48ReportCard .smart-attendance-hours-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.portal-page #form48ReportCard .smart-attendance-date-control{max-width:100%!important}
+ body.portal-page #form48ReportCard .smart-attendance-head{flex-direction:column;align-items:stretch!important}
+ body.portal-page #form48ReportCard .smart-attendance-head>div{flex:0 0 auto!important}
+}
+@media screen and (max-width:420px){
+ body.portal-page #form48ReportCard :is(.smart-attendance-date-control,.form48-intelligence-controls){grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard :is(.smart-attendance-date-control,.form48-intelligence-controls) button{width:100%!important}
+ body.portal-page #form48ReportCard .smart-attendance-counts span{font-size:10px}
+}
+
+/* Native date inputs can keep a large intrinsic width even on tablets.
+   Keep Smart Attendance date and refresh in separate tracks on every screen. */
+@media screen{
+ body.portal-page #form48ReportCard #smartAttendanceOverview .smart-attendance-date-control{grid-template-columns:minmax(0,1fr)!important}
+ body.portal-page #form48ReportCard #smartAttendanceOverview #smartAttendanceRefresh{width:100%!important}
+}
+@media screen and (max-width:940px){
+ body.portal-page #form48ReportCard .form48-intelligence-controls{grid-template-columns:minmax(0,1fr)!important}
+ body.portal-page #form48ReportCard .form48-intelligence-controls button{width:100%!important}
+}

@@ -1,0 +1,11 @@
+:root { color-scheme: light dark; font-family: Inter, system-ui, sans-serif; }
+body { margin: 0; }
+main { margin: 0 auto; padding: 2rem 1rem 3rem; max-width: 37rem; }
+p, label { line-height: 1.5; }
+form { display: grid; gap: .7rem; }
+form[hidden] { display: none; }
+input:not([type=checkbox]), button { box-sizing: border-box; width: 100%; min-height: 44px; padding: .6rem; font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; }
+.code { font: 1rem ui-monospace, monospace; overflow-wrap: anywhere; }
+.check { display: flex; align-items: center; gap: .5rem; min-height: 44px; }

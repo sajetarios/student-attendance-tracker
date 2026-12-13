@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Exact compatibility records for historical ledger entries already present in the authoritative application database. These entries are never executed, synthesized, deleted, or rewritten by this release.",
+  "provenance": {
+    "inspection": "Read-only inspection of the application's configured primary database",
+    "localDate": "2026-12-01",
+    "timeZone": "Asia/Manila",
+    "applicationBranch": "fix/render-login-landing",
+    "applicationCommit": "ff2f0462f200d516e241f18ba6cb0c0bc6c547dc",
+    "currentMigrationFilenamesPresent": 105,
+    "originalSqlAvailable": false,
+    "limitation": "The original SQL artifacts were not found in the repository or its reachable Git history. Their definitions were not independently reconstructed or reviewed. Only the exact observed filename/checksum pairs are accepted."
+  },
+  "entries": [
+    {
+      "migration_name": "009_local_server_sync.sql",
+      "checksum": "e55728f1e236849f4c47b2b87ebcfe7523e17151ae52c3c6847c7ec35ba3e8d0"
+    },
+    {
+      "migration_name": "011_sf2_schema.sql",
+      "checksum": "f993ffdd1f3541a89912d1937389be655a086991278a8268c774d1cf9feb860d"
+    }
+  ]
+}

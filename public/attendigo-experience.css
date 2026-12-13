@@ -1,0 +1,274 @@
+/* Attendigo shared experience foundation. Screen only; no role, data, print or scanner changes. */
+@media screen {
+  :root {
+    --ax-gap: clamp(8px, 1vw, 16px);
+    --ax-card-radius: 14px;
+    --ax-control-radius: 10px;
+    --ax-title: clamp(1.375rem, 1.15rem + .8vw, 1.75rem);
+    --ax-copy: 1rem;
+    --ax-focus: #245f9d;
+    --ax-motion: 150ms;
+    --ax-ease: cubic-bezier(.2,.7,.3,1);
+    --ax-muted: #52647b;
+  }
+  html:is([data-ui-theme="dark"],[data-theme="dark"]), body:is(.dark-mode,[data-theme="dark"]) {
+    --ax-focus: #a6cfff;
+    --ax-muted: #bfd0e5;
+  }
+  @media (prefers-color-scheme: dark) {
+    html[data-theme="system"] { --ax-focus:#a6cfff; --ax-muted:#bfd0e5; }
+  }
+  :is(body.portal-page,body:has(>main#main)) :is(.content-wrap,.student-page,.parent-page,.principal-content,.view-panel) {
+    min-inline-size:0;
+  }
+  :is(body.portal-page,body:has(>main#main)) :is(.view-heading,.section-toolbar,.card-heading,.student-header,.parent-head,.principal-workspace-actions,.parent-history-filters,.student-history-filters) {
+    row-gap:var(--ax-gap); min-inline-size:0;
+  }
+  :is(body.portal-page,body:has(>main#main)) :is(.view-heading,.section-toolbar,.card-heading,.student-header,.parent-head,.principal-workspace-actions,.parent-history-filters,.student-history-filters)>* {
+    min-inline-size:0; max-inline-size:100%;
+  }
+  body.portal-page .view-heading h2,
+  body.portal-page :is(.student-welcome-block,.parent-welcome) h1,
+  #main .principal-content .hero h1 {
+    font-size:var(--ax-title); line-height:1.25; letter-spacing:-.025em; overflow-wrap:anywhere;
+  }
+  body.portal-page :is(.student-card,.parent-card,.dashboard-columns>.surface-card),
+  #main :is(.metric-card,.main-grid>.surface) {
+    border-radius:var(--ax-card-radius); min-inline-size:0;
+  }
+  body.portal-page :is(.student-main-grid,.child-grid,.parent-summary-grid,.student-summary-grid,.dashboard-columns),
+  #main :is(.metric-grid,.main-grid,.priority-grid) {
+    column-gap:var(--ax-gap); row-gap:var(--ax-gap);
+  }
+  body.portal-page :is(.student-main-grid,.child-grid,.parent-summary-grid,.student-summary-grid,.dashboard-columns)>*,
+  #main :is(.metric-grid,.main-grid,.priority-grid)>* {
+    min-inline-size:0;
+  }
+  body.portal-page :is(.student-profile-item,.student-summary-item,.parent-summary-grid .student-profile-item) :is(strong,span):not([aria-hidden="true"]),
+  #main :is(.metric-label,.metric-card small,.section-heading p) {
+    overflow-wrap:anywhere; line-height:1.4;
+  }
+  #main :is(.metric-label,.metric-card small,.section-heading p) {font-size:var(--ax-copy);}
+  body.portal-page :is(.parent-welcome,.student-welcome-block) p {color:var(--ax-muted);}
+  :is(body.portal-page,body.offline-workspace,body.login-page,body:has(>main#main)) :is(button,input,select,textarea,a,summary):focus-visible {
+    outline:2px solid var(--ax-focus); outline-offset:3px;
+  }
+  /* Only known, enabled action controls; no status color, visibility or action changes. */
+  :is(body.portal-page,body:has(>main#main)) :is(.primary-button,.outline-button,.secondary-button,.quiet-button):not(:disabled) {
+    transition:background-color var(--ax-motion) var(--ax-ease),border-color var(--ax-motion) var(--ax-ease),box-shadow var(--ax-motion) var(--ax-ease);
+  }
+  :is(body.portal-page,body:has(>main#main)) :is(.primary-button,.outline-button,.secondary-button,.quiet-button):not(:disabled):active {box-shadow:inset 0 0 0 1px currentColor;}
+  #main .progress>span {transition:width 240ms var(--ax-ease);}
+  body.portal-page :is(.stat-card,.student-summary-item,.parent-stat) strong,
+  #main .metric-card strong {font-variant-numeric:tabular-nums;}
+  :is(body.portal-page,body:has(>main#main)) :is(.table-scroll,.table-wrap) {max-inline-size:100%; overscroll-behavior-inline:contain;}
+  body.portal-page .content-wrap :is(#schoolCodeLabel,.platform-welcome .eyebrow,.platform-welcome p,.content-footer,
+    .planner-dashboard-kicker,.planner-dashboard-empty,#gateScannerDescription,#gateScanHelp > p) {
+    color:var(--ax-muted);
+  }
+  body.portal-page #departmentHeadOverview :is(.dh-panel-heading p,.dh-attention-row small,.dh-shortcut .dh-shortcut-copy small,
+    .dh-scope-note,.sardo-metrics span,#sardoMessage) {
+    color:var(--ax-muted);
+  }
+  body.portal-page #platformHelpSettings label:has(#platformHelpAi) {
+    display:flex; align-items:center; gap:8px; min-block-size:32px;
+  }
+  body.portal-page #platformHelpSettings #platformHelpAi {
+    inline-size:24px; block-size:24px; flex:none; margin:0;
+  }
+  body:has(.principal-content) :is(.brand > span > small,.footer,#overviewPanel .section-heading .eyebrow,
+    #overviewPanel .trend-date,#principalWatchCount) {color:var(--ax-muted);}
+
+  html[data-ui-theme="dark"] :is(#platformHelpCenter,.dh-command-intro) .primary-button {
+    background:#275d88; color:#f2f7ff; border-color:#5681a4;
+  }
+  html[data-ui-theme="dark"] #studentScannerCard[data-ax-gate-workspace] :is(.gate-scan-help,.gate-scan-help-item,.gate-scan-advanced > summary) {
+    background:#233850; color:#f2f7ff;
+  }
+  html[data-ui-theme="dark"] #gateScanHelp :is(p,span,strong) {color:var(--ax-muted);}
+  html[data-theme="dark"] body:has(.principal-content) :is(.card-heading .eyebrow,.dept-card .nums > span,.principal-theme-label) {
+    color:var(--ax-muted);
+  }
+  html[data-theme="dark"] body:has(.principal-content) :is(.top-actions #connectionStatus,.top-actions #themePreference,
+    .top-actions .quiet-button,#principalBriefing .quiet-button) {
+    background:#233850; color:#f2f7ff; border-color:#526a86;
+  }
+  html[data-theme="dark"] body:has(.principal-content) .top-actions #connectionStatus #syncHeaderLabel {color:inherit;}
+}
+@media screen and (max-width:700px) {
+  body.portal-page :is(.student-header,.parent-head,.student-history-filters,.parent-history-filters),
+  #main :is(.principal-workspace-actions,.staff-filters) {flex-wrap:wrap;}
+  body.portal-page :is(.student-history-filters,.parent-history-filters) :is(input,select),
+  #main :is(.staff-filters,.controls) :is(input,select) {min-inline-size:0;max-inline-size:100%;font-size:1rem;}
+  body.portal-page :is(.student-card,.parent-card) :is(.student-actions,.action-row,.parent-phone-push-actions)>button,
+  #main :is(.principal-workspace-actions,.principal-quick-links)>button {
+    min-block-size:44px; height:auto; min-inline-size:0; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere;
+  }
+  body.portal-page :is(.student-page,.parent-page) {padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));}
+  #main .principal-main-tabs>.tab {font-size:1rem;min-block-size:44px;white-space:normal;overflow-wrap:anywhere;}
+}
+@media screen and (prefers-reduced-motion:reduce) {
+  :is(body.portal-page,body:has(>main#main)) :is(.primary-button,.outline-button,.secondary-button,.quiet-button),#main .progress>span {transition:none!important;}
+}
+
+/* Role dashboard refinement: existing targets and data only. */
+@media screen {
+  :root { --ax-link:#245f9d; --ax-link-bg:#f3f7fc; --ax-border:#d5e0ed; }
+  html:is([data-ui-theme="dark"],[data-theme="dark"]),body:is(.dark-mode,[data-theme="dark"]) {
+    --ax-link:#b5d6ff;--ax-link-bg:#24354b;--ax-border:#51677f;
+  }
+  .ax-icon {flex:none;inline-size:20px;block-size:20px;vertical-align:middle;}
+  body.portal-page :is(.admin-metric-icon,.dh-metric-icon,.dh-attention-icon) .ax-icon {display:block;margin:auto;}
+  body.portal-page .ax-page-links {display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;min-width:0;}
+  body.portal-page .ax-page-links>a {display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;padding:8px 12px;border:1px solid var(--ax-border);border-radius:var(--ax-control-radius);background:var(--ax-link-bg);color:var(--ax-link);font-size:1rem;font-weight:650;text-decoration:none;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box;}
+  body.portal-page .ax-page-links>a:hover {text-decoration:underline;}
+  body.portal-page :is(#parentOverview,#parentChildrenHeading,#subjectAttendance,#parentGrades,#studentProfileCard,#studentQrEntryTitle) {scroll-margin-block-start:90px;}
+  body.portal-page :is(.admin-command-metrics,.dh-command-metrics,.learner-summary-grid) > * {min-inline-size:0;}
+  body.portal-page :is(.admin-command-row,.dh-shortcut,.teacher-v3-schedule,.dashboard-open-scanner) {min-block-size:44px;white-space:normal;}
+  body.portal-page .ax-skip-link {position:fixed;inset-block-start:-120px;inset-inline-start:12px;z-index:10000;padding:10px 16px;border-radius:var(--ax-control-radius);background:var(--ax-link);color:#fff;font-weight:700;text-decoration:none;box-shadow:0 4px 16px rgba(15,23,42,.28);}
+  body.portal-page .ax-skip-link:focus {inset-block-start:12px;}
+  #main .trend-chart {gap:7px;padding:8px 5px 8px;scroll-padding:5px;overscroll-behavior-inline:contain;}
+  #main .trend-day {flex:1 0 44px;min-inline-size:44px;min-block-size:44px;border-radius:var(--ax-control-radius);}
+  #main .trend-count,#main .trend-date {font-size:.875rem;line-height:1.3;font-variant-numeric:tabular-nums;}
+  #main .trend-day[aria-pressed="true"] {outline:2px solid var(--ax-focus);outline-offset:-2px;}
+  #main .trend-day:focus-visible {outline:3px solid var(--ax-focus);outline-offset:-3px;}
+  html[data-theme="dark"] #main .trend-day:is(:hover,.is-selected),html[data-theme="dark"] #main .trend-day[aria-pressed="true"] {background:#263c52;border-color:#627d99;}
+  html[data-theme="dark"] #main :is(.trend-count,.trend-date) {color:#d4e4f4;}
+  @media (prefers-color-scheme: dark) {
+    html[data-theme="system"] #main .trend-day:is(:hover,.is-selected),html[data-theme="system"] #main .trend-day[aria-pressed="true"] {background:#263c52;border-color:#627d99;}
+    html[data-theme="system"] #main :is(.trend-count,.trend-date) {color:#d4e4f4;}
+  }
+}
+@media screen and (max-width:700px) {
+  body.portal-page .ax-page-links>a {flex:1 1 145px;}
+  body.portal-page :is(.dh-command-metric,.admin-command-metric) :is(small,span:not(.ax-icon)) {overflow-wrap:anywhere;}
+}
+
+/* Actual staff attendance view: native iOS date controls must never overlap.
+   Scoped to existing records UI; no role, event, approval or print changes. */
+@media screen {
+ html body.portal-page #myGateAttendanceView .my-gate-attendance .my-gate-filters {
+   box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance .my-gate-filters > label {
+   box-sizing:border-box!important;display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+   width:100%!important;min-width:0!important;max-width:100%!important;gap:5px!important;
+   font-size:16px!important;line-height:1.35!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance .my-gate-filters > label > input[type="date"] {
+   display:block!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;
+   max-width:100%!important;inline-size:100%!important;min-inline-size:0!important;max-inline-size:100%!important;
+   margin:0!important;padding:8px 10px!important;min-height:44px!important;height:auto!important;
+   font-size:16px!important;line-height:1.3!important;text-align:start!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-filters input[type="date"]::-webkit-date-and-time-value {
+   margin:0;min-width:0;min-inline-size:0;text-align:start;
+ }
+}
+@media screen and (max-width:900px) {
+ html body.portal-page #myGateAttendanceView .my-gate-attendance {
+   box-sizing:border-box!important;padding:12px!important;min-width:0!important;max-width:100%!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance > .section-toolbar {
+   display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:start!important;
+   gap:8px!important;padding:0!important;margin:0 0 10px!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance > .section-toolbar > div {
+   width:100%!important;min-width:0!important;max-width:100%!important;
+ }
+ html body.portal-page #myGateAttendanceView #myGateHeading {
+   font-size:20px!important;line-height:1.3!important;margin:0 0 4px!important;
+ }
+ html body.portal-page #myGateAttendanceView #myGateIntro {
+   font-size:16px!important;line-height:1.4!important;margin:0!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance > .section-toolbar > #myGateRefresh {
+   justify-self:end!important;width:auto!important;max-width:100%!important;min-height:44px!important;
+   margin:0!important;padding:8px 12px!important;font-size:16px!important;line-height:1.3!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance .my-gate-history-heading {
+   margin:8px 0 6px!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance .my-gate-history-heading h3 {
+   font-size:18px!important;line-height:1.3!important;margin:0 0 4px!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance .my-gate-history-heading p,
+ html body.portal-page #myGateAttendanceView #myGateFeedback {
+   font-size:16px!important;line-height:1.4!important;overflow-wrap:anywhere;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance .my-gate-filters {
+   display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;
+   align-items:start!important;margin:8px 0!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance #myGateApply {
+   box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;
+   min-height:44px!important;font-size:16px!important;margin:0!important;padding:8px 12px!important;
+ }
+ html body.portal-page #myGateAttendanceView .my-gate-attendance .ms-attendance-entry {
+   margin:6px 0 8px!important;
+ }
+}
+
+/* Visible role workspace structure, not another generic theme reset. */
+@media screen {
+ html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar .sidebar-brand {
+   padding-block:12px!important;border-bottom:1px solid var(--side-border);margin-bottom:8px!important;
+ }
+ html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar #axStaffWorkspaceName {
+   font-size:14px!important;line-height:1.35!important;white-space:normal;overflow-wrap:anywhere;
+ }
+ html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar #axStaffNavigationLabel {
+   font-size:12px!important;letter-spacing:.07em!important;margin-block:10px 5px!important;
+ }
+ html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar .side-nav>.nav-group {
+   border-top:1px solid var(--side-border);padding-top:5px;margin-top:3px;
+ }
+ html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar .nav-group-toggle {
+   font-weight:700!important;min-height:44px!important;
+ }
+ html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar .nav-submenu {
+   gap:2px!important;
+ }
+ html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar .nav-submenu .nav-item {
+   min-height:44px!important;height:auto!important;padding-block:7px!important;
+ }
+ html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar .nav-item.active {
+   box-shadow:inset 3px 0 0 var(--side-selected-ink)!important;font-weight:700!important;
+ }
+ .ax-workspace-intro {
+   background:var(--ag-surface,#fff);color:var(--ag-reading,#19304a);border:1px solid var(--ax-border);
+   border-inline-start:4px solid var(--ag-primary,#245f9d);border-radius:14px;padding:16px;
+   margin:0 0 12px;min-width:0;box-sizing:border-box;
+ }
+ .ax-workspace-kicker {font-size:13px;font-weight:750;letter-spacing:.07em;color:var(--ag-secondary,#52647b);}
+ .ax-workspace-intro h2 {font-size:26px;line-height:1.2;margin:5px 0 6px;font-weight:750;overflow-wrap:anywhere;}
+ .ax-workspace-intro p {font-size:16px;line-height:1.45;margin:0;color:var(--ag-secondary,#52647b);}
+ body.portal-page .portal-layout[data-attendigo-role="TEACHER"] .ax-workspace-intro {border-inline-start-color:#168375;}
+ body.portal-page .portal-layout[data-attendigo-role="DEPARTMENT_HEAD"] .ax-workspace-intro {border-inline-start-color:#7662ac;}
+ body.portal-page #dashboardView :is(.admin-command-center,.dh-command-center,.teacher-v3-hero) {margin-block:0 12px;}
+ body.portal-page #studentScannerCard[data-ax-gate-workspace] {border:1px solid var(--ax-border);border-inline-start:4px solid var(--ag-primary,#245f9d);border-radius:14px;}
+ body.portal-page #studentScannerCard[data-ax-gate-workspace] .student-scanner-heading {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;}
+ body.portal-page #studentScannerCard[data-ax-gate-workspace] .student-scanner-heading>div {min-width:0;}
+ body.portal-page #studentScannerCard[data-ax-gate-workspace] #gateScannerHeading {font-size:22px;line-height:1.3;margin:0 0 5px;}
+ body.portal-page #studentScannerCard[data-ax-gate-workspace] #studentScannerToggle {min-height:44px;white-space:normal;}
+ body.portal-page #studentScannerCard[data-ax-gate-workspace] .gate-scan-help {border:1px solid var(--ax-border);border-radius:12px;padding:12px;}
+ body.portal-page :is(.student-header,.parent-head) {border:1px solid var(--ax-border);border-radius:14px;background:var(--ag-surface,#fff);padding:16px;margin-block:0 12px;box-sizing:border-box;}
+ body.portal-page .student-header {border-inline-start:4px solid #168375;}
+ body.portal-page .parent-head {border-inline-start:4px solid #7662ac;}
+ body.portal-page :is(.student-page,.parent-page) .ax-page-links {gap:8px;}
+ body.portal-page :is(.student-page,.parent-page) .ax-page-links>a {flex:1 1 145px;justify-content:flex-start;}
+ #main .principal-navigation {border-radius:14px;}
+ #main .principal-nav-heading {padding:10px 8px 12px;}
+ #main .principal-main-tabs>.tab {min-height:44px;border-radius:9px;min-width:0;}
+ #main .principal-main-tabs>.tab.is-active {outline:2px solid var(--ax-focus);outline-offset:-2px;}
+ #main .principal-content>.hero {border-radius:14px;}
+}
+@media screen and (max-width:700px) {
+ .ax-workspace-intro {padding:12px;margin-bottom:10px;}
+ .ax-workspace-intro h2 {font-size:22px;}
+ body.portal-page #studentScannerCard[data-ax-gate-workspace] .student-scanner-heading {grid-template-columns:minmax(0,1fr);}
+ body.portal-page #studentScannerCard[data-ax-gate-workspace] #studentScannerToggle {width:100%;}
+ body.portal-page :is(.student-header,.parent-head) {padding:12px;}
+ body.portal-page :is(.student-header,.parent-head) h1 {font-size:24px;line-height:1.25;overflow-wrap:anywhere;}
+ #main .principal-main-tabs>.tab {font-size:16px;line-height:1.3;white-space:normal;}
+}

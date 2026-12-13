@@ -2,8 +2,9 @@ require('dotenv').config();
 const { Pool } = require('pg');
 const readline = require('readline');
 const { hashPassword } = require('./auth-security');
+const { resolveWritablePrimaryPoolOptions } = require('./primary-database');
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+let pool;
 
 function ask(question) {
   return new Promise(resolve => rl.question(question, answer => resolve(answer.trim())));
@@ -60,6 +61,7 @@ async function main() {
       'Usage:\n  node create-account.js platform\n  node create-account.js school LEGACY-SCHOOL SCHOOL_ADMIN\n  node create-account.js school LEGACY-SCHOOL DEPARTMENT_HEAD\n  node create-account.js school LEGACY-SCHOOL GATE_KEEPER\n  node create-account.js school LEGACY-SCHOOL TEACHER'
     );
   }
+  pool = new Pool(await resolveWritablePrimaryPoolOptions());
   let role = null;
   let schoolId = null;
   if (kind === 'school') {
@@ -100,12 +102,18 @@ async function main() {
     );
     console.log(`Created Super Administrator account. User ID: ${result.rows[0].user_id}`);
   } else {
+    const department = await pool.query(
+      "SELECT department_id FROM school_departments WHERE school_id=$1 AND department_code='UNASSIGNED' AND active=TRUE",
+      [schoolId]
+    );
+    if (!department.rowCount) throw new Error('Run npm run db:migrate first so the default department is available.');
     const result = await pool.query(
-      `INSERT INTO school_users (school_id, username, display_name, password_hash, role, teacher_designations)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING user_id`,
-      [schoolId, username, displayName, passwordHash, role, role === 'TEACHER' ? ['SUBJECT_TEACHER'] : []]
+      `INSERT INTO school_users (school_id, username, display_name, password_hash, role, teacher_designations, department_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING user_id`,
+      [schoolId, username, displayName, passwordHash, role, role === 'TEACHER' ? ['SUBJECT_TEACHER'] : [], department.rows[0].department_id]
     );
     console.log(`Created ${role} account. User ID: ${result.rows[0].user_id}`);
+    console.log('Account department: Unassigned. A School Administrator must place teachers and Department Heads in their actual department before scheduling.');
   }
   console.log('Keep the username and password private. The password is not stored in plain text.');
 }
@@ -115,5 +123,5 @@ main().catch(err => {
   process.exitCode = 1;
 }).finally(async () => {
   rl.close();
-  await pool.end();
+  await pool?.end();
 });

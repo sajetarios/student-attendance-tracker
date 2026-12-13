@@ -1,17 +1,17 @@
 'use strict';
 require('dotenv').config();
 const { Pool } = require('pg');
+const { resolveWritablePrimaryPoolOptions } = require('./primary-database');
 
 const [schoolCodeArg, ...schoolNameParts] = process.argv.slice(2);
 const schoolCode = String(schoolCodeArg || '').trim();
 const schoolName = schoolNameParts.join(' ').trim();
 
 async function main() {
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is missing.');
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,79}$/.test(schoolCode) || schoolName.length < 2 || schoolName.length > 200) {
     throw new Error('Usage: node create-school.js SCHOOL-CODE "School Name"');
   }
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = new Pool(await resolveWritablePrimaryPoolOptions());
   try {
     const result = await pool.query(
       `INSERT INTO schools(school_code, school_name)

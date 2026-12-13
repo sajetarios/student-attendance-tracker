@@ -1,0 +1,102 @@
+/* Size the workspace against the open navigation rail, including on tablets. */
+@media screen {
+  #departmentHeadOverview,
+  #departmentManagementCard {
+    container-type: inline-size;
+  }
+
+  #departmentHeadOverview .department-workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  html #departmentHeadOverview .dh-command-columns {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 1rem;
+  }
+
+  #departmentHeadOverview .dh-command-panel .dh-command-shortcuts {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  }
+
+  #departmentHeadOverview .dh-command-panel .dh-attention-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  #departmentHeadOverview .dh-attention-row > button {
+    grid-column: 1 / -1;
+    min-height: 44px;
+  }
+
+  #departmentHeadOverview .dh-command-panel .dh-shortcut-copy {
+    font-size: .875rem;
+    line-height: 1.4;
+    word-break: normal;
+  }
+
+  #departmentHeadOverview .dh-command-panel .dh-shortcut-copy small {
+    font-size: .8125rem;
+  }
+
+  @container (min-width: 78rem) {
+    #departmentHeadOverview .department-workbench {
+      grid-template-columns: minmax(0, 2.4fr) minmax(16rem, 1fr);
+    }
+  }
+
+  #departmentManagementCard #departmentForm {
+    padding: clamp(1rem, 2vw, 1.5rem);
+    background: color-mix(in srgb, var(--workspace-accent) 4%, var(--workspace-paper));
+    border: 1px solid var(--workspace-edge);
+    border-radius: 14px;
+  }
+
+  #departmentForm .form-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+    gap: 1rem;
+  }
+
+  #departmentForm .field-group:last-child {
+    grid-column: 1 / -1;
+  }
+
+  #departmentManagementCard .table-scroll {
+    overflow-x: auto;
+    margin-top: 1.25rem;
+    border-radius: 12px;
+  }
+
+  #departmentManagementCard .department-management-table {
+    width: 100%;
+    min-width: 40rem;
+    table-layout: fixed;
+  }
+
+  #departmentManagementCard .department-management-table :is(td, th) {
+    padding: .8rem .75rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+  }
+
+  #departmentManagementCard th:nth-child(1) { width: 16%; }
+  #departmentManagementCard th:nth-child(2) { width: 24%; }
+  #departmentManagementCard th:nth-child(3) { width: 32%; }
+  #departmentManagementCard th:nth-child(4) { width: 13%; }
+  #departmentManagementCard th:nth-child(5) { width: 15%; }
+
+  #departmentManagementCard tbody td:first-child {
+    font-variant-numeric: tabular-nums;
+    color: var(--workspace-accent);
+  }
+
+  @container (max-width: 38rem) {
+    #departmentForm .form-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

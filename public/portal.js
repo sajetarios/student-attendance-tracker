@@ -1,35 +1,67 @@
+// Role-specific modules initialize after the server identifies this tab.
+let resolveStaffIdentity;
+window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = resolve; });
 (() => {
   const tokenKey = 'schoolAttendance.accessToken';
   const userKey = 'schoolAttendance.user';
   const token = sessionStorage.getItem(tokenKey);
   let user = null;
+  let schoolEntitlements = null;
   let dashboardData = null;
   let students = [];
+  let classroomToolkitRosterOwner = '';
+  let classroomToolkitMountedOwner = '';
+  let classroomToolkitSessionCleared = false;
+  let classroomToolkitStatus = { loading: true, error: '', offline: false };
   let periods = [];
+  let activeScheduleDisplay = 'weekly';
+  let timetableTemplates = [];
+  let calendarExceptionItems = [];
+  let scheduleAdjustments = [];
+  let schoolOperatingDays = [];
   let teachers = [];
   let schoolUsers = [];
   let adviserAssignments = [];
+  let adviserEligibleSections = [];
+  let sf1AvailableSections = [];
+  let adviserEligibilityLoaded = false;
+  let adviserEligibilityError = '';
   let studentAccountMode = 'CREATE';
   let sf2Options = [];
   let sf2Submissions = [];
   let toastTimer;
   const studentQrCache = new Map();
   const selectedStudentIds = new Set();
+  const selectedPeriodIds = new Set();
+  const selectedStaffIds = new Set();
+  let pendingStudentImport = null;
+  let pendingStudentImportPreview = null;
   let studentQrScanner = null;
   let scannedStudent = null;
   let scannedTeacher = null;
   let gateScanType = 'BOTH';
   let gateKeeperMonitoring = [];
   let teacherGateAttendance = [];
-  let activeScanScope = 'SCHOOL';
+  let departments = [];
+  let teacherCoverage = [];
+  let teacherCoverageSummary = null;
+  let activeCoverageTab = 'MY_DEPARTMENT';
+  let coverageAlertKeys = new Set();
+  let coverageMonitorInitialized = false;
+  // A teacher must explicitly select an authorized class/advisory scope before recording.
+  let activeScanScope = null;
   let activeScanPeriodId = null;
-
+  let scannerTodayPeriods = null;
+  let scannerScheduleSnapshot = null;
+  let scannerAutoDetected = false;
+  let scannerLookupId = 0;
+  let schoolBranding = null;
+  let brandingLogoObjectUrl = null;
 
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[ch]);
-
 
   // Format PostgreSQL DATE values or ISO timestamps using the school's timezone.
   // This prevents a date such as 2026-11-17 from appearing as the previous day.
@@ -54,31 +86,60 @@
     return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
   }
 
-  if (!token) {
-    window.location.replace('/portal-login.html');
-    return;
-  }
-
   async function api(url, options = {}) {
     const headers = new Headers(options.headers || {});
-    headers.set('Authorization', `Bearer ${token}`);
+    // The HttpOnly browser session is authoritative across all staff tabs.
+    headers.delete('Authorization');
     if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-    const response = await fetch(url, { ...options, headers, cache: 'no-store' });
+    let response;
+    try {
+      response = await fetch(url, { ...options, headers, cache: 'no-store' });
+    } catch (networkError) {
+      window.AttendigoConnectivity?.reportTransportFailure?.('PORTAL_API');
+      const err = new Error('Server is temporarily unreachable. Working with cached data.');
+      err.isNetworkError = true;
+      throw err;
+    }
     if (response.status === 401) {
+      try { await window.AttendigoOfflineLifecycle?.revokeAll?.(); } catch {}
       clearSession();
       window.location.replace('/portal-login.html');
       throw new Error('Your session has expired. Please sign in again.');
     }
+    if (response.status >= 500) {
+      window.AttendigoConnectivity?.reportTransportFailure?.('PORTAL_HTTP_' + response.status);
+    } else if (response.ok) {
+      window.AttendigoConnectivity?.reportOnlineSuccess?.();
+    }
     const data = response.status === 204 ? null : await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data?.error || `Request failed (${response.status}).`);
+    if (!response.ok) {
+      const error = new Error(data?.error || `Request failed (${response.status}).`);
+      error.status = response.status;
+      // Structured importer validation only contains row numbers and safe error labels.
+      if(Array.isArray(data?.details)) error.details=data.details.slice(0,25);
+      if (data?.code === 'SF1_SCHOOL_YEAR_REQUIRED') {
+        error.code = data.code;
+        error.schoolYear = data.schoolYear || '';
+      }
+      throw error;
+    }
     return data;
   }
 
-  async function photoDataUrl(photoUrl) {
+  // Shared static fallback, never persisted as a per-person database photo.
+  const defaultPhoto = '/assets/attendigo-symbol-transparent.svg?v=2';
+  async function photoDataUrl(photoUrl, requireGatePhoto = false) {
     if (!photoUrl) return '';
     try {
-      const response = await fetch(photoUrl, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
-      if (!response.ok) return '';
+      const response = await fetch(photoUrl, { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) {
+        if (!requireGatePhoto) return '';
+        const error = new Error(response.status >= 500
+          ? 'The school server could not load the registered photo.'
+          : 'The registered photo could not be verified. No attendance has been recorded.');
+        error.status = response.status;
+        throw error;
+      }
       const blob = await response.blob();
       return await new Promise(resolve => {
         const reader = new FileReader();
@@ -86,25 +147,44 @@
         reader.onerror = () => resolve('');
         reader.readAsDataURL(blob);
       });
-    } catch { return ''; }
+    } catch (error) {
+      if (!requireGatePhoto) return '';
+      if (!error.status) error.isNetworkError = true;
+      throw error;
+    }
   }
 
-  async function uploadStudentPhoto(studentId, file) {
-    if (!file) return;
-    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowed.includes(file.type) || file.size > 5 * 1024 * 1024) throw new Error('Choose a JPG, PNG, or WebP photo up to 5 MB.');
-    const response = await fetch(`/api/students/${encodeURIComponent(studentId)}/photo`, {
-      method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type }, body: file, cache: 'no-store'
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Photo upload failed.');
+  async function uploadStudentPhoto(studentId, file, preparedPhoto = null) {
+    const photo = preparedPhoto || (file && await window.ProfilePhotos.edit(file));
+    if (!photo) return false;
+    await window.ProfilePhotos.post(`/api/photos/official/student/${encodeURIComponent(studentId)}`, token, photo);
+    rosterPhotoCache.clear();
+    return true;
+  }
+
+  function clearClassroomToolkit() {
+    classroomToolkitSessionCleared = true;
+    classroomToolkitRosterOwner = '';
+    classroomToolkitMountedOwner = '';
+    window.AttendigoClassroomToolkit?.destroy();
   }
 
   function clearSession() {
+    clearClassroomToolkit();
+    window.AttendigoOfflineAccount?.clear();
     sessionStorage.removeItem(tokenKey);
     sessionStorage.removeItem(userKey);
     sessionStorage.removeItem('schoolAttendance.expiresAt');
+    for (const store of [localStorage, sessionStorage]) {
+      try {
+        for (let i = store.length - 1; i >= 0; i--) {
+          const k = store.key(i);
+          if (k && (k.startsWith('attendigo.manual.v1:') || k.startsWith('attendigo.manual.roster.v1:'))) store.removeItem(k);
+        }
+      } catch {}
+    }
   }
+  $('sidebarMobileClose')?.addEventListener('click', () => { $('sidebarBackdrop')?.click(); });
 
   function showToast(message, isError = false) {
     const toast = $('toast');
@@ -115,47 +195,358 @@
     toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
   }
 
+  function showScanErrorModal(message, title = 'Attendance not recorded') {
+    let modal = $('studentScanErrorModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'studentScanErrorModal';
+      modal.className = 'student-scan-error-overlay';
+      modal.setAttribute('role', 'alertdialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-labelledby', 'studentScanErrorTitle');
+      modal.innerHTML = `
+        <section class="student-scan-error-dialog">
+          <div class="student-scan-error-icon" aria-hidden="true">!</div>
+          <p class="student-scan-error-kicker">SCAN ERROR</p>
+          <h3 id="studentScanErrorTitle">Attendance not recorded</h3>
+          <p class="student-scan-error-message"></p>
+          <div class="student-scan-error-actions">
+            <button type="button" class="outline-button" data-scan-error-close>Close</button>
+            <button type="button" class="primary-button" data-scan-error-next>Scan another student</button>
+          </div>
+        </section>`;
+      document.body.append(modal);
+      modal.querySelector('[data-scan-error-close]').addEventListener('click', () => { modal.hidden = true; });
+      modal.querySelector('[data-scan-error-next]').addEventListener('click', () => {
+        scannedStudent = null;
+        scannedTeacher = null;
+        if ($('studentScanNotice')) $('studentScanNotice').hidden = true;
+        if ($('studentScanResult')) $('studentScanResult').hidden = true;
+        if ($('studentScanFeedback')) {
+          $('studentScanFeedback').textContent = 'Ready for the next QR code.';
+          $('studentScanFeedback').className = 'scanner-feedback';
+        }
+        modal.hidden = true;
+      });
+      modal.addEventListener('click', event => { if (event.target === modal) modal.hidden = true; });
+    }
+    modal.querySelector('#studentScanErrorTitle').textContent = title;
+    modal.querySelector('.student-scan-error-message').textContent = String(message || 'The scan could not be completed. Please try again.');
+    modal.hidden = false;
+    modal.querySelector('[data-scan-error-close]')?.focus();
+  }
+
   function teacherHas(designation) {
     return user?.role === 'TEACHER' && Array.isArray(user.teacherDesignations) && user.teacherDesignations.includes(designation);
   }
 
-  function allowedViewsForUser() {
-    const role = user?.role;
-    if (role === 'SCHOOL_ADMIN') return ['dashboard', 'students', 'teachers', 'schedules', 'sf2'];
-    if (role === 'DEPARTMENT_HEAD') return ['dashboard', 'teachers', 'schedules', 'sf2'];
-    if (role === 'TEACHER') {
-      const views = ['dashboard'];
-      if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('students');
-      if (teacherHas('SUBJECT_TEACHER')) views.push('schedules');
-      if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('sf2');
-      return views;
-    }
-    if (role === 'GATE_KEEPER') return ['students']; // scanner-only workspace; roster panel is hidden.
-    return [];
+  function classroomToolkitOwner() {
+    return user?.role === 'TEACHER' && user.schoolId != null && user.userId != null
+      ? JSON.stringify([String(user.schoolId), String(user.userId)]) : '';
   }
 
+  // Share only the verified teacher's classroom fields. Contact details, LRN,
+  // photos and QR credentials stay inside the existing roster workflow.
+  function syncClassroomToolkit() {
+    const toolkit = window.AttendigoClassroomToolkit;
+    const element = $('classroomToolkit');
+    const owner = classroomToolkitOwner();
+    if (!toolkit || !element) return;
+    if (!owner || classroomToolkitSessionCleared) {
+      toolkit.destroy();
+      classroomToolkitMountedOwner = '';
+      classroomToolkitRosterOwner = '';
+      return;
+    }
+    const context = {
+      user: { role: user.role, userId: user.userId, schoolId: user.schoolId },
+      students: classroomToolkitRosterOwner === owner ? students.map(student => ({
+        studentId: student.studentId,
+        fullName: student.fullName,
+        gradeLevel: student.gradeLevel,
+        section: student.section
+      })) : [],
+      api,
+      ...classroomToolkitStatus
+    };
+    if (classroomToolkitMountedOwner !== owner) {
+      toolkit.mount({ element, ...context });
+      classroomToolkitMountedOwner = owner;
+    } else {
+      toolkit.updateContext(context);
+    }
+    toolkit.setVisible(!$('classroomToolkitView')?.hidden);
+  }
+
+  function schoolWorkspaceOffline() {
+    const connectivity = window.AttendigoConnectivity?.getState?.();
+    return window.__attendigoVerifiedSession?.offline === true || !navigator.onLine ||
+      (connectivity?.lastCheckedAt != null && connectivity.online === false);
+  }
+
+  const schoolAdminAreas = [
+    { name: 'Learners & families', icon: 'users', entries: [
+      ['students', 'Student records'], ['studentAccounts', 'Portal accounts'], ['parents', 'Parents & guardians']
+    ] },
+    { name: 'Staff & access', icon: 'users', entries: [
+      ['teachers&section=directory', 'Directory'], ['teachers&section=accounts', 'Staff accounts'],
+      ['teachers&section=permissions', 'Account access'], ['teachers&section=departments', 'Departments']
+    ] },
+    { name: 'Academics', icon: 'book', entries: [
+      ['academic', 'Years & enrollment'], ['schedules', 'Schedule settings']
+    ] },
+    { name: 'Attendance & compliance', icon: 'clipboard-check', entries: [
+      ['classQrMonitor', 'Class monitoring'], ['offlineScanReviews', 'Offline scans'],
+      ['form48Reports', 'Form 48']
+    ] },
+    { name: 'My attendance', icon: 'clock', entries: [['myGateAttendance', 'My attendance']] },
+    { name: 'School settings', icon: 'settings', entries: [
+      ['schoolBranding', 'School identity'], ['cloudSync', 'Cloud sync']
+    ] }
+  ];
+
+  function renderSchoolAdminModule(view, title, description, section = '') {
+    if (user?.role !== 'SCHOOL_ADMIN') return;
+    const layout = document.querySelector('.portal-layout');
+    const header = $('adminModuleHeader');
+    if (!layout || !header) return;
+    const area = schoolAdminAreas.find(group => group.entries.some(([url]) => url.split('&')[0] === view));
+    layout.dataset.schoolAdminView = view;
+    header.hidden = !area;
+    if (!area) return;
+
+    $('adminModuleGroup').textContent = area.name;
+    $('adminModuleTitle').textContent = title;
+    $('adminModuleDescription').textContent = description;
+    $('adminModuleIcon').dataset.uiIcon = area.icon;
+
+    const current = section ? `${view}&section=${section}` : view;
+    const allowed = allowedViewsForUser();
+    const peers = area.entries;
+    const links = peers.filter(([url]) => allowed.includes(url.split('&')[0])).map(([url, label]) => {
+      const link = document.createElement('a');
+      link.href = '/portal.html?view=' + url;
+      link.textContent = label;
+      if (url === 'studentAccounts') link.id = 'adminStudentAccountsLink';
+      if (url === current) link.setAttribute('aria-current', 'page');
+      return link;
+    });
+    const linkGroup = $('adminModuleLinks');
+    linkGroup.replaceChildren(...links);
+    linkGroup.hidden = links.length < 2;
+    const active = linkGroup.querySelector('[aria-current]');
+    if (active && active.getBoundingClientRect().right > linkGroup.getBoundingClientRect().right) {
+      linkGroup.scrollLeft = active.offsetLeft - linkGroup.firstElementChild.offsetLeft;
+    }
+  }
+
+  function renderStaffModule(view, [title, description], platformPanel) {
+    window.AttendigoModuleLayout?.staff(view, platformPanel);
+    const layout = document.querySelector('.portal-layout');
+    const header = $('adminModuleHeader');
+    if (user?.role === 'SCHOOL_ADMIN') {
+      renderSchoolAdminModule(view, title, description);
+      return;
+    }
+    const secondary = !['dashboard', 'platform'].includes(view) && user?.role !== 'GATE_KEEPER';
+    layout.toggleAttribute('data-staff-module', secondary);
+    header.hidden = !secondary;
+    if (!secondary) return;
+    const sidebar = $('sidebar');
+    const active = sidebar.querySelector('.nav-item[aria-current="page"]');
+    const group = active?.closest('.nav-group');
+    $('adminModuleGroup').textContent = group?.querySelector('.nav-group-toggle .nav-label')?.textContent
+      || $('axStaffWorkspaceName')?.textContent || 'Workspace';
+    $('adminModuleTitle').textContent = title;
+    $('adminModuleDescription').textContent = description;
+    $('adminModuleIcon').dataset.uiIcon = active?.querySelector('[data-ui-icon]')?.dataset.uiIcon || 'grid';
+    $('adminModuleRefresh').hidden = true;
+
+    const allowed = allowedViewsForUser();
+    const items = (group || (platformPanel && sidebar))?.querySelectorAll('a.nav-item[data-view]:not([hidden])') || [];
+    const links = [...items].filter(item => allowed.includes(item.dataset.view)).map(item => {
+      const link = document.createElement('a');
+      link.href = item.href;
+      link.textContent = item.querySelector('.nav-label')?.textContent || item.textContent.trim();
+      if (item === active) link.setAttribute('aria-current', 'page');
+      return link;
+    });
+    const linkGroup = $('adminModuleLinks');
+    linkGroup.replaceChildren(...links);
+    linkGroup.hidden = links.length < 2;
+  }
+
+  document.addEventListener('attendigo:open-academic', () => {
+    if (!allowedViewsForUser().includes('academic')) return;
+    renderSchoolAdminModule('academic', 'School years & enrollment', 'Manage school years, learner enrollment, and special programs.');
+    requestAnimationFrame(() => window.AttendigoModuleLayout?.staff('academic'));
+  });
+
+  function openSchoolAdminLink(event) {
+    const link = event.target.closest('a');
+    if (!user || !link || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const destination = new URL(link.href);
+    if (!allowedViewsForUser().includes(destination.searchParams.get('view'))) return;
+    event.preventDefault();
+    if (destination.href !== location.href) history.pushState({}, '', destination);
+    restoreDestination();
+    $('adminModuleTitle').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
+  $('adminModuleLinks')?.addEventListener('click', openSchoolAdminLink);
+  document.querySelector('.admin-workspace-shortcuts')?.addEventListener('click', openSchoolAdminLink);
+
+  function allowedViewsForUser() {
+    return window.AttendigoWorkspacePolicy.allowedViews(user, {
+      features: schoolEntitlements?.features,
+      offline: schoolWorkspaceOffline()
+    });
+  }
+
+  function restoreDestination() {
+    const params = new URLSearchParams(location.search);
+    const view = params.get('view');
+    if (view === 'academic' && allowedViewsForUser().includes(view)) {
+      document.dispatchEvent(new Event('attendigo:open-academic'));
+      return;
+    }
+    setView(view || (user.role === 'SUPER_ADMIN' ? 'platform' : 'dashboard'));
+    if (user.role !== 'SCHOOL_ADMIN') return;
+    const section = params.get('section');
+    if (view === 'teachers' && ['directory','accounts','permissions','departments'].includes(section)) {
+      setAdminManagementTab(section);
+    }
+    if (view === 'schedules' && allowedViewsForUser().includes(view)) {
+      window.ScheduleWorkspaceUI?.setTab('regular');
+      void loadAdminStaffingQueue();
+    }
+    if (view === 'dashboard' && params.get('panel') === 'requests') document.dispatchEvent(new Event('attendigo:open-approval-inbox'));
+
+  }
+
+  let adminStaffingPeriods = new Set();
+  let adminStaffingRequest = 0;
+  async function loadAdminStaffingQueue() {
+    const request = ++adminStaffingRequest;
+    const status = $('adminStaffingStatus');
+    status.textContent = 'Checking today’s classes…';
+    adminStaffingPeriods = new Set();
+    renderPeriods();
+    try {
+      const [result] = await Promise.all([api('/api/class-qr/today'), loadScheduleAdjustments({refreshPeriods:true})]);
+      if (request !== adminStaffingRequest || user?.role !== 'SCHOOL_ADMIN') return;
+      adminStaffingPeriods = new Set(result.classes.filter(row=>row.unassigned).map(row=>row.periodId));
+      status.textContent = adminStaffingPeriods.size ? 'Today’s classes without a teacher' : 'No classes need a teacher today.';
+      renderPeriods();
+    } catch (error) {
+      if (request === adminStaffingRequest) status.textContent = 'Could not verify today’s staffing. Reopen the page to retry.';
+    }
+  }
+
+  let restoringHistory = false;
   function setView(view) {
+    // Preserve deep links and back/forward navigation without generating history loops.
+    if (user && !restoringHistory && location.pathname === '/portal.html') {
+      const permitted = allowedViewsForUser();
+      if (permitted.includes(view) && new URLSearchParams(location.search).get('view') !== view) {
+        const current = new URL(location.href);
+        current.searchParams.set('view',view);
+        current.searchParams.delete('section');
+        current.searchParams.delete('panel');
+        for (const key of ['attendance', 'status', 'year', 'dtr', 'staffing']) current.searchParams.delete(key);
+        history.pushState({view},'',current.pathname+current.search+current.hash);
+      }
+    }
+    const academicPanel = $('academicAdminWorkspace');
+    if (academicPanel) academicPanel.hidden = true;
+    if (view !== 'dashboard' || new URLSearchParams(location.search).get('panel') !== 'requests') {
+      if ($('adminApprovalSidebarPanel')) $('adminApprovalSidebarPanel').hidden = true;
+    }
     const isPlatform = user?.role === 'SUPER_ADMIN';
     if (isPlatform) {
+      window.AttendigoClassroomToolkit?.setVisible(false);
       $('platformWorkspace').hidden = false;
       $('schoolWorkspace').hidden = true;
-      $('breadcrumbCurrent').textContent = 'Platform overview';
+      const pages = {
+        platform: ['overview', 'Platform overview', 'Platform administration and performance'],
+        platformSchools: ['schoolDirectory', 'Schools', 'Manage registered schools and their status'],
+        platformOnboard: ['schools', 'Onboard school', 'Create a school and its administrator'],
+        platformDocuments: ['documents', 'Document Templates', 'Review and publish verified division forms'],
+        platformPlans: ['plans', 'Plans & feature access', 'Subscription plans, quotas and audit history'],
+        platformSecurity: ['security', 'Account security', 'School Admin recovery center'],
+        platformReliability: ['reliability', 'System Health & Reliability', 'Operational diagnostics and preventive monitoring']
+      };
+      if (!allowedViewsForUser().includes(view)) view = 'platform';
+      const [panel, heading, description] = pages[view];
+      document.querySelectorAll('#platformWorkspace .platform-tab-panel').forEach(item => {
+        item.hidden = item.dataset.platformTab !== panel;
+      });
+      document.querySelectorAll('.side-nav .nav-item[data-view]').forEach(item => {
+        const active = item.dataset.view === view;
+        item.classList.toggle('active', active);
+        if (active) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
+      });
+      $('breadcrumbCurrent').textContent = heading;
+      if ($('pageTitle')) $('pageTitle').textContent = heading;
+      if ($('pageSubtitle')) $('pageSubtitle').textContent = description;
+      renderStaffModule(view, [heading, description], document.querySelector('#platformWorkspace [data-platform-tab="' + panel + '"]'));
+      document.querySelector('.sidebar')?.classList.remove('mobile-open');
+      $('sidebar').classList.remove('open');
       return;
     }
     const allowedViews = allowedViewsForUser();
     const departmentHead = user?.role === 'DEPARTMENT_HEAD';
-    if (departmentHead && view === 'students') view = 'dashboard';
+    // Department Heads may view the school-wide roster; write access remains restricted.
     if (!allowedViews.includes(view)) view = allowedViews.includes('dashboard') ? 'dashboard' : (allowedViews[0] || 'dashboard');
     $('platformWorkspace').hidden = true;
     $('schoolWorkspace').hidden = false;
-    ['dashboard', 'students', 'schedules', 'teachers', 'sf2'].forEach(name => {
+    const studentTabs = $('studentWorkspaceTabs');
+    const showStudentTabs = ['students', 'studentAccounts'].includes(view) &&
+      (user?.role === 'SCHOOL_ADMIN' || (user?.role === 'TEACHER' &&
+        (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER'))));
+    if (studentTabs) {
+      studentTabs.hidden = !showStudentTabs;
+      if ($('studentRecordsTab')) $('studentRecordsTab').textContent = user?.role === 'TEACHER' ? 'My Students' : 'Student Records';
+      if ($('studentAccountsTab')) $('studentAccountsTab').textContent = user?.role === 'TEACHER' ? 'Account Requests' : 'Portal Accounts';
+      studentTabs.querySelectorAll('[data-student-tab]').forEach(tab => {
+        const active = tab.dataset.studentTab === view;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+      });
+    }
+    ['dashboard', 'students', 'studentAccounts', 'parents', 'schedules', 'teachers', 'sf2', 'offlineScanReviews', 'classAttendance', 'classQrMonitor', 'myGateAttendance', 'lunchQrAdmin', 'teacherLunchQr', 'form48Reports', 'officialBusiness', 'cloudSync', 'schoolBranding', 'planner', 'classroomToolkit', 'ecr', 'sf9'].forEach(name => {
       const panel = $(`${name}View`);
       if (panel) panel.hidden = name !== view;
     });
-    document.querySelectorAll('.nav-item[data-view]').forEach(button => {
-      button.classList.toggle('active', button.dataset.view === view);
+    if (view === 'ecr') document.dispatchEvent(new Event('attendigo:open-ecr'));
+    if (view === 'sf9') document.dispatchEvent(new Event('attendigo:open-sf9'));
+    window.AttendigoClassroomToolkit?.setVisible(view === 'classroomToolkit' && user?.role === 'TEACHER');
+    document.querySelectorAll('.nav-item').forEach(button => {
+      button.classList.toggle('active', button.dataset.view === view ||
+        (view === 'studentAccounts' && button.id === 'studentsNav'));
+    });
+    const sidebarView = view === 'studentAccounts' ? 'students' : view;
+    const activeNav = [...document.querySelectorAll('.nav-item[data-view="' + sidebarView + '"]')].find(item => !item.hidden);
+    const activeGroup = activeNav?.closest('.nav-group');
+    if (activeGroup) {
+      const groupToggle = activeGroup.querySelector('.nav-group-toggle[data-nav-group]');
+      const submenu = activeGroup.querySelector('.nav-submenu');
+      if (groupToggle) groupToggle.setAttribute('aria-expanded', 'true');
+      if (submenu) submenu.hidden = false;
+    }
+    document.querySelectorAll('.side-nav .nav-item').forEach(item => {
+      if (item === activeNav) item.setAttribute('aria-current','page');
+      else item.removeAttribute('aria-current');
     });
 
+    if (user?.role === 'SCHOOL_ADMIN' && view !== 'teachers') {
+      $('staffNavToggle')?.classList.remove('active');
+      $('staffNavChildren')?.querySelectorAll('[data-staff-section]').forEach(button => { button.classList.remove('active'); button.removeAttribute('aria-current'); });
+    }
     const role = user?.role;
     const gateKeeper = role === 'GATE_KEEPER';
     const subjectTeacher = teacherHas('SUBJECT_TEACHER');
@@ -163,10 +554,15 @@
     let titles;
     if (departmentHead) {
       titles = {
+        ecr: ['JHS grading rules', 'Review grading weights for department subjects.'],
         dashboard: ['Department Head Dashboard', 'Monitor learner attendance, teacher availability, class coverage, schedules, and section report progress.'],
-        teachers: ['Teacher monitoring', 'Review teacher designations, assigned grade levels and sections, leave, schedules, and temporary substitute coverage.'],
-        schedules: ['Class schedule monitoring', 'Review the school schedule and class coverage. Permanent schedule changes remain with the School Administrator.'],
-        sf2: ['SF2 monitoring', 'Preview official section reports. Department Heads cannot edit, submit, or collect SF2 reports.']
+        students: ['Student roster · Department scope', 'View learners school-wide and manage approved bulk changes only within your own scheduled sections. Individual identity details remain editable by authorized staff.'],
+        teachers: ['Teachers & Staff', 'Review department teachers and staff, their designations, assigned sections, leave, schedules, and temporary coverage.'],
+        planner: ['Planner', 'Organize departmental meetings, shared deadlines, and your own tasks without changing the official timetable.'],
+        schedules: ['Department schedule management', 'View every department’s timetable and create or assign class schedules only within your own department.'],
+        sf2: ['SF2 monitoring', 'Preview official section reports. Review and collect worksheets submitted to your department.'],
+        myGateAttendance: ['My Attendance / DTR & QR Badge', 'Review your own verified attendance and show your personal QR badge to the Gatekeeper.'],
+        officialBusiness: ['Official Business · Department', 'Review department OB requests and approved class coverage. Your own OB request is a separate personal action; final authorization belongs to the Principal.']
       };
     } else if (gateKeeper) {
       titles = { students: ['Learner and teacher gate attendance', 'Scan a learner QR card or teacher badge, verify the registered photograph, then record school-gate time-in or time-out.'] };
@@ -174,32 +570,76 @@
       const dashboardName = subjectTeacher && classAdviser ? 'Teacher Dashboard' : classAdviser ? 'Class Adviser Dashboard' : 'Subject Teacher Dashboard';
       titles = {
         dashboard: [dashboardName, classAdviser && subjectTeacher ? 'Your assigned subjects and advisory section at a glance.' : classAdviser ? 'Monitor your assigned section and official SF2 responsibilities.' : 'Monitor your assigned subject classes and record period attendance.'],
-        students: [classAdviser && !subjectTeacher ? 'My advisory section' : 'My assigned learners', 'View only the learners in your assigned sections and subject schedules.'],
-        schedules: ['My subject schedules', 'View only your permanent and active substitute class assignments.'],
-        sf2: [classAdviser && subjectTeacher ? 'My SF2 reports' : classAdviser ? 'Official section SF2' : 'Personal SF2 copy', classAdviser ? 'Generate the official consolidated section SF2 only for sections assigned to you as Class Adviser.' : 'Generate a personal attendance copy from your own subject-period records.']
+        students: ['My Students', 'View only the learners in your assigned sections and subject schedules.'],
+        studentAccounts: ['My Students', 'Request student portal access for your assigned learners. School Admin approval is required.'],
+        planner: ['My Planner', 'Plan lessons, tasks, personal meetings and reminders around assigned class schedules.'],
+        ecr: ['Electronic Class Record', 'Record assessment scores and review term grades.'],
+        sf9: ['SF9 Learner’s Progress Report', 'Review submitted grades, prepare report cards and share term grades with verified parents for your assigned advisory sections.'],
+        classroomToolkit: ['Classroom Toolkit', 'Set the pace, organize your class, and bring every activity to life.'],
+        schedules: ['My teaching and advisory schedules', 'View your assigned teaching periods, active substitute assignments, and advisory class timetable.'],
+        sf2: [classAdviser && subjectTeacher ? 'My SF2 reports' : classAdviser ? 'Official section SF2' : 'Personal SF2 copy', classAdviser ? 'Generate the official consolidated section SF2 only for sections assigned to you as Class Adviser.' : 'Generate a personal attendance copy from your own subject-period records.'],
+        teacherLunchQr: ['My lunch QR', 'Generate your assigned rotating lunch QR; staff attendance is recorded only after individual confirmation.'],
+        myGateAttendance: ['My Attendance', 'Review verified Form 48 punches and photo-verified gate scans together.'],
+        officialBusiness: ['Official Business', 'Submit an OB request and follow Department Head recommendation and Principal authorization.'],
+        classAttendance: ['Class attendance', classAdviser && subjectTeacher ? 'Review your advisory section and the other sections covered by your assigned subject schedules.' : classAdviser ? 'Review attendance for your assigned advisory section.' : 'Review attendance in the sections covered by your assigned subject schedules.']
       };
     } else {
       titles = {
-        dashboard: ['School Administrator Dashboard', 'Manage school attendance operations, users, learner records, devices, schedules, and reporting.'],
-        students: ['Student management', 'Register learners, maintain student details and photos, create student portal accounts, and manage QR cards.'],
-        schedules: ['Class schedules', 'Create and manage subject periods and permanent teacher assignments.'],
-        teachers: ['Teacher and staff management', 'Create school accounts, manage teacher designations, leave, schedules, substitutions, and class adviser assignments.'],
-        sf2: ['SF2 Report Generator', 'Generate the monthly TUVERA SF2 and collect official reports submitted by Class Advisers.']
+        dashboard: ['School operations', 'Review today’s open registers, staffing gaps, verification queues, and active enrollment.'],
+        students: ['Student records', 'Search the school roster, update learner information, import LIS SF1 files, and print QR cards.'],
+        studentAccounts: ['Student portal accounts', 'Review access requests, issue sign-in details, or restore an existing account.'],
+        parents: ['Parents & guardians', 'Review pending registrations and verify which learners each account may access.'],
+        schedules: ['School Schedule Settings', 'Resolve staffing gaps and manage date changes, bell times, and calendar dates.'],
+        teachers: ['Staff & user accounts', 'Manage staff profiles, departments, account access, and security audits.'],
+        cloudSync: ['Cloud sync', 'Inspect queued deliveries and connection errors for accepted attendance records.'],
+        schoolBranding: ['School identity', 'Manage the name, logo, and interface accent color for your school workspace.'],
+        form48Reports: ['Personnel DTR', 'Review missing or disputed times, confirm approved leave, and print monthly Form 48 reports.'],
+        offlineScanReviews: ['Offline scan review', 'Inspect synced gate scans that require verification before they can inform attendance.'],
+        classQrMonitor: ['Class Attendance Monitoring', 'Find open registers, monitor verified QR check-ins, and close a session in an emergency.'],
+        myGateAttendance: ['My attendance & requests', 'Review your own gate scans and Form 48 entries, or file a personal Official Business request.']
       };
     }
-    const title = titles[view] || ['Dashboard', 'Attendance overview.'];
+    const publicModuleTitle = $('sidebar')?.querySelector('[aria-current="page"] .nav-label')?.textContent;
+    const title = view==='lunchQrAdmin'&&role==='DEPARTMENT_HEAD'?['Lunch QR Management','Manage your department QR availability, location, presenter duties and pending scans.']:titles[view] || [publicModuleTitle || 'Workspace', ''];
     $('viewTitle').textContent = title[0];
     $('viewDescription').textContent = title[1];
     $('breadcrumbCurrent').textContent = title[0];
-    if ($('teacherMonitorTitle')) $('teacherMonitorTitle').textContent = departmentHead ? 'Teacher status and class coverage' : 'Teacher accounts';
+    renderStaffModule(view, title);
+    if (view === 'parents') $('parentsView')?.dispatchEvent(new Event('parent:open'));
+    if (view === 'planner') $('plannerView')?.dispatchEvent(new Event('planner:open'));
+    if (view === 'officialBusiness') $('officialBusinessView')?.dispatchEvent(new Event('official-business:open'));
+    if (view === 'dashboard' && ['TEACHER','DEPARTMENT_HEAD'].includes(role)) $('plannerView')?.dispatchEvent(new Event('planner:dashboard'));
+    if (view === 'myGateAttendance' && ['TEACHER', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN'].includes(role)) {
+      loadMyGateAttendance();
+      if (role === 'SCHOOL_ADMIN') $('myGateAttendanceView')?.dispatchEvent(new Event('official-business:open'));
+    }
+    if (view === 'offlineScanReviews' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:offline-reviews-open'));
+    if (view === 'classQrMonitor' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:class-qr-monitor-open'));
+    if (view === 'form48Reports' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:dtr-overview-open'));
+    if (view === 'dashboard') {
+      if (role === 'SCHOOL_ADMIN') void refreshAdminOperations();
+      window.AttendigoSardo?.refresh();
+    }
+    if (role === 'DEPARTMENT_HEAD' && view === 'sf2' && !schoolWorkspaceOffline()) {
+      void loadSf2Submissions().catch(error => showToast(error.message, true));
+    }
+    if (view === 'classAttendance' && role === 'TEACHER') {
+      loadTeacherClassAttendance().catch(error => {
+        if ($('teacherAttendanceFeedback')) {
+          $('teacherAttendanceFeedback').textContent = error.message;
+          $('teacherAttendanceFeedback').className = 'inline-feedback error';
+        }
+      });
+    }
+    if ($('teacherMonitorTitle')) $('teacherMonitorTitle').textContent = departmentHead ? 'Teachers & Staff in Your Department' : 'Teacher accounts';
     if ($('teacherMonitorDescription')) $('teacherMonitorDescription').textContent = departmentHead
-      ? 'Review teacher status, assigned grade levels and sections, leave, schedules, and temporary substitute coverage.'
-      : 'Manage teacher accounts, designations, schedules, leave, and class adviser assignments.';
-    if ($('teacherActionHeader')) $('teacherActionHeader').textContent = departmentHead ? 'Coverage action' : 'Account action';
+      ? 'Add Subject Teachers to your department, assign their classes, and review staff coverage and availability.'
+      : 'Manage teacher account profiles and access. Academic assignments are managed in the Department Head workspace.';
+    if ($('teacherActionHeader')) $('teacherActionHeader').textContent = departmentHead ? 'Manage' : 'Account action';
     if ($('sf2ViewTitle')) $('sf2ViewTitle').textContent = departmentHead ? 'SF2 Monitoring' : 'SF2 Report Generator';
     if ($('sf2ViewDescription')) $('sf2ViewDescription').textContent = departmentHead
-      ? 'Preview official section attendance reports. This role has read-only access and cannot submit or collect reports.'
-      : 'Generate a personal subject copy or the official consolidated section SF2 according to your teacher designations.';
+      ? 'Preview section attendance for LIS verification. Collect worksheets submitted to your department.'
+      : 'Review attendance for one assigned subject or reconcile daily attendance for the LIS-issued SF2, according to your teacher designations.';
     if (gateKeeper) {
       $('studentScopeText').textContent = 'Gate Keeper access: use QR lookup only. The full learner roster is not available to this account.';
       if ($('studentRosterPanel')) $('studentRosterPanel').hidden = true;
@@ -207,16 +647,205 @@
     $('sidebar').classList.remove('open');
   }
 
+  // Re-read permissions when returning from a Super Admin plan change, but do
+  // not rebuild unchanged navigation whenever the tab regains visibility.
+  let appliedNavigationFingerprint = null;
+  let entitlementRefreshInFlight = false;
+  let offlineReviewBadgeInFlight = false;
+  let offlineReviewBadgeLastCheck = 0;
+  async function refreshOfflineReviewBadge(force = false) {
+    const badge = $('offlineScanReviewsNavBadge');
+    if (!badge) return;
+    const count = $('adminOfflineReviewCount');
+    if (user?.role !== 'SCHOOL_ADMIN') { badge.hidden = true; return; }
+    if (schoolWorkspaceOffline()) {
+      badge.hidden = true;
+      if (count) count.textContent = 'Offline';
+      return;
+    }
+    // Avoid repeated network requests during entitlements and view updates.
+    if (offlineReviewBadgeInFlight || (!force && Date.now() - offlineReviewBadgeLastCheck < 120000)) return;
+    offlineReviewBadgeInFlight = true;
+    offlineReviewBadgeLastCheck = Date.now();
+    try {
+      const data = await api('/api/gate/offline/review');
+      if (user?.role !== 'SCHOOL_ADMIN' || schoolWorkspaceOffline()) { badge.hidden = true; return; }
+      if (!Array.isArray(data.items)) throw Error('Offline scan review records are unavailable.');
+      const pending = data.items.filter(item => item.status === 'REVIEW_REQUIRED' || item.status === 'INVALID_BADGE').length;
+      if (count) count.textContent = pending === 250 ? '250+' : String(pending);
+      badge.textContent = pending > 99 ? '99+' : String(pending);
+      badge.setAttribute('aria-label', pending + ' pending offline scan reviews');
+      badge.hidden = pending === 0;
+    } catch (_) {
+      // A failed count must never expose records or block the rest of the portal.
+      badge.hidden = true;
+      if (count && !schoolWorkspaceOffline()) count.textContent = 'Unavailable';
+    } finally {
+      offlineReviewBadgeInFlight = false;
+    }
+  }
+  document.addEventListener('attendigo:offline-review-completed', () => void refreshOfflineReviewBadge(true));
+  const navigationFingerprint = data => JSON.stringify({
+    planner: data?.features?.planner,
+    sms: data?.features?.sms_notifications,
+    branding: data?.features?.custom_branding,
+    configured: data?.configured,
+    expired: data?.expired
+  });
+  async function refreshSchoolEntitlements() {
+    if (!user || user.role === 'SUPER_ADMIN' || entitlementRefreshInFlight) return;
+    entitlementRefreshInFlight = true;
+    try {
+      const latest = await api('/api/school/entitlements');
+      schoolEntitlements = latest;
+      const next = navigationFingerprint(latest);
+      if (next !== appliedNavigationFingerprint) {
+        appliedNavigationFingerprint = next;
+        applyRoleNavigation();
+      }
+    } catch (error) {
+      console.warn('Unable to refresh school feature access:', error.message);
+    } finally {
+      entitlementRefreshInFlight = false;
+    }
+  }
+  window.addEventListener('pageshow', () => { if (user && user.role !== 'SUPER_ADMIN') refreshSchoolEntitlements(); if (user?.role === 'SCHOOL_ADMIN') refreshOfflineReviewBadge(true); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && user && user.role !== 'SUPER_ADMIN') refreshSchoolEntitlements();
+  });
+
+  function updateSmsAccessNotice() {
+    if (user?.role !== 'SCHOOL_ADMIN') return;
+    let notice = $('schoolSmsAccessNotice');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = 'schoolSmsAccessNotice';
+      notice.setAttribute('role', 'status');
+      notice.style.cssText = 'margin:10px 12px;padding:10px 12px;border:1px solid var(--border-color,#94a3b8);border-radius:10px;font-size:12px;line-height:1.5;';
+      const nav = $('smsNav');
+      if (nav?.parentElement) nav.parentElement.insertBefore(notice, nav);
+    }
+    const allowed = schoolEntitlements?.features?.sms_notifications === true || schoolEntitlements?.configured === false;
+    const denied = schoolEntitlements?.features?.sms_notifications === false;
+    if (!allowed && !denied) {
+      notice.textContent = 'SMS access could not be verified. Reopen the dashboard or contact Super Admin.';
+      notice.hidden = false;
+    } else if (denied) {
+      notice.textContent = 'SMS restricted by the school subscription' + (schoolEntitlements?.expired ? ' (expired)' : '') + '.';
+      notice.hidden = false;
+    } else {
+      notice.hidden = true;
+    }
+  }
+
   function applyRoleNavigation() {
     const role = user?.role;
+    // Presentation state only; never used to grant permissions.
+    document.querySelector('.portal-layout')?.setAttribute('data-attendigo-role', role || '');
     const admin = role === 'SCHOOL_ADMIN';
     const departmentHead = role === 'DEPARTMENT_HEAD';
-    const gateKeeper = role === 'GATE_KEEPER';
     const teacher = role === 'TEACHER';
+    if ($('offlineScanReviewsNav')) $('offlineScanReviewsNav').hidden = !admin;
+    if ($('classQrAdminMonitorNav')) $('classQrAdminMonitorNav').hidden = !admin;
+    if ($('cloudSyncNav')) $('cloudSyncNav').hidden = !admin;
+    if ($('schoolBrandingNav')) $('schoolBrandingNav').hidden = !admin || schoolEntitlements?.features?.custom_branding === false;
+    // Move the existing signatory controls, rather than duplicating settings.
+    // Schools without custom branding keep the original Form 48 settings access.
+    const signatoryBlock = $('schoolHeadSignatoryCard');
+    const useIdentitySignatories = admin && schoolEntitlements?.features?.custom_branding !== false;
+    const signatoryHome = $(useIdentitySignatories ? 'schoolIdentitySignatoryHome' : 'form48SignatoryHome');
+    if (signatoryBlock && signatoryHome) {
+      if (useIdentitySignatories && signatoryBlock.parentElement !== $('schoolBrandingView')) signatoryHome.after(signatoryBlock);
+      if (!useIdentitySignatories && signatoryBlock.previousElementSibling !== signatoryHome) signatoryHome.after(signatoryBlock);
+    }
+    if ($('form48SignatoryShortcut')) $('form48SignatoryShortcut').hidden = !useIdentitySignatories;
+    if ($('plannerNav')) $('plannerNav').hidden = !['TEACHER', 'DEPARTMENT_HEAD'].includes(role) || schoolEntitlements?.features?.planner === false;
+    if ($('ecrNav')) {
+      $('ecrNav').hidden = !(teacher || departmentHead);
+      $('ecrNav').querySelector('.nav-label').textContent = departmentHead ? 'JHS grading rules' : 'Electronic Class Record';
+    }
+    if ($('sf9Nav')) $('sf9Nav').hidden = !(teacher && teacherHas('CLASS_ADVISER'));
+    if ($('classroomToolkitNav')) $('classroomToolkitNav').hidden = !teacher;
+    if ($('plannerDashboardWidget')) $('plannerDashboardWidget').hidden = !['TEACHER', 'DEPARTMENT_HEAD'].includes(role) || schoolEntitlements?.features?.planner === false;
+    if ($('smsNav')) {
+      const enabled = admin && (schoolEntitlements?.features?.sms_notifications === true || schoolEntitlements?.configured === false);
+      $('smsNav').hidden = !enabled;
+      $('smsNav').setAttribute('aria-hidden', String(!enabled));
+    }
+    // A group hidden while SMS was restricted must become visible again when re-enabled.
+    for (const group of ['operations', 'settings']) {
+      const container = $(group + 'NavGroup');
+      const submenu = document.querySelector('[data-submenu="' + group + '"]');
+      if (container && submenu) container.hidden = !Array.from(submenu.children).some(item => !item.hidden);
+    }
+    if ($('exportTeachersButton')) $('exportTeachersButton').hidden = !(admin || role === 'DEPARTMENT_HEAD');
+    // Keep the entry point discoverable for every teacher. This is UI guidance,
+    // NOT import authorization: preview and commit retain school/role checks.
+    if ($('bulkImportStudentsButton')) {
+      $('bulkImportStudentsButton').hidden = !(admin || teacher);
+      $('bulkImportStudentsButton').textContent = teacher ? '↑ Import students' : '↑ Bulk import';
+    }
+    if ($('studentImportAccessNote')) {
+      const missingAccess = teacher && !teacherHas('CLASS_ADVISER');
+      $('studentImportAccessNote').hidden = !missingAccess;
+      $('studentImportAccessNote').textContent = missingAccess
+        ? 'SF1 imports require a Class Adviser designation, an assigned advisory class, and an active school year. Ask your School Administrator to set these up.'
+        : '';
+    }
+    if ($('studentStatusFilterWrap')) $('studentStatusFilterWrap').hidden = !admin;
+    if ($('downloadStudentTemplate')) $('downloadStudentTemplate').hidden = !(admin || (teacher && teacherHas('CLASS_ADVISER')));
+    if ($('exportStudentsButton')) $('exportStudentsButton').hidden = !['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER'].includes(role);
+    if ($('academicAdminNav')) {
+      const enrollmentNav = $('academicAdminNav');
+      // School-year setup is an academic workflow, not a people/account action.
+      // Reuse the existing module and its access checks; only change navigation placement.
+      const academicsSubmenu = document.querySelector('.nav-submenu[data-submenu="academics"]');
+      if (admin && academicsSubmenu && enrollmentNav.parentElement !== academicsSubmenu) {
+        academicsSubmenu.prepend(enrollmentNav);
+      }
+      enrollmentNav.hidden = !admin;
+    }
+    if ($('staffBulkDepartmentToolbar')) $('staffBulkDepartmentToolbar').hidden = !admin;
+    const gateKeeper = role === 'GATE_KEEPER';
+    if ($('studentDepartmentScopeNote')) $('studentDepartmentScopeNote').hidden = !departmentHead;
+    if ($('printBulkQr')) $('printBulkQr').hidden = departmentHead;
+    if ($('applyStudentBatch')) $('applyStudentBatch').hidden = !(admin || departmentHead || (teacher && teacherHas('CLASS_ADVISER')));
     const subjectTeacher = teacherHas('SUBJECT_TEACHER');
     const classAdviser = teacherHas('CLASS_ADVISER');
-    const mayScan = admin || gateKeeper || (teacher && subjectTeacher);
+    const mayScan = gateKeeper || (teacher && (subjectTeacher || classAdviser));
 
+    if ($('classAttendanceNav')) {
+      $('classAttendanceNav').hidden = !(teacher && (subjectTeacher || classAdviser));
+      $('classAttendanceNav').querySelector('.nav-label').textContent =
+        classAdviser && subjectTeacher ? 'Class attendance' : classAdviser ? 'My advisory attendance' : 'My class attendance';
+    }
+    if ($('lunchQrAdminNav')) $('lunchQrAdminNav').hidden = !departmentHead;
+    if ($('form48ReportsNav')) $('form48ReportsNav').hidden = !admin;
+    if ($('officialBusinessNav')) $('officialBusinessNav').hidden = !(teacher || departmentHead);
+    // The presenter page only appears in Assigned Duties after the current
+    // staff session is verified as an active assigned lunch QR presenter.
+    if ($('teacherLunchQrNav')) $('teacherLunchQrNav').hidden =
+      !teacher || $('teacherLunchQrNav').dataset.presenterAuthorized !== 'true';
+    if ($('myGateAttendanceNav')) {
+      $('myGateAttendanceNav').hidden = !(teacher || admin || departmentHead);
+      $('myGateAttendanceNav').querySelector('.nav-label').textContent = admin ? 'Personal Attendance & DTR' : departmentHead ? 'My Attendance / DTR' : 'Gate Attendance & DTR';
+    }
+    if ($('adminStaffBadgeCard')) $('adminStaffBadgeCard').hidden = !(admin || teacher || departmentHead);
+    if ($('myGateHeading')) $('myGateHeading').textContent = 'Daily DTR & Gate Records';
+    if ($('myGateIntro')) $('myGateIntro').textContent = admin
+      ? 'Your personal, verified staff attendance. Sign-in to this portal does not mark you present.'
+      : 'Review your official Form 48 punches alongside your verified physical gate scans.';
+    const attendanceViewSelect = $('teacherAttendanceViewSelect');
+    if (attendanceViewSelect) {
+      const allOption = attendanceViewSelect.querySelector('option[value="ALL"]');
+      const advisoryOption = attendanceViewSelect.querySelector('option[value="ADVISORY"]');
+      const subjectOption = attendanceViewSelect.querySelector('option[value="SUBJECT"]');
+      if (allOption) allOption.hidden = !(classAdviser && subjectTeacher);
+      if (advisoryOption) advisoryOption.hidden = !classAdviser;
+      if (subjectOption) subjectOption.hidden = !subjectTeacher;
+      attendanceViewSelect.value = classAdviser && subjectTeacher
+        ? 'ALL' : classAdviser ? 'ADVISORY' : subjectTeacher ? 'SUBJECT' : 'ALL';
+    }
     if ($('studentScannerToggle')) $('studentScannerToggle').hidden = !mayScan;
     if ($('studentScannerCard')) $('studentScannerCard').hidden = !mayScan;
     const mayAddStudent = admin || (teacher && classAdviser);
@@ -224,15 +853,58 @@
     if ($('dashboardAddStudent')) $('dashboardAddStudent').hidden = !mayAddStudent;
     if ($('dashboardScanCta')) $('dashboardScanCta').hidden = !(mayScan || mayAddStudent);
     if ($('departmentHeadOverview')) $('departmentHeadOverview').hidden = !departmentHead;
-    if ($('adminGatekeeperMonitoringCard')) $('adminGatekeeperMonitoringCard').hidden = !admin;
-    if ($('teacherGateAttendanceCard')) $('teacherGateAttendanceCard').hidden = !(admin || departmentHead);
+    if ($('adminGatekeeperMonitoringCard')) $('adminGatekeeperMonitoringCard').hidden = true;
+    if ($('teacherGateAttendanceCard')) $('teacherGateAttendanceCard').hidden = true;
+    if ($('adminDashboardCard')) $('adminDashboardCard').hidden = !admin;
+    if ($('statsGrid')) $('statsGrid').hidden = admin || departmentHead;
+    if ($('dashboardScanCta')) $('dashboardScanCta').hidden = admin;
+    if ($('statsGrid')) $('statsGrid').hidden = admin || departmentHead;
     if ($('gateScanHelp')) $('gateScanHelp').hidden = !gateKeeper;
+    if ($('gateOfflineReadiness')) {
+      const readiness = $('gateOfflineReadiness');
+      const renderReadiness = detail => {
+        const status = detail?.status, reason = detail?.reason;
+        const cached = window.AttendigoInlineOffline?.getContext?.();
+        if (gateScannerIsOffline() && cached?.claims?.role === 'GATE_KEEPER' &&
+            cached.claims.expiresAt && Date.now() < Number(cached.claims.expiresAt) &&
+            cached.snapshot?.data?.directory && (!status || status === 'NOT_STARTED' || status === 'PREPARING')) {
+          readiness.textContent = 'This device is prepared for scanning without internet.';
+          return;
+        }
+        readiness.textContent = status === 'READY' ? 'This device is prepared for scanning without internet.' :
+          status === 'PREPARING' || status === 'NOT_STARTED' || !status ? 'Preparing this device to scan without internet…' :
+          reason === 'DEVICE_CLOCK_BEHIND' ? 'Offline authorization cannot verify the device clock. Check automatic date and time. Attendigo will retry while connected.' :
+          reason === 'SERVER_DENIED' ? 'Offline authorization denied by the server. Sign in again while connected.' :
+          reason === 'SERVER_CONTEXT' && detail.httpStatus === 503 ? 'Offline authorization service unavailable (503). School technical support must check the server configuration.' :
+          status === 'STORAGE_UNAVAILABLE' ? 'Device storage or device key unavailable. Keep Attendigo open while connected; existing attendance is preserved.' :
+          status === 'VERIFICATION_FAILED' ? 'Device authorization proof could not be verified. Attendigo will retry automatically while connected.' :
+          status === 'SNAPSHOT_UNAVAILABLE' ? 'Authorization received; school records have not finished downloading. Attendigo will retry while connected.' :
+          status === 'LOCKED' || status === 'ACCOUNT_CHANGED' ? 'Offline access locked. Reconnect and sign in again.' :
+          'Offline access not ready ('+(reason || status)+'). Attendigo will retry automatically while connected.';
+      };
+      if (!readiness.dataset.boundOfflineStatus) {
+        readiness.dataset.boundOfflineStatus = 'true';
+        window.addEventListener('attendigo:offline-readiness', event => renderReadiness(event.detail));
+      }
+      readiness.hidden = !gateKeeper;
+      if (gateKeeper) renderReadiness(window.AttendigoOfflineLifecycle?.getReadiness?.());
+    }
     if ($('gateScanTypeWrap')) $('gateScanTypeWrap').hidden = !gateKeeper;
     if (gateKeeper) {
       if ($('gateScannerHeading')) $('gateScannerHeading').textContent = 'Learner and teacher gate attendance';
       if ($('gateScannerDescription')) $('gateScannerDescription').textContent = 'Scan a learner QR card or teacher QR badge. The system detects the person, displays the registered photo, and records gate time-in or time-out after verification.';
+    } else if (teacher && mayScan) {
+      if ($('gateScannerHeading')) $('gateScannerHeading').textContent =
+        classAdviser && subjectTeacher ? 'Subject and advisory attendance scanner' : classAdviser ? 'My advisory attendance scanner' : 'Subject-class attendance scanner';
+      if ($('gateScannerDescription')) $('gateScannerDescription').textContent =
+        classAdviser && subjectTeacher ? 'Scan learner QR cards for your assigned subject periods or your own advisory section.' : classAdviser ? 'Scan learner QR cards for your assigned advisory section and record homeroom attendance.' : 'Scan learner QR cards for the subject periods assigned to your teacher account.';
     }
-    if (mayAddStudent && !mayScan) {
+    if (admin && !mayScan) {
+      const title = $('dashboardScanCta')?.querySelector('h2');
+      const copy = $('dashboardScanCta')?.querySelector('p');
+      if (title) title.textContent = 'Account administration';
+      if (copy) copy.textContent = 'Manage employee accounts and sign-in permissions.';
+    } else if (mayAddStudent && !mayScan) {
       const title = $('dashboardScanCta')?.querySelector('h2');
       const copy = $('dashboardScanCta')?.querySelector('p');
       if (title) title.textContent = 'Manage your advisory section';
@@ -240,41 +912,57 @@
     } else if ($('dashboardScanCta')) {
       const title = $('dashboardScanCta').querySelector('h2');
       const copy = $('dashboardScanCta').querySelector('p');
-      if (title) title.textContent = gateKeeper ? 'Record learner or teacher gate attendance' : 'Ready to scan student IDs?';
-      if (copy) copy.textContent = gateKeeper ? 'Scan a learner QR card or teacher badge, compare the photo, and record time-in or time-out.' : 'Open the QR scanner to identify a learner and record attendance.';
+      if (title) title.textContent = gateKeeper ? 'Record learner or teacher gate attendance' : teacher && classAdviser && subjectTeacher ? 'Ready for subject or advisory attendance?' : classAdviser ? 'Ready for advisory attendance?' : 'Ready for subject-class attendance?';
+      if (copy) copy.textContent = gateKeeper ? 'Scan a learner QR card or teacher badge, compare the photo, and record gate time-in or time-out.' : teacher ? 'Open the QR scanner and choose an assigned subject class or advisory section.' : 'Open the QR scanner to identify a learner and record attendance.';
     }
 
     if ($('dashboardNav')) $('dashboardNav').hidden = gateKeeper;
+    if ($('studentAccountsNav')) $('studentAccountsNav').hidden = true; // Account requests now live inside My Students.
+    if ($('adminStudentAccountsNav')) $('adminStudentAccountsNav').hidden = true; // Portal accounts now live inside Students.
+    if ($('requestsApprovalsNav')) $('requestsApprovalsNav').hidden = !admin;
+    if ($('principalSdoRequestsNav')) $('principalSdoRequestsNav').hidden = !admin;
     if ($('studentsNav')) {
-      $('studentsNav').hidden = departmentHead || (!admin && !teacher && !gateKeeper);
+      $('studentsNav').hidden = !(admin || departmentHead || teacher || gateKeeper);
+      if ($('showStudentForm')) $('showStudentForm').hidden = departmentHead || gateKeeper;
       $('studentsNav').querySelector('.nav-label').textContent = gateKeeper ? 'Gate scanner' : teacher ? (classAdviser && !subjectTeacher ? 'My advisory section' : 'My learners') : 'Students';
       $('studentsNav').title = gateKeeper ? 'Gate scanner' : 'Students';
     }
-    if ($('studentRosterPanel')) $('studentRosterPanel').hidden = gateKeeper || departmentHead;
-    if ($('studentManagementHeader')) $('studentManagementHeader').hidden = gateKeeper || departmentHead;
-    if ($('studentRosterPanel')) $('studentRosterPanel').hidden = gateKeeper || departmentHead;
+    if ($('studentRosterPanel')) $('studentRosterPanel').hidden = gateKeeper;
+    if ($('studentManagementHeader')) $('studentManagementHeader').hidden = gateKeeper;
     if ($('studentForm')) $('studentForm').hidden = gateKeeper || departmentHead || $('studentForm').hidden;
     if ($('parentInviteModal')) $('parentInviteModal').hidden = true;
-    if ($('schedulesNav')) $('schedulesNav').hidden = gateKeeper || (teacher && !subjectTeacher);
-    if ($('sf2Nav')) $('sf2Nav').hidden = gateKeeper || (!admin && !departmentHead && !teacher);
+    if ($('schedulesNav')) $('schedulesNav').hidden = gateKeeper || (teacher && !(subjectTeacher || classAdviser));
+    if ($('sf2Nav')) $('sf2Nav').hidden = !allowedViewsForUser().includes('sf2');
     if ($('teachersNav')) {
-      $('teachersNav').hidden = !(admin || departmentHead);
-      if (departmentHead) $('teachersNav').querySelector('.nav-label').textContent = 'Teacher monitoring';
-      else $('teachersNav').querySelector('.nav-label').textContent = 'Teachers';
+      if ($('staffNavWrapper')) $('staffNavWrapper').hidden = !admin;
+      $('teachersNav').hidden = !departmentHead;
+      if (departmentHead) $('teachersNav').querySelector('.nav-label').textContent = 'Teachers & Staff';
+      else $('teachersNav').querySelector('.nav-label').textContent = 'User Management';
     }
     if ($('parentsNav')) $('parentsNav').hidden = !admin;
+    if ($('manageParentsFromStudents')) { $('manageParentsFromStudents').hidden = !admin; $('manageParentsFromStudents').style.display = admin ? 'inline-flex' : 'none'; }
+    if ($('showStudentPortalHelp')) $('showStudentPortalHelp').hidden = true; // The Portal Accounts tab replaces this duplicate action.
     if ($('showStudentForm')) $('showStudentForm').hidden = !(admin || (teacher && classAdviser));
-    if ($('showScheduleForm')) $('showScheduleForm').hidden = !(admin || (teacher && subjectTeacher));
+    if ($('showScheduleForm')) $('showScheduleForm').hidden = !(departmentHead&&user.departmentId&&user.departmentCode!=='UNASSIGNED');
     if ($('dashboardAddStudent')) $('dashboardAddStudent').hidden = !(admin || (teacher && classAdviser));
-    if ($('showTeacherForm')) $('showTeacherForm').hidden = !admin;
+    if ($('showTeacherForm')) {
+      const canCreateTeacher = admin || (departmentHead && user.departmentId && user.departmentCode !== 'UNASSIGNED');
+      $('showTeacherForm').hidden = !canCreateTeacher;
+      $('showTeacherForm').textContent = departmentHead ? '＋ Add teacher' : '＋ Create account';
+    }
+    if ($('addSchoolStaffAccount')) $('addSchoolStaffAccount').hidden = !admin;
+    if ($('demoStudentLoginCard')) $('demoStudentLoginCard').hidden = !(admin && user?.schoolCode === 'DEMO001');
+
     if ($('staffUserRows')) $('staffUserRows').closest('.staff-accounts-card').hidden = !admin;
-    if ($('adviserAssignmentForm')) $('adviserAssignmentForm').hidden = !admin;
-    if ($('adviserAssignmentForm')) $('adviserAssignmentForm').closest('.adviser-assignments-card').hidden = !admin;
-    if ($('sf2SubmissionsCard')) $('sf2SubmissionsCard').hidden = !(admin || departmentHead);
+    if ($('adviserAssignmentForm') && !(admin || departmentHead)) $('adviserAssignmentForm').hidden = true;
+    if ($('adviserAssignmentForm')) $('adviserAssignmentForm').closest('.adviser-assignments-card').hidden = !(admin || departmentHead);
+    if ($('sf2PreparationCard')) $('sf2PreparationCard').hidden = admin;
+    if ($('sf2SubmissionStatusWrap')) $('sf2SubmissionStatusWrap').hidden = !departmentHead;
+    if ($('sf2SubmissionsCard')) $('sf2SubmissionsCard').hidden = !departmentHead;
     if ($('sardoCard')) $('sardoCard').hidden = !(admin || departmentHead);
-    if ($('learnerSummaryCard')) $('learnerSummaryCard').hidden = gateKeeper;
-    if ($('recentActivityCard')) $('recentActivityCard').hidden = gateKeeper;
-    if ($('quickActionsCard')) $('quickActionsCard').hidden = gateKeeper;
+    if ($('learnerSummaryCard')) $('learnerSummaryCard').hidden = gateKeeper || admin || departmentHead;
+    if ($('recentActivityCard')) $('recentActivityCard').hidden = gateKeeper || admin || departmentHead;
+    if ($('quickActionsCard')) $('quickActionsCard').hidden = gateKeeper || departmentHead || admin;
     document.querySelectorAll('.quick-action[data-go]').forEach(button => {
       const target = button.dataset.go;
       const allowed = allowedViewsForUser();
@@ -286,21 +974,20 @@
         else if (admin) { label.textContent = 'Manage student records'; if (detail) detail.textContent = 'Register learners, update records, and manage student logins'; }
       }
       if (target === 'teachers' && label) {
-        if (departmentHead) { label.textContent = 'Monitor teachers'; if (detail) detail.textContent = 'Review availability, grade levels, sections, and class coverage'; }
+        if (departmentHead) { label.textContent = 'Teachers & Staff'; if (detail) detail.textContent = 'Set teacher designations, advisory sections, and class schedules'; }
         else if (admin) { label.textContent = 'Manage staff accounts'; if (detail) detail.textContent = 'Create staff accounts and assign teacher designations'; }
       }
       if (target === 'schedules' && label) {
-        if (teacher) { label.textContent = 'My subject schedules'; if (detail) detail.textContent = 'View only your assigned periods'; }
-        else if (departmentHead) { label.textContent = 'Monitor class schedules'; if (detail) detail.textContent = 'Review school periods and coverage'; }
+        if (teacher) { label.textContent = 'My Schedule'; if (detail) detail.textContent = 'View your teaching assignments and advisory class timetable'; }
+        else if (departmentHead) { label.textContent = 'Manage class schedules'; if (detail) detail.textContent = 'Create schedules and assign teachers in your department'; }
         else if (admin) { label.textContent = 'Manage class schedules'; if (detail) detail.textContent = 'Create periods and assign permanent teachers'; }
       }
       if (target === 'sf2' && label) {
-        if (departmentHead) { label.textContent = 'Monitor SF2 reports'; if (detail) detail.textContent = 'Preview official section reports; no collection actions'; }
+        if (departmentHead) { label.textContent = 'Monitor SF2 reports'; if (detail) detail.textContent = 'Review and collect submitted worksheets'; }
         else if (teacher && classAdviser) { label.textContent = 'My section SF2'; if (detail) detail.textContent = 'Submit official reports for your assigned advisory sections'; }
         else if (teacher) { label.textContent = 'My personal SF2 copy'; if (detail) detail.textContent = 'Generate a non-official copy from your subject records'; }
-        else if (admin) { label.textContent = 'SF2 submissions'; if (detail) detail.textContent = 'Review and collect official Class Adviser submissions'; }
       }
-      if (departmentHead && target === 'students') button.hidden = true;
+      if (departmentHead && target === 'students') button.hidden = false;
       if (teacher && target === 'students' && !classAdviser && !subjectTeacher) button.hidden = true;
     });
 
@@ -315,23 +1002,621 @@
         else { heading.textContent = 'School administration shortcuts'; copy.textContent = 'Open common attendance and staff administration tasks.'; }
       }
     }
-    if (peopleGroup) peopleGroup.hidden = Boolean($('studentsNav')?.hidden && $('teachersNav')?.hidden && $('parentsNav')?.hidden);
-    if (academicsGroup) academicsGroup.hidden = Boolean($('sf2Nav')?.hidden && $('schedulesNav')?.hidden);
+    if (peopleGroup) peopleGroup.hidden = Boolean($('studentsNav')?.hidden && $('teachersNav')?.hidden && $('studentAccountsNav')?.hidden);
+    if (academicsGroup) academicsGroup.hidden = Boolean($('sf2Nav')?.hidden && $('schedulesNav')?.hidden && $('cloudSyncNav')?.hidden && $('schoolBrandingNav')?.hidden);
+    // Use role-specific navigation names without changing existing routes or access rules.
+    if ($('peopleGroupLabel')) $('peopleGroupLabel').textContent =
+      departmentHead ? 'My Department' : teacher ? 'Teaching & Classes' : 'Student Records';
+    if ($('academicsGroupLabel')) $('academicsGroupLabel').textContent =
+      departmentHead ? 'Schedules & Monitoring' : teacher ? 'Planning & Grading' : 'Academic Management';
     if (departmentHead) {
-      if ($('peopleGroupLabel')) $('peopleGroupLabel').textContent = 'Staff monitoring';
-      if ($('academicsGroupLabel')) $('academicsGroupLabel').textContent = 'Reports & schedules';
-    } else {
-      if ($('peopleGroupLabel')) $('peopleGroupLabel').textContent = 'People management';
-      if ($('academicsGroupLabel')) $('academicsGroupLabel').textContent = 'Academics';
+      if ($('studentsNav')) $('studentsNav').querySelector('.nav-label').textContent = 'Department Students';
+      if ($('teachersNav')) $('teachersNav').querySelector('.nav-label').textContent = 'Department Teachers';
+      if ($('schedulesNav')) $('schedulesNav').querySelector('.nav-label').textContent = 'Department Schedules';
+      if ($('sf2Nav')) $('sf2Nav').querySelector('.nav-label').textContent = 'SF2 Monitoring';
+      if ($('officialBusinessNav')) $('officialBusinessNav').querySelector('.nav-label').textContent = 'My Official Business Requests';
+    } else if (teacher) {
+      if ($('studentsNav')) $('studentsNav').querySelector('.nav-label').textContent =
+        classAdviser && !subjectTeacher ? 'My Advisory Students' : 'My Students';
+      if ($('schedulesNav')) $('schedulesNav').querySelector('.nav-label').textContent = 'My Timetable';
+      if ($('sf2Nav')) $('sf2Nav').querySelector('.nav-label').textContent = 'SF2 Attendance Report';
+      if ($('classAttendanceNav') && !$('classAttendanceNav').hidden)
+        $('classAttendanceNav').querySelector('.nav-label').textContent = 'Class Attendance';
+    } else if ($('teachersNav')) {
+      if (admin && $('schedulesNav')) $('schedulesNav').querySelector('.nav-label').textContent = 'School Schedule Settings';
+      $('teachersNav').querySelector('.nav-label').textContent = 'Staff & Users';
     }
-    if (gateKeeper) {
-      if ($('scanSetupScope')) { $('scanSetupScope').value = 'SCHOOL'; $('scanSetupScope').disabled = true; }
-      if ($('scanSetupPeriodWrap')) $('scanSetupPeriodWrap').hidden = true;
-      if ($('scanSetupTitle')) $('scanSetupTitle').textContent = 'Gate attendance scanner';
-      const desc = document.querySelector('.scan-setup-description');
-      if (desc) desc.textContent = 'Scan the learner QR code, verify the registered photograph, then record gate time-in or time-out.';
+    // Put the most-used teaching and scheduling actions before reporting.
+    const academicsSubmenu = document.querySelector('[data-submenu="academics"]');
+    if (academicsSubmenu && (teacher || departmentHead)) {
+      const order = teacher
+        ? ['classAttendanceNav', 'myGateAttendanceNav', 'officialBusinessNav', 'teacherLunchQrNav', 'schedulesNav', 'plannerNav', 'sf2Nav']
+        : ['officialBusinessNav', 'schedulesNav', 'plannerNav', 'sf2Nav'];
+      const orderedNodes = order.map(id => $(id)).filter(node => node && node.parentElement === academicsSubmenu);
+      const currentNodes = Array.from(academicsSubmenu.children).filter(node => orderedNodes.includes(node));
+      if (orderedNodes.some((node, index) => node !== currentNodes[index])) {
+        orderedNodes.forEach(node => academicsSubmenu.appendChild(node));
+      }
+    }
+    // Move existing navigation links without changing routes or permissions.
+    const relocate = (id, group) => {
+      const item = $(id);
+      const submenu = document.querySelector('[data-submenu="' + group + '"]');
+      if (item && submenu && item.parentElement !== submenu) submenu.appendChild(item);
+    };
+    if (admin) {
+      // Keep enrollment first, followed by existing class scheduling.
+      const academicMenu = document.querySelector('.nav-submenu[data-submenu="academics"]');
+      if (academicMenu && $('academicAdminNav') && academicMenu.firstElementChild !== $('academicAdminNav')) academicMenu.prepend($('academicAdminNav'));
+      relocate('myGateAttendanceNav', 'personalAttendance');
+      relocate('principalSdoRequestsNav', 'requests');
+      relocate('requestsApprovalsNav', 'requests');
+      relocate('studentsNav', 'people');
+      relocate('parentsNav', 'people');
+      // Lunch QR management is no longer an Admin module.
+      relocate('form48ReportsNav', 'reports');
+      relocate('cloudSyncNav', 'settings');
+      relocate('smsNav', 'settings');
+      updateSmsAccessNotice();
+      relocate('schoolBrandingNav', 'settings');
+      const personalLabel = $('personalAttendanceNavGroup')?.querySelector('.nav-label');
+      if (personalLabel) personalLabel.textContent = 'My Account';
+    } else if (teacher) {
+      // Move the existing authorized links, preserving hrefs, element IDs,
+      // event handlers and server-side role/assignment checks.
+      relocate('classAttendanceNav', 'people');
+      relocate('schedulesNav', 'people');
+      relocate('plannerNav', 'academics');
+      relocate('classroomToolkitNav', 'people');
+      relocate('ecrNav', 'academics');
+      relocate('myGateAttendanceNav', 'personalAttendance');
+      relocate('officialBusinessNav', 'personalAttendance');
+      relocate('teacherLunchQrNav', 'assignedDuties');
+      $('teacherLunchQrNav')?.querySelector('.nav-label')?.replaceChildren('Lunch QR Presenter');
+      if ($('teacherLunchQrNav')) $('teacherLunchQrNav').title = 'Assigned lunch QR presenter';
+      relocate('sf2Nav', 'reports');
+    } else if (departmentHead) {
+      relocate('lunchQrAdminNav', 'attendanceManagement');
+      // Keep official personal DTR separate from departmental decisions.
+      relocate('myGateAttendanceNav', 'personalAttendance');
+      relocate('officialBusinessNav', 'personalAttendance');
+      relocate('schedulesNav', 'people');
+      relocate('plannerNav', 'people');
+      relocate('sf2Nav', 'reports');
+      if ($('operationsGroupLabel')) $('operationsGroupLabel').textContent = 'Requests & Approvals';
+      const personalLabel = $('personalAttendanceNavGroup')?.querySelector('.nav-group-toggle .nav-label');
+      if (personalLabel) personalLabel.textContent = 'My Attendance';
+    }
+    // V5.5: prioritize daily tasks, then requests, reports and configuration.
+    // Move only existing direct children: no entitlement, route or hidden-state changes.
+    const orderNavigation = (container, ids) => {
+      if (!container) return;
+      const existing = Array.from(container.children);
+      const preferred = ids.map(id => document.getElementById(id)).filter(node => node && node.parentElement === container);
+      const next = [...preferred, ...existing.filter(node => !preferred.includes(node))];
+      if (next.some((node, index) => node !== existing[index])) next.forEach(node => container.appendChild(node));
+    };
+    const academicGroup = document.querySelector('[data-nav-group="academics"]')?.closest('.nav-group');
+    if (academicGroup && !academicGroup.id) academicGroup.id = 'academicNavigationGroup';
+    const navigation = document.querySelector('#sidebar .side-nav');
+    if (teacher) {
+      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','academicNavigationGroup','personalAttendanceNavGroup','assignedDutiesNavGroup','reportsNavGroup','operationsNavGroup','settingsNavGroup']);
+      orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','classroomToolkitNav','studentsNav','studentAccountsNav']);
+      orderNavigation($('academicNavChildren'), ['plannerNav','ecrNav']);
+      orderNavigation($('reportsNavChildren'), ['sf2Nav','sf9Nav']);
+      orderNavigation($('personalAttendanceNavChildren'), ['myGateAttendanceNav','officialBusinessNav']);
+    } else if (departmentHead) {
+      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','attendanceManagementNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);
+      orderNavigation($('peopleNavChildren'), ['schedulesNav','teachersNav','studentsNav','plannerNav']);
+    } else if (admin) {
+      orderNavigation(navigation, ['dashboardNav','academicNavigationGroup','staffNavWrapper','studentRecordsNavGroup','attendanceManagementNavGroup','requestsNavGroup','reportsNavGroup','settingsNavGroup','personalAttendanceNavGroup']);
+      orderNavigation($('academicNavChildren'), ['academicAdminNav','schedulesNav']);
+    }
+    if (navigation) navigation.dataset.axMenuOrganization = 'v55';
+    // Visibility is recalculated AFTER relocation, including planner-only teachers.
+    for (const group of ['people','academics','personalAttendance','assignedDuties','operations','reports','settings']) {
+      const toggle = document.querySelector('[data-nav-group="' + group + '"]');
+      const submenu = document.querySelector('[data-submenu="' + group + '"]');
+      const wrapper = toggle?.closest('.nav-group');
+      if (wrapper && submenu && group !== 'operations' && group !== 'reports' && group !== 'settings') {
+        wrapper.hidden = (group === 'personalAttendance' && !(teacher || departmentHead || admin)) ||
+          (group === 'assignedDuties' && !teacher) ||
+          !Array.from(submenu.children).some(item => !item.hidden);
+      }
+    }
+    ['attendanceManagement', 'requests', 'operations', 'reports', 'settings'].forEach(group => {
+      const container = document.getElementById(group + 'NavGroup');
+      const submenu = document.querySelector('[data-submenu="' + group + '"]');
+      if (container && submenu) container.hidden = !Array.from(submenu.children).some(item => !item.hidden);
+    });
+    if (admin) {
+      applyOfflineOnlineOnlyGuards(schoolWorkspaceOffline());
+      refreshOfflineReviewBadge();
+    }
+    if (gateKeeper || teacher) configureScannerScopeForRole({reset:true});
+    // Preserve the requested directory section when entitlements/branding load asynchronously.
+    const requestedSection = new URLSearchParams(location.search).get('section');
+    const currentAdminTab = $('adminManagementTabs')?.querySelector('.is-active')?.dataset.adminManagementTab || 'accounts';
+    setAdminManagementTab(!$('teachersView')?.hidden && ['directory','accounts','permissions','departments'].includes(requestedSection)
+      ? requestedSection : currentAdminTab);
+  }
+
+  function syncStaffNavigation(section = 'accounts') {
+    if (user?.role !== 'SCHOOL_ADMIN') return;
+    const wrapper = $('staffNavWrapper'), toggle = $('staffNavToggle'), children = $('staffNavChildren');
+    if (!wrapper || !toggle || !children) return;
+    const isOpen = !$('teachersView')?.hidden;
+    if (isOpen) {
+      children.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+    }
+    toggle.classList.toggle('active', isOpen);
+    children.querySelectorAll('[data-staff-section]').forEach(button => {
+      const active = isOpen && button.dataset.staffSection === section;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current','page');
+      else button.removeAttribute('aria-current');
+    });
+  }
+  function setAdminManagementTab(tabName = 'accounts') {
+    const isAdmin = user?.role === 'SCHOOL_ADMIN';
+    const tabs = $('adminManagementTabs');
+    if (tabs) tabs.hidden = !isAdmin;
+    const teacherCard = $('teacherRows')?.closest('.surface-card');
+    const staffCard = $('staffAccountsTable')?.closest('.surface-card');
+    const adviserCard = $('adviserAssignmentForm')?.closest('.surface-card');
+    const accountAccessPanel = $('accountAccessPanel');
+    const departmentCard = $('departmentManagementCard');
+    const note = document.querySelector('.teacher-management-note');
+    const isDepartmentHead = user?.role === 'DEPARTMENT_HEAD';
+    if (isDepartmentHead) {
+      if (teacherCard) teacherCard.hidden = false;
+      if (staffCard) staffCard.hidden = true;
+      if (adviserCard) adviserCard.hidden = false;
+      if (departmentCard) departmentCard.hidden = true;
+      if (note) note.hidden = false;
+      return;
+    }
+    if (!isAdmin) return;
+    const activeTab = ['directory','accounts','permissions','departments'].includes(tabName) ? tabName : 'accounts';
+    if ($('accountDirectoryHub')) $('accountDirectoryHub').hidden = activeTab !== 'directory';
+    if (activeTab === 'directory') document.dispatchEvent(new Event('attendigo:user-directory-open'));
+    if (teacherCard) teacherCard.hidden = activeTab !== 'accounts';
+    if (staffCard) staffCard.hidden = activeTab !== 'accounts';
+    if (adviserCard) adviserCard.hidden = true;
+    if (accountAccessPanel) accountAccessPanel.hidden = activeTab !== 'permissions';
+    if (activeTab === 'permissions') { loadSecurityAudit(); loadSecurityAccounts(); }
+    if (departmentCard) departmentCard.hidden = activeTab !== 'departments';
+    if (note) note.hidden = activeTab !== 'accounts';
+    syncStaffNavigation(activeTab);
+    if (!$('teachersView')?.hidden) {
+      const staffPages = {
+        directory: ['Account directory', 'Find staff, learner, and guardian accounts for your school.'],
+        accounts: ['Staff accounts', 'Manage personnel profiles, account status, and class assignments.'],
+        permissions: ['Account access', 'Review sign-in activity, permissions, and account recovery.'],
+        departments: ['Departments', 'Organize staff and assignments by department.']
+      };
+      renderSchoolAdminModule('teachers', ...staffPages[activeTab], activeTab);
+    }
+    if (!$('teachersView')?.hidden && !restoringHistory && location.pathname === '/portal.html') {
+      const current = new URL(location.href);
+      if (current.searchParams.get('view') !== 'teachers' || current.searchParams.get('section') !== activeTab) {
+        current.searchParams.set('view','teachers');
+        current.searchParams.set('section',activeTab);
+        current.searchParams.delete('panel');
+        for (const key of ['attendance', 'status', 'year', 'dtr']) current.searchParams.delete(key);
+        history.replaceState({view:'teachers',section:activeTab},'',current.pathname+current.search+current.hash);
+      }
+    }
+    if (!$('teachersView')?.hidden) {
+      const titles = {directory:'All User Accounts',accounts:'Teachers & Staff',permissions:'Account Access',departments:'Departments'};
+      if ($('pageTitle')) $('pageTitle').textContent = titles[activeTab];
+      if ($('breadcrumbCurrent')) $('breadcrumbCurrent').textContent = titles[activeTab];
+    }
+    tabs?.querySelectorAll('[data-admin-management-tab]').forEach(button => {
+      const selected = button.dataset.adminManagementTab === activeTab;
+      button.classList.toggle('is-active', selected);
+      button.setAttribute('aria-selected', selected ? 'true' : 'false');
+      button.tabIndex = selected ? 0 : -1;
+    });
+  }
+
+  $('studentWorkspaceTabs')?.addEventListener('click', event => {
+    const tab = event.target.closest('[data-student-tab]');
+    if (tab && allowedViewsForUser().includes(tab.dataset.studentTab)) setView(tab.dataset.studentTab);
+  });
+  $('studentWorkspaceTabs')?.addEventListener('keydown', event => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    const tabs = [...$('studentWorkspaceTabs').querySelectorAll('[data-student-tab]')]
+      .filter(tab => allowedViewsForUser().includes(tab.dataset.studentTab));
+    const index = tabs.indexOf(document.activeElement);
+    if (index < 0 || !tabs.length) return;
+    event.preventDefault();
+    const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[nextIndex].click();
+    tabs[nextIndex].focus();
+  });
+  $('accountDirectoryHub')?.addEventListener('click', event => {
+    const action = event.target.closest('[data-directory-target]');
+    if (!action || user?.role !== 'SCHOOL_ADMIN') return;
+    const target = action.dataset.directoryTarget;
+    if (['accounts','permissions','departments'].includes(target)) setAdminManagementTab(target);
+    else if (target === 'studentAccounts') setView('studentAccounts');
+    else if (target === 'parents') $('parentsNav')?.click();
+    else if (target === 'requests') $('requestsApprovalsNav')?.click();
+  });
+  $('adminManagementTabs')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-admin-management-tab]');
+    if (button) setAdminManagementTab(button.dataset.adminManagementTab);
+  });
+  let securityAccounts = [];
+  let securityAccountsLoaded = false;
+  let securityAccountsPage = 1;
+  let securityAccountsPages = 1;
+  let expandedSecurityAccountId = null;
+  let securityAccountsRequest = 0;
+  let securitySearchTimer = null;
+  function securityAccessStatus(account) {
+    const locked = account.lockedUntil && new Date(account.lockedUntil).getTime() > Date.now();
+    return !account.active ? 'Inactive' : locked ? 'Locked' :
+      account.mustChangePassword ? 'Password change required' : 'Active';
+  }
+  function renderSecurityAccounts() {
+    const host = $('securityAccountsRows');
+    if (!host) return;
+    if (!securityAccounts.some(item => item.userId === expandedSecurityAccountId))
+      expandedSecurityAccountId = null;
+    host.innerHTML = securityAccounts.length ? securityAccounts.map(account => {
+      const status = securityAccessStatus(account);
+      const locked = status === 'Locked';
+      const statusClass = status === 'Active' ? 'active' : 'inactive';
+      const lastLogin = account.lastLoginAt ? new Date(account.lastLoginAt).toLocaleString() : 'Never';
+      const roleLabel = String(account.role || '').replaceAll('_', ' ');
+      const departmentLabel = String(account.departmentName || 'Unassigned');
+      const name = String(account.displayName || account.username || 'Unnamed employee');
+      const id = String(account.userId);
+      const open = expandedSecurityAccountId === id;
+      const actions = [
+        '<button type="button" class="outline-button compact-button" data-reset-staff-password="' + esc(id) + '">Reset password</button>',
+        '<button type="button" class="outline-button compact-button" data-revoke-staff-sessions="' + esc(id) + '" ' + (Number(account.activeSessions) ? '' : 'disabled') + '>Revoke sessions</button>',
+        locked ? '<button type="button" class="outline-button compact-button" data-unlock-staff-account="' + esc(id) + '">Unlock</button>' : ''
+      ].join('');
+      return '<tr class="security-account-row ' + (open ? 'security-account-expanded' : 'security-account-collapsed') + '" data-security-account-id="' + esc(id) + '">' +
+        '<td data-label="Employee"><div class="security-card-heading"><div class="security-card-identity">' +
+        '<strong>' + esc(name) + '</strong><small class="table-subtext">' + esc(account.username) + '</small>' +
+        '<div class="security-card-preview"><span class="account-status ' + statusClass + '">' + esc(status) + '</span>' +
+        '<span class="security-card-preview-role">' + esc(roleLabel) + ' · ' + esc(departmentLabel) + '</span></div></div>' +
+        '<button type="button" class="outline-button compact-button security-card-toggle" data-security-toggle="' + esc(id) +
+        '" aria-expanded="' + String(open) + '" aria-label="' + (open ? 'Hide' : 'Show') + ' security details for ' + esc(name) + '">' +
+        (open ? 'Hide details' : 'Show details') + '</button></div></td>' +
+        '<td data-label="Role / department"><div class="security-role-cell"><span class="role-line" title="' + esc(roleLabel) + '">' + esc(roleLabel) + '</span><span class="department-line" title="' + esc(departmentLabel) + '">' + esc(departmentLabel) + '</span></div></td>' +
+        '<td data-label="Access status"><span class="account-status ' + statusClass + '">' + esc(status) + '</span></td>' +
+        '<td data-label="Last sign-in">' + esc(lastLogin) + '</td>' +
+        '<td data-label="Failed attempts">' + Number(account.failedLoginAttempts || 0) + ' / 5</td>' +
+        '<td data-label="Sessions">' + Number(account.activeSessions || 0) + '</td>' +
+        '<td data-label="Security actions"><div class="action-row">' + actions + '</div></td></tr>';
+    }).join('') : '<tr><td colspan="7" class="empty-cell">No employee accounts match the selected filters.</td></tr>';
+  }
+  async function loadSecurityAccounts(force = false) {
+    const host = $('securityAccountsRows');
+    if (!host || (securityAccountsLoaded && !force)) return;
+    const serial = ++securityAccountsRequest;
+    host.innerHTML = '<tr><td colspan="7" class="empty-cell">Loading staff security status…</td></tr>';
+    const search = $('securityAccountsSearch')?.value.trim() || '';
+    const role = $('securityAccountsRole')?.value || 'ALL';
+    const department = $('securityAccountsDepartment')?.value || 'ALL';
+    const status = $('securityAccountsStatus')?.value || 'ALL';
+    const limit = Number($('securityAccountsPageSize')?.value || 25);
+    const query = new URLSearchParams({search,role,department,status,
+      page:String(securityAccountsPage),limit:String(limit)});
+    try {
+      const result = await api('/api/admin/security/accounts/paged?' + query);
+      if (serial !== securityAccountsRequest) return;
+      securityAccounts = result.accounts || [];
+      securityAccountsPage = Number(result.page) || 1;
+      securityAccountsPages = Number(result.pages) || 1;
+      const total = Number(result.total) || 0;
+      const departments = $('securityAccountsDepartment');
+      if (departments) {
+        const previous = departments.value;
+        departments.replaceChildren(new Option('All departments', 'ALL'));
+        for (const entry of result.departments || []) {
+          departments.add(new Option(entry.departmentName, entry.departmentId));
+        }
+        departments.value = [...departments.options].some(option => option.value === previous) ? previous : 'ALL';
+      }
+      renderSecurityAccounts();
+      const first = total ? (securityAccountsPage - 1) * limit + 1 : 0;
+      const last = total ? first + securityAccounts.length - 1 : 0;
+      if ($('securityAccountsCount')) $('securityAccountsCount').textContent =
+        'Showing ' + first + '–' + last + ' of ' + total + ' matching employees';
+      if ($('securityAccountsPageInfo')) $('securityAccountsPageInfo').textContent =
+        'Page ' + securityAccountsPage + ' of ' + securityAccountsPages;
+      if ($('securityAccountsPrevious')) $('securityAccountsPrevious').disabled = securityAccountsPage <= 1;
+      if ($('securityAccountsNext')) $('securityAccountsNext').disabled = securityAccountsPage >= securityAccountsPages;
+      securityAccountsLoaded = true;
+    } catch (error) {
+      if (serial !== securityAccountsRequest) return;
+      securityAccountsLoaded = false;
+      host.innerHTML = '<tr><td colspan="7" class="empty-cell">' + esc(error.message || 'Could not load account security status.') + '</td></tr>';
+      if ($('securityAccountsCount')) $('securityAccountsCount').textContent = 'Employee account search unavailable.';
     }
   }
+  function updateSecurityExpansion() {
+    $('securityAccountsRows')?.querySelectorAll('tr[data-security-account-id]').forEach(row => {
+      const open = row.dataset.securityAccountId === expandedSecurityAccountId;
+      row.classList.toggle('security-account-expanded',open);
+      row.classList.toggle('security-account-collapsed',!open);
+      const toggle = row.querySelector('[data-security-toggle]');
+      if (toggle) {
+        toggle.setAttribute('aria-expanded',String(open));
+        toggle.textContent = open ? 'Hide details' : 'Show details';
+        const account = securityAccounts.find(item => String(item.userId) === row.dataset.securityAccountId);
+        const name = account?.displayName || account?.username || 'employee';
+        toggle.setAttribute('aria-label',(open ? 'Hide' : 'Show') + ' security details for ' + name);
+      }
+    });
+  }
+  $('securityAccountsRows')?.addEventListener('click', event => {
+    const toggle = event.target.closest('[data-security-toggle]');
+    if (!toggle) return;
+    const id = toggle.dataset.securityToggle;
+    expandedSecurityAccountId = expandedSecurityAccountId === id ? null : id;
+    updateSecurityExpansion();
+  });
+  function onSecurityFilterChanged() {
+    securityAccountsPage = 1;
+    expandedSecurityAccountId = null;
+    loadSecurityAccounts(true);
+  }
+  $('securityAccountsSearch')?.addEventListener('input', () => {
+    clearTimeout(securitySearchTimer);
+    securitySearchTimer = setTimeout(onSecurityFilterChanged, 250);
+  });
+  ['securityAccountsDepartment','securityAccountsRole','securityAccountsStatus','securityAccountsPageSize'].forEach(id => {
+    $(id)?.addEventListener('change',onSecurityFilterChanged);
+  });
+  $('securityAccountsPrevious')?.addEventListener('click', () => {
+    if (securityAccountsPage <= 1) return;
+    securityAccountsPage--;
+    expandedSecurityAccountId = null;
+    loadSecurityAccounts(true);
+  });
+  $('securityAccountsNext')?.addEventListener('click', () => {
+    if (securityAccountsPage >= securityAccountsPages) return;
+    securityAccountsPage++;
+    expandedSecurityAccountId = null;
+    loadSecurityAccounts(true);
+  });
+  function closeTemporaryPasswordModal() {
+    $('temporaryPasswordValue').value = '';
+    $('temporaryPasswordModal').hidden = true;
+  }
+  function showTemporaryPassword(result) {
+    $('temporaryPasswordAccount').textContent = 'Temporary password for ' + (result.account.displayName || result.account.username) + ' (' + result.account.username + '). Share it privately.';
+    $('temporaryPasswordValue').value = result.temporaryPassword;
+    $('temporaryPasswordModal').hidden = false;
+    $('copyTemporaryPassword').textContent = 'Copy';
+  }
+  $('closeTemporaryPasswordModal')?.addEventListener('click', closeTemporaryPasswordModal);
+  $('doneTemporaryPasswordModal')?.addEventListener('click', closeTemporaryPasswordModal);
+  $('temporaryPasswordModal')?.addEventListener('click', event => {
+    if (event.target === $('temporaryPasswordModal')) closeTemporaryPasswordModal();
+  });
+  $('copyTemporaryPassword')?.addEventListener('click', async () => {
+    const field = $('temporaryPasswordValue');
+    try {
+      await navigator.clipboard.writeText(field.value);
+      $('copyTemporaryPassword').textContent = 'Copied';
+    } catch {
+      field.focus(); field.select();
+      $('copyTemporaryPassword').textContent = 'Select and copy';
+    }
+  });
+  $('securityAccountsRows')?.addEventListener('click', async event => {
+    const reset = event.target.closest('[data-reset-staff-password]');
+    const revoke = event.target.closest('[data-revoke-staff-sessions]');
+    const unlock = event.target.closest('[data-unlock-staff-account]');
+    const targetId = reset?.dataset.resetStaffPassword || revoke?.dataset.revokeStaffSessions || unlock?.dataset.unlockStaffAccount;
+    if (!targetId) return;
+    const account = securityAccounts.find(item => String(item.userId) === String(targetId));
+    if (!account) return;
+    const button = reset || revoke || unlock;
+    if (reset) {
+      if (!await AppDialog.confirm('Issue a new temporary password for ' + (account.displayName || account.username) + '? All current sessions will be revoked and the employee must change the password at next sign-in.', { title: 'Reset employee password', confirmText: 'Issue temporary password', variant: 'danger' })) return;
+      button.disabled = true;
+      try {
+        const result = await api('/api/admin/security/accounts/' + encodeURIComponent(targetId) + '/reset-password', { method: 'POST', body: JSON.stringify({}) });
+        showTemporaryPassword(result);
+        await loadSecurityAccounts(true);
+        await loadSecurityAudit(true);
+        showToast('Temporary password created. Copy it and share it privately.');
+      } catch (error) { showToast(error.message, true); button.disabled = false; }
+      return;
+    }
+    if (revoke) {
+      if (!await AppDialog.confirm('Revoke all active sessions for ' + (account.displayName || account.username) + '? The employee will need to sign in again.', { title: 'Revoke employee sessions', confirmText: 'Revoke sessions', variant: 'danger' })) return;
+      button.disabled = true;
+      try {
+        const result = await api('/api/admin/security/accounts/' + encodeURIComponent(targetId) + '/revoke-sessions', { method: 'POST', body: JSON.stringify({}) });
+        showToast(result.revokedSessions + ' active session(s) revoked.');
+        await loadSecurityAccounts(true);
+        await loadSecurityAudit(true);
+      } catch (error) { showToast(error.message, true); button.disabled = false; }
+      return;
+    }
+    if (unlock) {
+      if (!await AppDialog.confirm('Unlock ' + (account.displayName || account.username) + ' and clear failed sign-in attempts?', { title: 'Unlock employee account', confirmText: 'Unlock account' })) return;
+      button.disabled = true;
+      try {
+        await api('/api/admin/security/accounts/' + encodeURIComponent(targetId) + '/unlock', { method: 'POST', body: JSON.stringify({}) });
+        showToast('Account unlocked.');
+        await loadSecurityAccounts(true);
+        await loadSecurityAudit(true);
+      } catch (error) { showToast(error.message, true); button.disabled = false; }
+    }
+  });
+  $('refreshSecurityAccounts')?.addEventListener('click', () => loadSecurityAccounts(true));
+
+  let securityAuditLoaded = false;
+  async function loadSecurityAudit(force = false) {
+    const host = $('securityAuditRows');
+    if (!host || (securityAuditLoaded && !force)) return;
+    host.innerHTML = '<tr><td colspan="4" class="empty-cell">Loading account activity…</td></tr>';
+    try {
+      const result = await api('/api/admin/security/audit');
+      const events = result.events || [];
+      host.innerHTML = events.length ? events.map(item => {
+        const when = item.createdAt ? new Date(item.createdAt).toLocaleString() : '—';
+        const action = String(item.action || 'Administrative change').replaceAll('_',' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+        // Keep long identifiers available without making every row three lines high.
+        const recordType = String(item.entityType || '').replaceAll('_', ' ').trim();
+        const recordId = String(item.entityId || '').trim();
+        const shortId = recordId.length > 18 ? recordId.slice(0, 8) + '…' + recordId.slice(-4) : recordId;
+        const record = '<span class="security-audit-record-type">' + esc(recordType || (recordId ? 'Record' : '—')) + '</span>' +
+          (recordId ? '<details class="security-audit-record-details"><summary title="Show complete record ID">' +
+            esc(shortId) + '</summary><code>' + esc(recordId) + '</code></details>' : '');
+        return '<tr><td data-label="Date and time">' + esc(when) + '</td><td data-label="Action">' + esc(action) + '</td><td data-label="Changed by">' + esc(item.actorName || 'System') + '</td><td data-label="Record"><div class="security-audit-record">' + record + '</div></td></tr>';
+      }).join('') : '<tr><td colspan="4" class="empty-cell">No administrative activity has been recorded yet.</td></tr>';
+      securityAuditLoaded = true;
+    } catch (error) {
+      host.innerHTML = '<tr><td colspan="4" class="empty-cell">' + esc(error.message || 'Could not load account activity.') + '</td></tr>';
+    }
+  }
+  $('refreshSecurityAudit')?.addEventListener('click', () => loadSecurityAudit(true));
+
+  $('openAccountStatusManager')?.addEventListener('click', () => setAdminManagementTab('accounts'));
+  document.querySelectorAll('[data-admin-go]').forEach(button => {
+    button.addEventListener('click', () => {
+      setView('teachers');
+      setAdminManagementTab(button.dataset.adminGo);
+    });
+  });
+
+  $('requestsApprovalsNav')?.addEventListener('click', event => {
+    if (user?.role !== 'SCHOOL_ADMIN') return;
+    event.preventDefault();
+    if (schoolWorkspaceOffline()) return;
+    if (new URLSearchParams(location.search).get('panel') !== 'requests') {
+      history.pushState({view:'dashboard'}, '', event.currentTarget.href);
+    }
+    setView('dashboard');
+    document.dispatchEvent(new Event('attendigo:open-approval-inbox'));
+  });
+
+  $('adminDashboardCard')?.addEventListener('click', event => {
+    const link = event.target.closest('a.admin-operations-item');
+    if (!link || user?.role !== 'SCHOOL_ADMIN' || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const destination = new URL(link.href);
+    if (!allowedViewsForUser().includes(destination.searchParams.get('view')) ||
+        (schoolWorkspaceOffline() && destination.searchParams.get('panel') === 'requests')) {
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    if (destination.href !== location.href) history.pushState({}, '', destination);
+    restoreDestination();
+  });
+
+  let adminOperationsFlight;
+  const adminScheduleCounts = ['adminPendingCount', 'adminUnassignedCount'];
+  function refreshAdminOperations() {
+    if (user?.role !== 'SCHOOL_ADMIN' || $('dashboardView')?.hidden) return;
+    if (schoolWorkspaceOffline()) {
+      resetAdminOperations('Offline');
+      return;
+    }
+    if (!adminOperationsFlight) {
+      adminOperationsFlight = Promise.allSettled([
+        api('/api/school-years/active-enrollment').then(renderAdminEnrollment, () => {
+          if (schoolWorkspaceOffline()) return;
+          $('adminOverviewStudents').textContent = 'Unavailable';
+          $('adminEnrollmentPeriod').textContent = 'Active school year';
+          $('adminEnrollmentLink').href = '/portal.html?view=academic&status=ENROLLED';
+        }),
+        api('/api/class-qr/today').then(renderAdminSchedule).catch(() => {
+          if (schoolWorkspaceOffline()) return;
+          resetAdminSchedule('Unavailable', 'Today’s timetable and register status could not be verified.');
+        })
+      ]).finally(() => { adminOperationsFlight = null; });
+    }
+    return adminOperationsFlight;
+  }
+
+  function resetAdminSchedule(status, message) {
+    for (const id of adminScheduleCounts) $(id).textContent = status;
+    if ($('adminOperationsDate')) $('adminOperationsDate').textContent = 'School day · Philippine time';
+    $('adminClassSummary').textContent = message;
+    $('adminPendingDetail').textContent = 'Register status could not be verified.';
+    $('adminUnassignedDetail').textContent = 'Teacher assignments could not be verified.';
+    renderAdminRegisterChart(0, 0, 0, status);
+  }
+
+  function resetAdminOperations(status) {
+    for (const count of document.querySelectorAll('#adminDashboardCard .admin-operations-item strong')) {
+      count.textContent = status;
+    }
+    resetAdminSchedule(status, 'Reconnect to verify today’s timetable and registers.');
+    if ($('adminSardoStatus')) $('adminSardoStatus').textContent = status;
+    $('adminEnrollmentPeriod').textContent = 'Active school year';
+  }
+
+  function renderAdminEnrollment({ enrollment }) {
+    if (schoolWorkspaceOffline()) return;
+    $('adminOverviewStudents').textContent = enrollment ? Number(enrollment.enrolled).toLocaleString('en-PH') : '—';
+    $('adminEnrollmentPeriod').textContent = enrollment?.label || 'No active school year';
+    const link = new URL('/portal.html?view=academic&status=ENROLLED', location.origin);
+    if (enrollment) link.searchParams.set('year', enrollment.schoolYearId);
+    $('adminEnrollmentLink').href = link.pathname + link.search;
+  }
+
+  function renderAdminSchedule({ date, classes }) {
+    if (schoolWorkspaceOffline()) return;
+    const schoolDay = new Intl.DateTimeFormat('en-PH', {
+      timeZone: 'Asia/Manila', weekday: 'short', month: 'short', day: 'numeric'
+    }).format(new Date(date + 'T12:00:00+08:00'));
+    const checkedAt = new Intl.DateTimeFormat('en-PH', {
+      timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit'
+    }).format(new Date());
+    const finalized = classes.filter(item => item.registerStatus === 'FINALIZED').length;
+    const pending = classes.filter(item => item.registerStatus === 'PENDING').length;
+    const notDue = classes.filter(item => item.registerStatus === 'NOT_DUE').length;
+    if (finalized + pending + notDue !== classes.length) throw new Error('Unexpected class register status');
+    const unassigned = classes.filter(item => item.unassigned).length;
+    renderAdminRegisterChart(finalized, pending, notDue);
+    if ($('adminOperationsDate')) $('adminOperationsDate').textContent = schoolDay + ' · Updated ' + checkedAt + ' PHT';
+    $('adminClassSummary').textContent = classes.length
+      ? 'Today’s status by scheduled class'
+      : 'No classes are scheduled for this school day.';
+    $('adminPendingCount').textContent = classes.length ? String(pending) : '—';
+    $('adminUnassignedCount').textContent = classes.length ? String(unassigned) : '—';
+    $('adminPendingDetail').textContent = !classes.length ? 'No scheduled classes to review.'
+      : pending ? 'Open the registers still awaiting finalization.' : 'No ended classes have an open register.';
+    $('adminUnassignedDetail').textContent = !classes.length ? 'No scheduled classes to review.'
+      : unassigned ? 'Review today’s unassigned classes and assign a teacher.' : 'Every class register has an assigned teacher.';
+  }
+
+  function renderAdminRegisterChart(finalized, pending, notDue, status = '') {
+    const chart = $('adminRegisterChart');
+    const total = finalized + pending + notDue;
+    $('adminScheduledCount').textContent = status || total.toLocaleString('en-PH');
+    if (!chart) return;
+    const counts = { finalized, pending, upcoming: notDue };
+    chart.classList.toggle('admin-chart-empty', !total);
+    for (const [key, count] of Object.entries(counts)) {
+      chart.style.setProperty(`--register-${key}`, total ? `${count / total * 100}%` : '0%');
+      chart.querySelector(`[data-register-count="${key}"]`).textContent = status || count.toLocaleString('en-PH');
+    }
+    $('adminRegisterChartMetric').hidden = Boolean(status);
+
+  }
+
+  document.addEventListener('attendigo:dashboard-refresh', event => {
+    const refresh = refreshAdminOperations();
+    if (refresh) event.detail?.tasks?.push(refresh);
+  });
 
   function renderStats(data) {
     const role = user?.role;
@@ -339,22 +1624,26 @@
     const learner = data.learnerAttendance || {};
     const statLabels = [...document.querySelectorAll('.stat-card .stat-top span:first-child')];
     const statNotes = [...document.querySelectorAll('.stat-card small')];
+    const statIconNames = isTeacher ? ['users', 'check', 'clock', 'book'] : ['graduation', 'gate-entry', 'clock', 'book'];
+    document.querySelectorAll('#statsGrid .stat-icon').forEach((icon, index) => {
+      if (statIconNames[index]) icon.dataset.uiIcon = statIconNames[index];
+    });
 
-    $('statStudents').textContent = data.students?.active ?? 0;
-    $('statClasses').textContent = data.today?.class_checkins ?? 0;
+    $('statStudents').textContent = data.students?.active ?? '—';
+    $('statClasses').textContent = data.today?.class_checkins ?? '—';
     if (isTeacher) {
-      $('statArrivals').textContent = learner.confirmedPresentToday ?? 0;
-      $('statLate').textContent = learner.pendingConfirmationToday ?? 0;
+      $('statArrivals').textContent = learner.confirmedPresentToday ?? '—';
+      $('statLate').textContent = learner.pendingConfirmationToday ?? '—';
       ['Assigned learners', 'Present today', 'Pending confirmation', 'My subject check-ins'].forEach((label, i) => { if (statLabels[i]) statLabels[i].textContent = label; });
       ['Learners in your assigned classes', 'At least one accepted subject check-in', 'Not confirmed; this is not an absence count', 'Accepted time-ins in your assigned periods'].forEach((label, i) => { if (statNotes[i]) statNotes[i].textContent = label; });
     } else if (role === 'DEPARTMENT_HEAD') {
-      $('statArrivals').textContent = data.today?.school_arrivals ?? 0;
-      $('statLate').textContent = data.today?.late_arrivals ?? 0;
+      $('statArrivals').textContent = data.today?.school_arrivals ?? '—';
+      $('statLate').textContent = data.today?.late_arrivals ?? '—';
       ['Active learners', 'Gate arrivals', 'Late gate arrivals', 'Subject check-ins'].forEach((label, i) => { if (statLabels[i]) statLabels[i].textContent = label; });
       ['Active learner records', 'Accepted school gate time-ins today', 'Arrivals after the gate grace period', 'Accepted subject time-ins today'].forEach((label, i) => { if (statNotes[i]) statNotes[i].textContent = label; });
     } else {
-      $('statArrivals').textContent = data.today?.school_arrivals ?? 0;
-      $('statLate').textContent = data.today?.late_arrivals ?? 0;
+      $('statArrivals').textContent = data.today?.school_arrivals ?? '—';
+      $('statLate').textContent = data.today?.late_arrivals ?? '—';
       ['Active students', 'School arrivals', 'Late arrivals', 'Class check-ins'].forEach((label, i) => { if (statLabels[i]) statLabels[i].textContent = label; });
       ['Active learner profiles', 'Accepted school time-ins today', 'Arrivals after the grace period', 'Accepted subject time-ins today'].forEach((label, i) => { if (statNotes[i]) statNotes[i].textContent = label; });
     }
@@ -363,37 +1652,406 @@
     if ($('learnerPresent')) $('learnerPresent').textContent = learner.confirmedPresentToday ?? '—';
     if ($('learnerPending')) $('learnerPending').textContent = learner.pendingConfirmationToday ?? '—';
     if ($('learnerMonthDays')) $('learnerMonthDays').textContent = learner.confirmedLearnerDaysMonth ?? '—';
-    if ($('learnerSummaryNote')) {
-      $('learnerSummaryNote').textContent = learner.absenceFinalizationAvailable
-        ? 'Daily attendance is based on finalized subject records.'
-        : 'Pending confirmation is not an absence count. A learner is counted Present after at least one accepted subject check-in; unconfirmed learners are not marked Absent.';
+    if (isTeacher && $('teacherCheckInInsight')) {
+      $('teacherCheckInInsight').hidden = false;
+      window.AttendigoInsights?.draw('teacherCheckInInsight', {
+        state: schoolWorkspaceOffline() ? 'offline' : data.recentLoadFailed ? 'error' : learner.activeLearners === 0 ? 'empty' : 'ready',
+        rows: [
+          { label: 'Confirmed check-ins', value: learner.confirmedPresentToday, tone: 'positive' },
+          { label: 'Pending confirmation', value: learner.pendingConfirmationToday, tone: 'attention' }
+        ]
+      });
     }
-    if ($('sardoStatus')) $('sardoStatus').textContent = data.sardo?.monitoringEnabled ? 'Monitoring active' : 'Setup required';
-    if ($('sardoMessage')) $('sardoMessage').textContent = data.sardo?.message || 'SARDO monitoring is awaiting finalized attendance and excused/unexcused absence classification.';
-    const rows = data.recent || [];
-    $('recentRows').innerHTML = rows.length ? rows.map(row => {
-      const date = new Date(row.occurredAt);
-      const time = Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: '2-digit', hour: 'numeric', minute: '2-digit' });
-      const label = `${row.scope === 'CLASS' ? 'Class' : 'Gate'} ${String(row.eventType || '').replace('_', ' ').toLowerCase()}`;
-      const status = row.syncStatus || 'ACCEPTED';
-      const statusClass = row.late ? 'status-tag late' : (status === 'ACCEPTED' ? 'status-tag' : 'status-tag neutral');
-      return `<tr><td>${esc(row.fullName || row.studentId)}</td><td>${esc(label)}</td><td>${esc(time)}</td><td><span class="${statusClass}">${esc(row.late ? 'LATE' : status)}</span></td></tr>`;
-    }).join('') : '<tr><td colspan="4" class="empty-cell">No attendance activity is available for this account yet.</td></tr>';
+    if ($('learnerSummaryNote')) {
+      $('learnerSummaryNote').textContent = data.recentLoadFailed
+        ? 'Class attendance could not be verified. Refresh to retry.'
+        : learner.absenceFinalizationAvailable
+        ? 'Daily attendance is based on finalized subject records.'
+        : 'This live summary counts accepted subject check-ins, not finalized daily attendance. Class Advisers confirm whole-day absences separately in SF2; pending confirmation is not an absence count.';
+    }
+    if (isTeacher) {
+      const recentCard = $('recentActivityCard');
+      const hint = recentCard?.querySelector('.card-heading p');
+      const label = recentCard?.querySelector('.mini-tag');
+      if (hint) hint.textContent = 'Synced manual marks and accepted QR check-ins · one row per learner, class and date';
+      if (label) label.textContent = 'Synced';
+    }
+    const rows = Array.isArray(data.recent) ? data.recent : [];
+    // Dashboard preview only: server-reconciled teacher records never affect the
+    // official class register, SF2, QR events, or attendance totals.
+    const recentTable = $('recentRows');
+    if (recentTable) {
+      if (role === 'TEACHER') {
+        recentTable.innerHTML = rows.length ? rows.map(row => {
+          const rawDate = String(row.schoolDate || '');
+          const schoolDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+            ? new Date(rawDate + 'T12:00:00+08:00') : new Date(NaN);
+          const dateLabel = Number.isNaN(schoolDate.getTime()) ? '—'
+            : schoolDate.toLocaleDateString('en-PH', {
+                timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric'
+              });
+          const recorded = new Date(row.recordedAt || NaN);
+          const recordedTime = Number.isNaN(recorded.getTime()) ? '—'
+            : recorded.toLocaleTimeString('en-PH', {
+                timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit'
+              });
+          const source = row.source === 'MANUAL' ? 'Manual' : 'QR';
+          const status = ['PRESENT','LATE','ABSENT','EXCUSED'].includes(row.status) ? row.status : 'UNKNOWN';
+          const conflictNote = row.needsReview
+            ? '<small class="recent-conflict-note" role="status">Needs review · QR check-in conflicts with manual mark</small>' : '';
+          return `<tr class="recent-unified-row">
+            <td data-label="Learner"><strong>${esc(row.fullName || row.studentId || 'Unknown learner')}</strong></td>
+            <td data-label="Class"><strong>${esc(row.className || 'Class')}</strong><small>${esc(row.classSection || '')}</small></td>
+            <td data-label="Date">${esc(dateLabel)}</td>
+            <td data-label="Status"><span class="recent-status recent-status--${status.toLowerCase()}">${esc(status === 'UNKNOWN' ? 'Unverified' : status.charAt(0) + status.slice(1).toLowerCase())}</span>${conflictNote}</td>
+            <td data-label="Source"><span class="recent-source recent-source--${source.toLowerCase()}">${source}</span></td>
+            <td data-label="Recorded time">${esc(recordedTime)}<small>${source === 'Manual' ? 'Last saved' : 'Check-in time'}</small></td>
+          </tr>`;
+        }).join('') : `<tr class="recent-empty-row"><td colspan="6" class="empty-cell">${data.recentLoadFailed
+          ? 'Unable to load recent class attendance. Refresh to retry; existing records have not been changed.'
+          : 'No synced manual marks or accepted QR class check-ins are available yet. Device-only drafts appear after syncing.'}</td></tr>`;
+      } else {
+        // The card is hidden for school-wide managers; preserve their existing
+        // event-only dashboard response, without presenting it as manual data.
+        recentTable.innerHTML = rows.length ? rows.map(row => {
+          const occurred = new Date(row.occurredAt || NaN);
+          const dateLabel = Number.isNaN(occurred.getTime()) ? '—' : occurred.toLocaleDateString('en-PH', {timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric'});
+          const timeLabel = Number.isNaN(occurred.getTime()) ? '—' : occurred.toLocaleTimeString('en-PH',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'});
+          return `<tr><td data-label="Learner">${esc(row.fullName || row.studentId)}</td><td data-label="Class">${esc(row.scope || '—')}</td><td data-label="Date">${esc(dateLabel)}</td><td data-label="Status">${esc(row.late ? 'Late' : row.syncStatus || 'Accepted')}</td><td data-label="Source">Event</td><td data-label="Recorded time">${esc(timeLabel)}</td></tr>`;
+        }).join('') : '<tr class="recent-empty-row"><td colspan="6" class="empty-cell">No attendance activity is available for this account yet.</td></tr>';
+      }
+    }
   }
+
+  // Department-specific shortcuts use existing, role-authorized navigation.
+  document.querySelectorAll('#departmentHeadOverview [data-dh-go]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (user?.role !== 'DEPARTMENT_HEAD') return;
+      const target = button.dataset.dhGo;
+      if (!allowedViewsForUser().includes(target)) return;
+      const nav = document.querySelector('.nav-item[data-view="' + target + '"]');
+      if (nav && !nav.hidden) nav.click();
+    });
+  });
+  $('departmentHeadOverview')?.querySelector('[data-dh-coverage]')?.addEventListener('click', () => {
+    if (user?.role !== 'DEPARTMENT_HEAD') return;
+    const card = $('teacherCoverageCard');
+    if (!card) return;
+    card.classList.toggle('dh-coverage-expanded');
+    const expanded = card.classList.contains('dh-coverage-expanded');
+    $('departmentHeadOverview').querySelector('[data-dh-coverage]').textContent =
+      expanded ? 'Hide teacher coverage monitor ↑' : 'Open teacher coverage monitor ›';
+    if (expanded) card.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+
+  const departmentCoverageStatuses = {
+    UNCOVERED: ['NO_TEACHER', 'ON_LEAVE_UNCOVERED', 'TEACHER_INACTIVE'],
+    CHECK_IN: ['CHECK_IN_NOT_RECORDED', 'COVERAGE_CHECK_IN_NOT_RECORDED']
+  };
+  let coverageDate;
+  document.querySelectorAll('[data-dh-coverage-filter]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (user?.role !== 'DEPARTMENT_HEAD' || !coverageMonitorInitialized || schoolWorkspaceOffline()) return;
+      activeCoverageTab = 'MY_DEPARTMENT';
+      $('departmentCoverageFilter').value = button.dataset.dhCoverageFilter;
+      renderTeacherCoverage();
+      $('teacherCoverageCard').classList.add('dh-coverage-expanded');
+      $('departmentHeadOverview').querySelector('[data-dh-coverage]').textContent = 'Hide teacher coverage monitor ↑';
+      $('departmentCoverageFilter').focus();
+    });
+  });
+  $('departmentCoverageFilter')?.addEventListener('change', renderTeacherCoverage);
 
   function renderDepartmentHeadOverview() {
     if (user?.role !== 'DEPARTMENT_HEAD' || !$('departmentHeadOverview')) return;
+    const departmentTeachers = teachers.filter(item =>
+      (!item.role || item.role === 'TEACHER') && user.departmentId && String(item.departmentId) === String(user.departmentId));
+    const departmentCoverage = teacherCoverage.filter(item => item.departmentScope === 'MY_DEPARTMENT');
     const statusOf = teacher => String(teacher.teacherStatus ?? teacher.teacher_status ?? '').trim().toUpperCase();
-    const onLeave = teachers.filter(teacher => statusOf(teacher) === 'ON_LEAVE' || (!teacher.active && Boolean(teacher.leaveType)));
-    const active = teachers.filter(teacher => teacher.active && statusOf(teacher) !== 'ON_LEAVE');
+    const onLeave = departmentTeachers.filter(teacher => statusOf(teacher) === 'ON_LEAVE' || (!teacher.active && Boolean(teacher.leaveType)));
+    const active = departmentTeachers.filter(teacher => teacher.active && statusOf(teacher) !== 'ON_LEAVE');
     const coverIds = new Set();
-    teachers.forEach(teacher => (teacher.substitutionAssignments || []).forEach(item => {
+    departmentTeachers.forEach(teacher => (teacher.substitutionAssignments || []).forEach(item => {
       if (item.relationship === 'SUBSTITUTE' && item.substitutionId) coverIds.add(String(item.substitutionId));
     }));
-    $('dhTeacherTotal').textContent = String(teachers.length);
+    $('dhTeacherTotal').textContent = String(departmentTeachers.length);
     $('dhTeacherActive').textContent = String(active.length);
     $('dhTeacherLeave').textContent = String(onLeave.length);
-    $('dhTeacherCovers').textContent = String(coverIds.size);
+    $('dhTeacherCovers').textContent = schoolWorkspaceOffline() ? '—' : String(coverIds.size);
+    const liveCoverage = coverageMonitorInitialized && !schoolWorkspaceOffline();
+    if ($('dhCoverageDate')) $('dhCoverageDate').textContent = liveCoverage
+      ? 'Class coverage on ' + coverageDate + ' · Philippine time'
+      : schoolWorkspaceOffline() ? 'Offline · live class coverage unavailable' : 'Current class coverage unavailable';
+    for (const [id, filter] of [['dhUncoveredClasses','UNCOVERED'],['dhCoverageAlerts','CHECK_IN']]) {
+      if ($(id)) $(id).textContent = liveCoverage
+        ? String(departmentCoverage.filter(row => departmentCoverageStatuses[filter].includes(row.coverageStatus)).length)
+        : '—';
+    }
+    window.AttendigoInsights?.draw('coverageActivityInsight', {
+      state: schoolWorkspaceOffline() ? 'offline' : !liveCoverage ? 'error' : !departmentCoverage.length ? 'empty' : 'ready',
+      rows: [
+        { label: 'Uncovered periods', value: departmentCoverage.filter(row => departmentCoverageStatuses.UNCOVERED.includes(row.coverageStatus)).length, tone: 'attention' },
+        { label: 'Check-in alerts', value: departmentCoverage.filter(row => departmentCoverageStatuses.CHECK_IN.includes(row.coverageStatus)).length }
+      ]
+    });
+
+  }
+
+  function renderDepartments() {
+    const usableDepartments = departments.filter(item => item.active && item.code !== 'UNASSIGNED');
+    const options = '<option value="">Select department</option>' + usableDepartments.map(item =>
+      `<option value="${esc(item.departmentId)}">${esc(item.name)}</option>`
+    ).join('');
+    const accountSelect = $('newTeacherDepartment');
+    if (accountSelect) {
+      const previous = accountSelect.value;
+      accountSelect.innerHTML = options;
+      accountSelect.value = user.role === 'DEPARTMENT_HEAD'
+        ? (usableDepartments.some(item => String(item.departmentId) === String(user.departmentId)) ? user.departmentId : '')
+        : (usableDepartments.some(item => String(item.departmentId) === String(previous)) ? previous : '');
+      accountSelect.disabled = user.role === 'DEPARTMENT_HEAD';
+    }
+    const bulkDepartmentSelect = $('bulkStaffDepartment');
+    if (bulkDepartmentSelect) {
+      const previous = bulkDepartmentSelect.value;
+      bulkDepartmentSelect.innerHTML = '<option value="">Choose department</option>' + usableDepartments.map(item =>
+        '<option value="' + esc(item.departmentId) + '">' + esc(item.name) + '</option>'
+      ).join('');
+      if (usableDepartments.some(item => String(item.departmentId) === String(previous))) bulkDepartmentSelect.value = previous;
+      updateStaffBulkUi();
+    }
+    const list = $('departmentList');
+    if (list) list.innerHTML = departments.length
+      ? departments.map(item => `<tr>
+          <td><strong>${esc(item.code)}</strong></td>
+          <td>${esc(item.name)}</td>
+          <td>${esc(item.description || '—')}</td>
+          <td><span class="account-status ${item.active ? 'active' : 'inactive'}">${item.active ? 'Active' : 'Inactive'}</span></td>
+          <td>${item.code === 'UNASSIGNED' ? '<span class="muted-inline">System department</span>' : `<button type="button" class="outline-button small-btn" data-edit-department="${esc(item.departmentId)}">Edit</button>`}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="5" class="empty-cell">No departments created yet.</td></tr>';
+    if ($('departmentManagementCard')) $('departmentManagementCard').hidden = user.role !== 'SCHOOL_ADMIN';
+    if ($('newTeacherDepartmentGroup')) $('newTeacherDepartmentGroup').hidden = !(user.role === 'SCHOOL_ADMIN' || user.role === 'DEPARTMENT_HEAD');
+  }
+
+function coverageStatusLabel(status) {
+    const labels = {
+      NO_TEACHER: 'No Teacher Assigned',
+      ON_LEAVE_UNCOVERED: 'On Leave',
+      AWAITING_ACCEPTANCE: 'Awaiting acceptance',
+      AUTHORIZATION_PENDING: 'Awaiting approval',
+      COVERAGE_DOCUMENTED: 'Coverage documented',
+      CHECK_IN_NOT_RECORDED: 'Check-in Not Recorded',
+      COVERAGE_CHECK_IN_NOT_RECORDED: 'Check-in Not Recorded',
+      TEACHER_INACTIVE: 'Uncovered Period',
+      WAITING_FOR_START: 'Waiting for Class',
+      SCHEDULED: 'Waiting for Class',
+      COVERED: 'Substitute Assigned',
+      ASSIGNED: 'Teacher Present'
+    };
+    return labels[status] || status;
+  }
+
+  function coverageStatusClass(status) {
+    if (['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE','AWAITING_ACCEPTANCE'].includes(status)) return 'coverage-alert';
+    if (status === 'COVERED') return 'coverage-covered';
+    return 'coverage-normal';
+  }
+
+  function coverageNeedsAction(row) {
+    return ['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE','AWAITING_ACCEPTANCE'].includes(row.coverageStatus);
+  }
+
+  function coverageDisplayLabel(row) {
+    if (row.coverageStatus==='AWAITING_ACCEPTANCE') return 'Awaiting acceptance';
+    if (row.coverageStatus==='AUTHORIZATION_PENDING' && row.coverageAckStatus==='PROVISIONAL_ACCEPTED') return 'Accepted — awaiting official approval';
+    if (row.coverageStatus==='ON_LEAVE_UNCOVERED' && row.coverageSource==='OB') return 'Official Business · Needs coverage';
+    if (row.coverageStatus==='ON_LEAVE_UNCOVERED' && row.coverageSource==='LEAVE') return 'Leave · Needs coverage';
+    if (row.coverageStatus==='COVERED' && row.coverageAckStatus==='ACCEPTED') return 'Coverage accepted';
+    if (row.checkInRecorded && ['ASSIGNED','COVERED'].includes(row.coverageStatus)) return 'Teacher Present';
+    if (row.coverageStatus === 'COVERED') return 'Substitute Assigned';
+    return coverageStatusLabel(row.coverageStatus);
+  }
+
+  function renderTeacherCoverage() {
+    const host = $('teacherCoverageRows');
+    if (!host) return;
+
+    // Department scope is supplied by the server from the authenticated account.
+    // Rows without a verified scope remain in the read-only Other Departments tab.
+    const myRows = teacherCoverage.filter(row => row.departmentScope === 'MY_DEPARTMENT');
+    const otherRows = teacherCoverage.filter(row => row.departmentScope !== 'MY_DEPARTMENT');
+    const myAlerts = myRows.filter(coverageNeedsAction).length;
+    const otherAlerts = otherRows.filter(coverageNeedsAction).length;
+    const schoolSummary = teacherCoverageSummary || {};
+    const schoolAlerts = Number(schoolSummary.activeAlerts ?? (myAlerts + otherAlerts));
+    const count = $('coverageAlertCount');
+    if (count) count.textContent = `${schoolAlerts} ${schoolAlerts === 1 ? 'alert' : 'alerts'}`;
+
+    const setMetric = (id, value) => { if ($(id)) $(id).textContent = String(value); };
+    setMetric('coverageTotalSchedules', schoolSummary.totalSchedules ?? teacherCoverage.length);
+    setMetric('coverageNoTeacher', schoolSummary.noTeacher ?? teacherCoverage.filter(row => row.coverageStatus === 'NO_TEACHER').length);
+    setMetric('coverageUncoveredLeave', schoolSummary.onLeaveUncovered ?? teacherCoverage.filter(row => row.coverageStatus === 'ON_LEAVE_UNCOVERED').length);
+    setMetric('coverageMissingCheckins', schoolSummary.checkInNotRecorded ?? teacherCoverage.filter(row => ['CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED'].includes(row.coverageStatus)).length);
+    setMetric('coverageAwaitingAcceptance',schoolSummary.awaitingAcceptance??teacherCoverage.filter(row=>row.coverageStatus==='AWAITING_ACCEPTANCE').length);
+    setMetric('coverageActiveAlerts', schoolAlerts);
+
+    const myTab = $('coverageMyDepartmentTab');
+    const otherTab = $('coverageOtherDepartmentsTab');
+    const myCount = $('coverageMyDepartmentCount');
+    const otherCount = $('coverageOtherDepartmentsCount');
+    if (myCount) myCount.textContent = `${myRows.length} classes · ${myAlerts} alerts`;
+    if (otherCount) otherCount.textContent = `${otherRows.length} classes · ${otherAlerts} alerts`;
+
+    const showingMyDepartment = activeCoverageTab === 'MY_DEPARTMENT';
+    if (myTab) {
+      myTab.classList.toggle('is-active', showingMyDepartment);
+      myTab.setAttribute('aria-selected', String(showingMyDepartment));
+    }
+    if (otherTab) {
+      otherTab.classList.toggle('is-active', !showingMyDepartment);
+      otherTab.setAttribute('aria-selected', String(!showingMyDepartment));
+    }
+    const panel = $('teacherCoveragePanel');
+    if (panel) panel.setAttribute('aria-labelledby', showingMyDepartment ? 'coverageMyDepartmentTab' : 'coverageOtherDepartmentsTab');
+    const notice = $('coverageOtherDepartmentsNotice');
+    if (notice) notice.hidden = showingMyDepartment;
+
+    const records = showingMyDepartment ? myRows : otherRows;
+    const statuses = departmentCoverageStatuses[$('departmentCoverageFilter')?.value];
+    const rows = statuses ? records.filter(row => statuses.includes(row.coverageStatus)) : records;
+    if (!rows.length) {
+      host.innerHTML = statuses ? '<div class="coverage-empty">No classes match the selected coverage status.</div>' : showingMyDepartment
+        ? '<div class="coverage-empty"><strong>No schedules in your department</strong><span>Active class schedules assigned to your department will appear here.</span></div>'
+        : '<div class="coverage-empty"><strong>No other department schedules</strong><span>There are currently no schedules outside your department to monitor.</span></div>';
+      return;
+    }
+
+    host.innerHTML = rows.map(row => {
+      const canManageRow = showingMyDepartment && row.departmentScope === 'MY_DEPARTMENT' &&
+        user.role === 'DEPARTMENT_HEAD' && user.departmentCode !== 'UNASSIGNED';
+      const options = canManageRow ? teachers.filter(teacher => {
+        const alreadyBooked = (teacher.assignedPeriods || []).some(period =>
+          String(period.periodId) !== String(row.periodId) &&
+          String(period.startTime || '') < String(row.endTime || '') &&
+          String(row.startTime || '') < String(period.endTime || '')
+        );
+        return teacher.active && String(teacher.departmentId) === String(row.departmentId) &&
+          (teacher.teacherDesignations || []).includes('SUBJECT_TEACHER') &&
+          String(teacher.userId) !== String(row.teacherUserId) && !alreadyBooked;
+      }) : [];
+      let action = '';
+      if(canManageRow && row.coverageRequestId){
+        const verb=row.coverageStatus==='AWAITING_ACCEPTANCE'?'View assignment':row.coverageStatus==='ON_LEAVE_UNCOVERED'?(row.isElapsed?'Review elapsed class':'Manage coverage'):'View request';
+        action='<button type="button" class="outline-button compact-button" data-coverage-request="'+esc(row.coverageRequestId)+'" data-coverage-source="'+esc(row.coverageSource)+'">'+verb+' · '+(row.coverageSource==='OB'?'OB':'Leave')+'</button>';
+      }else if(canManageRow&&row.coverageStatus==='AWAITING_ACCEPTANCE'){
+        action='<span class="coverage-action-hint">Waiting for the substitute to accept or decline.</span>';
+      }else if(canManageRow&&row.isElapsed&&row.coverageStatus!=='NO_TEACHER'&&coverageNeedsAction(row)){
+        action='<span class="coverage-action-hint">Class ended. Review actual coverage; no retroactive assignment.</span>';
+      }else if (canManageRow && row.coverageStatus === 'COVERAGE_CHECK_IN_NOT_RECORDED') {
+        action = '<span class="coverage-action-hint">Follow up with substitute</span>';
+      } else if (canManageRow && coverageNeedsAction(row) && options.length) {
+        action = `<div class="coverage-action-controls">
+          <select aria-label="Choose teacher for ${esc(row.periodName)}" data-coverage-teacher-select="${esc(row.periodId)}">
+            <option value="">Choose teacher</option>
+            ${options.map(teacher => `<option value="${esc(teacher.userId)}">${esc(teacher.displayName)}</option>`).join('')}
+          </select>
+          <button type="button" class="outline-button compact-button" data-coverage-action="${esc(row.periodId)}">${row.coverageStatus === 'NO_TEACHER' ? 'Assign teacher' : 'Provide cover'}</button>
+        </div>`;
+      } else if (canManageRow && coverageNeedsAction(row)) {
+        action = '<span class="coverage-action-hint">No eligible teacher available</span>';
+      }
+
+      const assigned = row.effectiveTeacherName || row.teacherName || 'No teacher assigned';
+      const teacherName = row.substituteTeacherName
+        ? `<strong>${esc(row.substituteTeacherName)}</strong><small class="table-subtext">Covering ${esc(row.teacherName || 'original teacher')}</small>`
+        : `<strong>${esc(assigned)}</strong>`;
+      const className = `${row.gradeLevel || 'Grade not set'} · ${row.section || 'All sections'}`;
+      const statusLabel = coverageDisplayLabel(row);
+      const departmentLine = showingMyDepartment ? '' : `<span class="coverage-department-label">${esc(row.departmentName || 'Unassigned department')}</span>`;
+      return `<article class="coverage-class-card">
+        <div class="coverage-class-main">
+          <div class="coverage-class-heading">
+            <div><h4>${esc(className)}</h4><p>${esc(row.subjectName || row.periodName || 'Class schedule')}</p></div>
+            <span class="coverage-status-pill ${coverageStatusClass(row.coverageStatus)}">${esc(statusLabel)}</span>
+          </div>
+          ${departmentLine}
+          <div class="coverage-class-details">
+            <span><small>Teacher</small>${teacherName}</span>
+            <span><small>Schedule</small>${esc(row.periodName)} · ${esc(row.startTime)}–${esc(row.endTime)}</span>
+            ${row.classroom ? `<span><small>Room</small>${esc(row.classroom)}</span>` : ''}
+          </div>
+          ${action ? `<div class="coverage-card-actions">${action}</div>` : ''}
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  async function loadTeacherCoverage(notifyNew = false) {
+    if (user?.role !== 'DEPARTMENT_HEAD') return;
+    let data;
+    try {
+      data = await api('/api/admin/teacher-coverage');
+      if (!Array.isArray(data.coverage) || !data.schoolDate) throw Error('Class coverage could not be verified.');
+    } catch (error) {
+      coverageMonitorInitialized = false;
+      $('teacherCoverageRows').textContent = 'Class coverage could not be verified. Refresh to retry.';
+      $('coverageAlertCount').textContent = 'Unavailable';
+      renderDepartmentHeadOverview();
+      throw error;
+    }
+    const nextRows = data.coverage;
+    coverageDate = data.schoolDate;
+    teacherCoverageSummary = data.summary || null;
+    const nextAlerts = new Set(nextRows.filter(coverageNeedsAction).map(row => `${data.schoolDate}:${row.periodId}:${row.coverageStatus}`));
+    const newAlerts = coverageMonitorInitialized && notifyNew
+      ? nextRows.filter(row => coverageNeedsAction(row) && !coverageAlertKeys.has(`${data.schoolDate}:${row.periodId}:${row.coverageStatus}`))
+      : [];
+    teacherCoverage = nextRows;
+    coverageAlertKeys = nextAlerts;
+    coverageMonitorInitialized = true;
+    renderTeacherCoverage();
+    renderDepartmentHeadOverview();
+    if (newAlerts.length) {
+      const first = newAlerts[0];
+      const message = `${newAlerts.length} new class coverage alert(s). ${first.gradeLevel} ${first.section || ''} · ${first.periodName}: ${coverageStatusLabel(first.coverageStatus)}.`;
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification('Teacher coverage alert', { body: message }); } catch { showToast(message, true); }
+      } else {
+        showToast(message, true);
+      }
+    }
+  }
+
+  async function handleCoverageAction(periodId, button) {
+    const row = teacherCoverage.find(item => String(item.periodId) === String(periodId));
+    const select = document.querySelector(`[data-coverage-teacher-select="${CSS.escape(String(periodId))}"]`);
+    const teacherUserId = select?.value;
+    if (!row || !teacherUserId) { showToast('Choose an eligible teacher first.', true); return; }
+    button.disabled = true;
+    try {
+      if (row.coverageStatus === 'NO_TEACHER') {
+        await api(`/api/periods/${encodeURIComponent(row.periodId)}/assignments`, {
+          method: 'POST', body: JSON.stringify({ teacherUserId })
+        });
+        showToast('Teacher assigned to the class schedule.');
+      } else {
+        if(row.coverageRequestId||row.isElapsed)throw Error('Open the related request or review the elapsed class instead.');
+        const startDate=dataSchoolDate(),endDate=startDate;
+        await api(`/api/teachers/${encodeURIComponent(row.teacherUserId)}/substitutions`, {
+          method: 'POST', body: JSON.stringify({ periodId: row.periodId, substituteTeacherUserId: teacherUserId, startDate, endDate, source:'coverage-monitor' })
+        });
+        showToast('Coverage assigned. Waiting for the teacher to accept or decline.');
+      }
+      await loadSchoolData();
+    } catch (error) {
+      showToast(error.message, true);
+      button.disabled = false;
+    }
+  }
+
+  function dataSchoolDate() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
   }
 
   async function getStudentQr(studentId) {
@@ -415,7 +2073,7 @@
   }
 
   function makeQrCard(student, qrDataUrl, photoDataUrl) {
-    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>SCHOOL ATTENDANCE</small></header><div class="bulk-qr-body">${photoDataUrl ? `<img class="bulk-qr-photo" src="${photoDataUrl}" alt="Student photo">` : '<div class="bulk-qr-photo bulk-qr-no-photo">PHOTO</div>'}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qrDataUrl}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
+    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>ATTENDIGO</small></header><div class="bulk-qr-body">${photoDataUrl ? `<img class="bulk-qr-photo" src="${photoDataUrl}" alt="Student photo">` : `<img class="bulk-qr-photo" src="${defaultPhoto}" alt="Attendigo default logo — no student photo">`}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qrDataUrl}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
   }
 
   async function generateBulkQrCards() {
@@ -440,7 +2098,8 @@
       }
       const printWindow = window.open('', '_blank');
       if (!printWindow) throw new Error('Allow pop-ups for this site to print ID cards.');
-      printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student QR ID Cards</title><style>${studentCardPrintCss()}body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7mm}.bulk-qr-card{break-inside:avoid}@page{size:A4;margin:10mm}@media print{body{margin:0;gap:6mm}}</style></head><body>${cards.join('')}<script>window.onload=()=>setTimeout(()=>window.print(),450)<\/script></body></html>`);
+      printWindow.addEventListener('load', () => printWindow.setTimeout(() => printWindow.print(), 450), { once: true });
+      printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student QR ID Cards</title><style>${studentCardPrintCss()}body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7mm}.bulk-qr-card{break-inside:avoid}@page{size:A4;margin:10mm}@media print{body{margin:0;gap:6mm}}</style></head><body>${cards.join('')}</body></html>`);
       printWindow.document.close(); feedback.textContent = `${selected.length} selected card(s) ready.`;
     } catch (error) { feedback.textContent = error.message; showToast(error.message, true); }
     finally { button.disabled = false; }
@@ -464,60 +2123,315 @@
     $('studentAccountPassword').focus();
   }
 
+  function exportCsv(filename, headers, rows) {
+    const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const csv = [headers, ...rows].map(row => row.map(quote).join(',')).join(String.fromCharCode(13, 10));
+    const blob = new Blob([String.fromCharCode(0xfeff), csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function canSelectLearnerForBatch(student) {
+    if (!student) return false;
+    if (user.role === 'SCHOOL_ADMIN') return true;
+    if (student.active === false || student.archivedAt) return false;
+    if (user.role === 'TEACHER' && teacherHas('CLASS_ADVISER')) {
+      return adviserAssignments.some(a => String(a.gradeLevel) === String(student.gradeLevel) &&
+        (String(a.section) === String(student.section) || String(student.section) === 'Unassigned'));
+    }
+    if (user.role === 'DEPARTMENT_HEAD' && user.departmentId && user.departmentCode !== 'UNASSIGNED') {
+      return periods.some(p => p.active !== false && String(p.scheduleDepartmentId) === String(user.departmentId) &&
+        String(p.gradeLevel) === String(student.gradeLevel) &&
+        String(p.section) === String(student.section));
+    }
+    return false;
+  }
+
+  function visibleBatchLearners() {
+    const grade = $('bulkQrGrade')?.value || 'ALL';
+    const section = $('bulkQrSection')?.value || 'ALL';
+    const search = ($('studentRosterSearch')?.value || '').trim().toLocaleLowerCase();
+    const statusFilter = $('studentStatusFilter')?.value || 'ACTIVE';
+    const program = $('studentSpecialProgramFilter')?.value || 'ALL';
+    return students.filter(student =>
+      (grade === 'ALL' || student.gradeLevel === grade) &&
+      (section === 'ALL' || student.section === section) &&
+      (program === 'ALL' || (program === 'NONE' ? !student.specialProgramCode : student.specialProgramCode === program)) &&
+      (user.role !== 'SCHOOL_ADMIN' || statusFilter === 'ALL' ||
+        (statusFilter === 'ACTIVE' && student.active !== false && !student.archivedAt) ||
+        (statusFilter === 'INACTIVE' && student.active === false && !student.archivedAt) ||
+        (statusFilter === 'ARCHIVED' && Boolean(student.archivedAt))) &&
+      (!search || [student.fullName, student.studentId, student.lrn].some(v =>
+        String(v || '').toLocaleLowerCase().includes(search)))
+    ).filter(canSelectLearnerForBatch);
+  }
+
+  // Initials are presentation-only. Real learner photos and records stay unchanged.
+  function teacherRosterInitials(fullName) {
+    const name = String(fullName || '').trim();
+    const given = name.includes(',') ? name.split(',').slice(1).join(' ').trim() : name;
+    const pieces = given.split(/\s+/).map(part => part.replace(/[^\p{L}]/gu, '')).filter(Boolean);
+    return (pieces.length > 1 ? pieces.slice(0, 2).map(part => part[0]).join('') :
+      (pieces[0] || name.replace(/[^\p{L}]/gu, '').slice(0, 2)).slice(0, 2)).toUpperCase() || 'L';
+  }
+
+  // Display a surname separately only when the saved name explicitly identifies it.
+  // Never guess the last token of a legacy full name: Filipino compound surnames are common.
+  function studentRosterName(student, ordinal = '') {
+    const parsed = student.lastName && student.firstName
+      ? {verified:true,surname:student.lastName,
+         givenNames:[student.firstName,student.middleName].filter(Boolean).join(' ')}
+      : window.AttendigoStudentName?.parse(student.fullName);
+    if (parsed?.verified) {
+      return '<span class="student-roster-name-block">' + ordinal +
+        '<strong class="learner-roster-surname">' + esc(parsed.surname) + '</strong>' +
+        '<span class="learner-roster-given">' + esc(parsed.givenNames) + '</span></span>';
+    }
+    // Missing a surname delimiter is not a student-verification failure.
+    // Keep the original name untouched; official SF1 correction is opt-in.
+    return '<span class="student-roster-name-block">' + ordinal +
+      '<strong class="learner-roster-original">' + esc(student.fullName) + '</strong></span>';
+  }
+
+  function updateStructuredStudentNameMode() {
+    const structured = Boolean($('editStructuredNameToggle').checked);
+    $('editStructuredNameFields').hidden = !structured;
+    $('editFullNameGroup').hidden = structured;
+    $('editFullName').required = !structured;
+    $('editSurname').required = structured;
+    $('editFirstName').required = structured;
+    $('editGivenNames').required = false;
+  }
+
+  let rosterRenderRevision = 0;
+  let rosterSearchTimer;
+  // Only roster thumbnails are cached; gate identity verification always fetches fresh.
+  const rosterPhotoCache = new Map();
+  let rosterPhotoObserver;
+  async function getRosterPhoto(url) {
+    if (!url) return '';
+    const existing = rosterPhotoCache.get(url);
+    if (existing && Date.now() - existing.created < 90000) return existing.promise;
+    const entry = { created: Date.now(), promise: photoDataUrl(url) };
+    rosterPhotoCache.set(url, entry);
+    while (rosterPhotoCache.size > 300) rosterPhotoCache.delete(rosterPhotoCache.keys().next().value);
+    const photo = await entry.promise;
+    if (!photo && rosterPhotoCache.get(url) === entry) rosterPhotoCache.delete(url);
+    return photo;
+  }
+  function hydrateRosterPhotos(host, revision) {
+    rosterPhotoObserver?.disconnect();
+    const items = [...host.querySelectorAll('[data-roster-photo]')];
+    const load = async placeholder => {
+      const student = students.find(s => String(s.studentId) === placeholder.dataset.rosterPhoto);
+      if (!student?.photoUrl || revision !== rosterRenderRevision || !placeholder.isConnected) return;
+      const photo = await getRosterPhoto(student.photoUrl);
+      if (!photo || revision !== rosterRenderRevision || !placeholder.isConnected) return;
+      const img = document.createElement('img');
+      img.className = 'student-photo-thumb';
+      img.alt = 'Student photo for ' + student.fullName;
+      img.src = photo;
+      img.loading = 'lazy';
+      placeholder.replaceWith(img);
+    };
+    if ('IntersectionObserver' in window) {
+      rosterPhotoObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) if (entry.isIntersecting) {
+          rosterPhotoObserver?.unobserve(entry.target);
+          void load(entry.target);
+        }
+      }, { rootMargin: '120px' });
+      items.forEach(item => rosterPhotoObserver.observe(item));
+    } else {
+      // Older browsers still render the roster immediately; limit parallel requests.
+      void (async () => { for(let i=0;i<items.length;i+=6) {
+        if(revision !== rosterRenderRevision) break;
+        await Promise.all(items.slice(i,i+6).map(load));
+      } })();
+    }
+  }
   async function renderStudents() {
+    const revision = ++rosterRenderRevision;
+    rosterPhotoObserver?.disconnect();
+    refreshExistingGuardianChoices();
+    refreshBulkQrSections();
     const host = $('studentRows');
     const grade = $('bulkQrGrade').value;
     const section = $('bulkQrSection').value;
     const search = ($('studentRosterSearch')?.value || '').trim().toLocaleLowerCase();
+    const programFilter = $('studentSpecialProgramFilter');
+    if (programFilter) {
+      const previous = programFilter.value;
+      const codes = [...new Set(students.map(item => item.specialProgramCode).filter(Boolean))].sort();
+      programFilter.innerHTML = '<option value="ALL">All programs</option><option value="NONE">Not assigned</option>' +
+        codes.map(code => '<option value="'+esc(code)+'">'+esc(code)+'</option>').join('');
+      programFilter.value = ['ALL','NONE',...codes].includes(previous) ? previous : 'ALL';
+    }
+    const program = programFilter?.value || 'ALL';
     const admin = user.role === 'SCHOOL_ADMIN';
+    const departmentHead = user.role === 'DEPARTMENT_HEAD';
     const teacher = user.role === 'TEACHER';
     const gateKeeper = user.role === 'GATE_KEEPER';
     const designations = Array.isArray(user.teacherDesignations) ? user.teacherDesignations : [];
+
     const canManage = admin || (teacher && (designations.includes('CLASS_ADVISER') || designations.includes('SUBJECT_TEACHER')));
     const canUploadPhoto = admin || (teacher && designations.includes('CLASS_ADVISER'));
     const canViewQr = admin || (teacher && (
   designations.includes('CLASS_ADVISER') ||
   designations.includes('SUBJECT_TEACHER')
 ));
+    const statusFilter = $('studentStatusFilter')?.value || 'ACTIVE';
     const visible = students.filter(student =>
       (grade === 'ALL' || student.gradeLevel === grade) &&
       (section === 'ALL' || student.section === section) &&
+      (program === 'ALL' || (program === 'NONE' ? !student.specialProgramCode : student.specialProgramCode === program)) &&
+      (user.role !== 'SCHOOL_ADMIN' || statusFilter === 'ALL' ||
+        (statusFilter === 'ACTIVE' && student.active !== false && !student.archivedAt) ||
+        (statusFilter === 'INACTIVE' && student.active === false && !student.archivedAt) ||
+        (statusFilter === 'ARCHIVED' && Boolean(student.archivedAt))) &&
       (!search || [student.fullName, student.studentId, student.lrn].some(value => String(value || '').toLocaleLowerCase().includes(search)))
     );
+    // Sex grouping changes display order only; every learner retains the same record and QR.
+    const groupedRoster = $('studentRosterView')?.value === 'grouped';
+    const sortedRoster = window.AttendigoRoster?.sortLearners(visible, groupedRoster) || visible;
+    const numberedRoster = window.AttendigoRoster?.numberLearners(sortedRoster, groupedRoster) || [];
+    const sexTotals = window.AttendigoRoster?.counts(visible);
+    if ($('studentRosterSexCounts') && sexTotals) {
+      $('studentRosterSexCounts').textContent = 'Male ' + sexTotals.MALE +
+        ' · Female ' + sexTotals.FEMALE +
+        (sexTotals.UNSPECIFIED ? ' · Not set ' + sexTotals.UNSPECIFIED : '') +
+        ' · Total ' + sexTotals.TOTAL;
+    }
+    // Read-only rosters should not display an unusable select column.
+    // Keep authorized batch tools available whenever eligible learners are shown.
+    const hasSelectableLearners = visible.some(canSelectLearnerForBatch);
+    const showSelectionColumn = admin ||
+      ((departmentHead || (teacher && designations.includes('CLASS_ADVISER'))) && hasSelectableLearners);
+    const rosterTable = $('studentRosterTable');
+    rosterTable?.classList.toggle('teacher-roster-compact', teacher);
+    rosterTable?.classList.toggle('roster-mobile-compact', !teacher);
+    // Table-layout:fixed reads the header widths, not the body cells. Reserve only one
+    // checkbox-sized column when a role is allowed to select learners in bulk.
+    rosterTable?.classList.toggle('teacher-roster-with-selection', teacher && showSelectionColumn);
+    $('studentsView')?.classList.toggle('teacher-directory-mode', teacher);
+    const rosterHeading = $('studentRosterHeading');
+    if (rosterHeading) rosterHeading.textContent = teacher ? 'My assigned learners' : (departmentHead ? 'Learner directory' : 'Registered students');
+    const rosterHeader = rosterTable?.querySelector('thead tr');
+    if (rosterHeader) {
+      const selectHeader = showSelectionColumn ? '<th>Select</th>' : '';
+      rosterHeader.innerHTML = departmentHead
+        ? selectHeader + '<th>Student ID</th><th>Full name</th><th>Sex</th><th>Grade</th><th>Section</th><th>Special program</th><th>Status</th><th>Actions</th>'
+        : teacher
+          ? selectHeader + '<th>Learner</th><th>Class / Program</th><th>Status</th><th>Quick actions</th>'
+          : selectHeader + '<th>Photo</th><th>Student ID</th><th>Full name</th><th>Sex</th><th>Grade</th><th>Section</th><th>Special program</th><th>Status</th><th>Actions</th>' + (admin ? '<th>Parent / guardian</th>' : '');
+    }
+    if ($('studentRosterDescription')) {
+      $('studentRosterDescription').textContent = departmentHead
+        ? (hasSelectableLearners
+            ? 'School-wide learner roster. Batch actions are available for learners in your department’s assigned sections.'
+            : 'School-wide learner directory. Student records are read-only in the current view.')
+        : teacher ? 'Search, review and manage learners in your assigned classes. QR codes, guardian records and program requests are available from each learner\'s actions.'
+          : 'Use Actions to view a learner QR. Student sign-in management is available under Portal Accounts.';
+    }
+    const rosterColumns = departmentHead
+      ? (showSelectionColumn ? 9 : 8)
+      : teacher ? (4 + Number(showSelectionColumn))
+        : (9 + Number(showSelectionColumn) + Number(admin));
     for (const id of [...selectedStudentIds]) if (!visible.some(student => student.studentId === id)) selectedStudentIds.delete(id);
     if (!visible.length) {
-      host.innerHTML = '<tr><td colspan="9" class="empty-cell">No students are available for this filter.</td></tr>';
+      const emptyMessage = teacher
+        ? 'No learners match the grade and section currently assigned to your teacher account. Ask your Department Head to verify your active subject schedule or Class Adviser section against the students’ current enrollment.'
+        : departmentHead
+          ? 'No active learners are registered in this school yet.'
+          : 'No students are available for this filter.';
+      host.innerHTML = '<tr><td colspan="' + rosterColumns + '" class="empty-cell">' + esc(emptyMessage) + '</td></tr>';
     } else {
-      const rows = await Promise.all(visible.map(async student => {
-        const photo = await photoDataUrl(student.photoUrl);
-        const avatar = photo ? `<img class="student-photo-thumb" src="${photo}" alt="Student photo for ${esc(student.fullName)}" loading="lazy">` : `<span class="student-photo-placeholder no-photo" aria-label="${student.hasPhoto ? 'Photo file missing' : 'No photo uploaded'}" title="${student.hasPhoto ? 'The database has a photo path but the file is missing from storage. Restore the storage/student-photos folder or upload the photo again.' : 'No photo has been uploaded yet. An administrator or Class Adviser can upload the photo.'}">${student.hasPhoto ? 'Missing' : 'No photo'}</span>`;
-        let qr = '';
-        if (canViewQr) {
-          qr = studentQrCache.get(student.studentId) || '';
-          if (!qr) {
-            try { qr = await getStudentQr(student.studentId); studentQrCache.set(student.studentId, qr); }
-            catch { qr = ''; }
-          }
+      const rows = await Promise.all(sortedRoster.map(async (student, index) => {
+        const pendingPhoto = !departmentHead && Boolean(student.photoUrl);
+        const avatar = `<span class="student-initials-avatar" role="img" ${pendingPhoto ? 'data-roster-photo="'+esc(student.studentId)+'"' : ''} aria-label="${pendingPhoto ? 'Photo loading for ' : 'No photo uploaded for '}${esc(student.fullName)}">${esc(teacherRosterInitials(student.fullName))}</span>`;
+        // QR images are loaded on demand from Actions, not once for every roster row.
+        const selection = canSelectLearnerForBatch(student) ? `<input type="checkbox" class="student-select-box" data-select-student="${esc(student.studentId)}" ${selectedStudentIds.has(student.studentId) ? 'checked' : ''} aria-label="Select ${esc(student.fullName)}">` : '';
+        const ordinal = groupedRoster ? '<span class="student-roster-number">' + numberedRoster[index].number + '. </span>' : '';
+        const editable = canManage && student.active !== false && !student.archivedAt;
+        const familyRow=(label,value)=>`<div class="sf1-family-line"><span>${esc(label)}</span><strong>${esc(value||'Not provided')}</strong></div>`;
+        const canViewFamily=teacher||admin;
+        const teacherGuardian=canViewFamily
+          ? `<div class="teacher-roster-guardian sf1-family-details" aria-label="Learner identification and family information">
+              <span class="teacher-roster-menu-label">Learner &amp; family details</span>
+              ${familyRow('LRN',student.lrn)}
+              ${familyRow("Father's name",student.fatherName)}
+              ${familyRow("Mother's maiden name",student.motherMaidenName)}
+              ${familyRow('Guardian (if not parent)',student.sf1GuardianName)}
+              ${familyRow('Primary parent / guardian',student.parentName||'Not assigned')}
+              ${familyRow('Contact number',student.parentMobile)}
+              ${familyRow('Birth date',student.birthDate?String(student.birthDate).slice(0,10):'')}
+              ${familyRow('Address',student.sf1Address)}
+              <small>SF1 family names do not automatically designate a primary guardian.</small>
+            </div>`
+          : '';
+        const adminQrAction = admin && canViewQr
+          ? `<button type="button" class="outline-button" data-view-qr="${esc(student.studentId)}" aria-label="View QR code for ${esc(student.fullName)}">View QR</button>`
+          : '';
+        const detailsButton=canViewFamily
+          ? `<button type="button" class="outline-button" data-view-family="${esc(student.studentId)}">Learner &amp; family details</button><template data-family-template="${esc(student.studentId)}">${teacherGuardian}</template>`
+          : '';
+        const actions = editable
+          ? `<details class="student-actions-dropdown"><summary aria-label="Actions for ${esc(student.fullName)}">${teacher ? "More" : "Actions"}</summary><div class="student-row-actions">${admin ? `<button type="button" class="outline-button" data-edit-student="${esc(student.studentId)}">Edit</button>` : ""}${canUploadPhoto ? `<label class="student-photo-upload">${student.hasPhoto ? 'Replace photo' : 'Upload photo'}<input type="file" accept="image/jpeg,image/png,image/webp" data-student-photo="${esc(student.studentId)}" hidden></label>` : ''}${adminQrAction}${detailsButton}</div></details>`
+          : teacher ? `<details class="student-actions-dropdown"><summary aria-label="Actions for ${esc(student.fullName)}">${teacher ? "More" : "Actions"}</summary><div class="student-row-actions">${detailsButton}</div></details>`
+            : '<span class="muted-inline">' + (student.archivedAt ? 'Archived' : student.active === false ? 'Inactive' : 'View only') + '</span>';
+        const statusLabel = student.archivedAt ? 'Archived' : student.active === false ? 'Inactive' : 'Active';
+        const programCell = student.specialProgramCode
+          ? `<span class="special-program-chip" title="${esc(student.specialProgramName || student.specialProgramCode)}">${esc(student.specialProgramCode)}</span>`
+           : '<span class="muted-inline">No special program</span>';
+        if (teacher) {
+          const teacherAvatar = avatar;
+          const identity = `<div class="teacher-roster-identity">${teacherAvatar}<span class="teacher-roster-identity-copy">${studentRosterName(student, ordinal)}<small>${esc(student.studentId)}</small></span></div>`;
+          const qrAction = canViewQr
+            ? `<button type="button" class="student-qr-preview teacher-roster-qr" data-view-qr="${esc(student.studentId)}" aria-label="View QR code for ${esc(student.fullName)}" title="View or print learner QR"><span class="teacher-roster-qr-glyph" aria-hidden="true">▦</span><span>QR</span></button>`
+            : '';
+          const statusClass = statusLabel === 'Active' ? 'active' : statusLabel === 'Archived' ? 'archived' : 'inactive';
+          const sectionName = String(student.section || 'Unassigned').trim();
+          const sectionUnassigned = !sectionName || sectionName.toLowerCase() === 'unassigned';
+          const classInfo = `<div class="teacher-roster-class"><strong>${esc(student.gradeLevel)}</strong><span class="teacher-roster-section${sectionUnassigned ? ' is-unassigned' : ''}">${esc(sectionName || 'Unassigned')}</span><span class="teacher-roster-program" data-label="Special program">${student.specialProgramCode ? programCell : ''}</span></div>`;
+          return `<tr class="teacher-roster-student" data-student-enrollment="${esc(student.enrollmentId || '')}" data-student-name="${esc(student.fullName)}">${showSelectionColumn ? `<td data-label="Select">${selection}</td>` : ''}<td data-label="Full name">${identity}</td><td data-label="Class">${classInfo}</td><td data-label="Status"><span class="teacher-roster-status ${statusClass}">${statusLabel}</span></td><td data-label="Actions"><div class="teacher-roster-quick-actions">${qrAction}${editable ? `<button type="button" class="outline-button learner-direct-edit" data-edit-student="${esc(student.studentId)}" aria-label="Edit ${esc(student.fullName)}">Edit</button>` : ""}${actions}</div></td></tr>`;
         }
-        const qrCell = canViewQr
-          ? (qr ? `<button type="button" class="student-qr-preview" data-view-qr="${esc(student.studentId)}" title="View or print QR"><img src="${qr}" alt="QR code for ${esc(student.studentId)}"></button>` : '<span class="qr-unavailable">QR unavailable</span>')
-          : (gateKeeper ? '<span class="muted-inline">Gate scan only</span>' : '<span class="muted-inline">Not available</span>');
-        const selection = admin ? `<input type="checkbox" class="student-select-box" data-select-student="${esc(student.studentId)}" ${selectedStudentIds.has(student.studentId) ? 'checked' : ''} aria-label="Select ${esc(student.fullName)}">` : '';
-        const actions = canManage
-          ? `<div class="student-row-actions"><button type="button" class="outline-button" data-edit-student="${esc(student.studentId)}">Edit</button>${canUploadPhoto ? `<label class="student-photo-upload">${student.hasPhoto ? 'Replace photo' : 'Upload photo'}<input type="file" accept="image/jpeg,image/png,image/webp" data-student-photo="${esc(student.studentId)}" hidden></label>` : ''}</div>`
-          : '<span class="muted-inline">View only</span>';
-        const accountExists = Boolean(student.studentAccountUsername);
-        const accountCell = admin
-          ? `<div class="student-row-actions"><span class="muted-inline">${accountExists ? `Active login · ${esc(student.studentAccountUsername)}` : 'No student login'}</span><button type="button" class="outline-button" data-student-account="${esc(student.studentId)}" data-account-exists="${accountExists ? '1' : '0'}">${accountExists ? 'Reset login' : 'Create login'}</button></div>`
-          : '<span class="muted-inline">School admin only</span>';
-        return `<tr><td>${selection}</td><td>${avatar}</td><td>${esc(student.studentId)}</td><td>${esc(student.fullName)}</td><td>${esc(student.gradeLevel)}</td><td>${esc(student.section)}</td><td>${qrCell}</td><td>${actions}</td><td>${accountCell}</td></tr>`;
+        // Keep the full desktop table and its role boundaries. Phones show a
+        // compact learner identity with an accessible, on-demand detail section.
+        const mobileRosterDetails = !teacher ? `<div class="roster-mobile-summary">
+          <span class="roster-mobile-class">${esc(student.gradeLevel || '—')} · ${esc(student.section || 'Unassigned')}</span>
+          <span class="roster-mobile-status">${esc(statusLabel)}</span>
+          <details class="roster-mobile-details"><summary>Details</summary><dl>
+          <dt>Student ID</dt><dd>${esc(student.studentId)}</dd>
+          <dt>Sex</dt><dd>${esc(student.sex || 'Not set')}</dd>
+          <dt>Special program</dt><dd>${programCell}</dd>
+          ${admin ? `<dt>Parent / guardian</dt><dd>${esc(student.parentName || 'Not provided')}<br>${esc(student.parentMobile || 'No mobile number')}</dd>` : ''}
+          </dl></details></div>` : '';
+        if (departmentHead) {
+          return `<tr data-student-enrollment="${esc(student.enrollmentId || '')}" data-student-name="${esc(student.fullName)}">${showSelectionColumn ? `<td data-label="Select">${selection}</td>` : ''}<td data-label="Student ID">${esc(student.studentId)}</td><td data-label="Full name">${studentRosterName(student, ordinal)}${mobileRosterDetails}</td><td data-label="Sex">${esc(student.sex || 'Not set')}</td><td data-label="Grade">${esc(student.gradeLevel)}</td><td data-label="Section">${esc(student.section)}</td><td data-label="Special program">${programCell}</td><td data-label="Status">${statusLabel}</td><td data-label="Actions"><span class="muted-inline">View only</span></td></tr>`;
+        }
+        return `<tr data-student-enrollment="${esc(student.enrollmentId || '')}" data-student-name="${esc(student.fullName)}">${showSelectionColumn ? `<td data-label="Select">${selection}</td>` : ''}<td data-label="Photo">${avatar}</td><td data-label="Student ID">${esc(student.studentId)}</td><td data-label="Full name">${studentRosterName(student, ordinal)}${mobileRosterDetails}</td><td data-label="Sex">${esc(student.sex || 'Not set')}</td><td data-label="Grade">${esc(student.gradeLevel)}</td><td data-label="Section">${esc(student.section)}</td><td data-label="Special program">${programCell}</td><td data-label="Status">${statusLabel}</td><td data-label="Actions">${actions}</td>${(admin || teacher) ? `<td data-label="Parent / guardian"><strong>${esc(student.parentName || "Not provided")}</strong><small class="table-subtext">${esc(student.parentMobile || "No mobile number")}</small></td>` : ''}</tr>`;
       }));
-      host.innerHTML = rows.join('');
+      if (revision !== rosterRenderRevision) return;
+      let previousSex = null;
+      host.innerHTML = rows.map((row, index) => {
+        if (!groupedRoster) return row;
+        const sex = numberedRoster[index].sex;
+        const header = sex !== previousSex
+          ? '<tr class="student-sex-group"><th scope="rowgroup" colspan="' + rosterColumns + '">' +
+            esc(window.AttendigoRoster.sexLabels[sex]) + ' · ' + sexTotals[sex] + '</th></tr>' : '';
+        previousSex = sex;
+        return header + row;
+      }).join('');
+      hydrateRosterPhotos(host, revision);
       host.querySelectorAll('input[data-student-photo]').forEach(input => input.addEventListener('change', async () => {
         const file = input.files?.[0]; if (!file) return;
         input.disabled = true;
-        try { await uploadStudentPhoto(input.dataset.studentPhoto, file); await loadSchoolData(); showToast('Student photo uploaded successfully.'); }
-        catch (error) { showToast(error.message, true); input.disabled = false; }
+        try {
+          const saved = await uploadStudentPhoto(input.dataset.studentPhoto, file);
+          if (saved) { await loadSchoolData(); showToast('Student photo saved without stretching.'); }
+        } catch (error) { showToast(error.message, true); }
+        finally { input.disabled = false; input.value = ''; }
       }));
       host.querySelectorAll('[data-select-student]').forEach(box => box.addEventListener('change', () => {
         if (box.checked) selectedStudentIds.add(box.dataset.selectStudent); else selectedStudentIds.delete(box.dataset.selectStudent);
@@ -535,31 +2449,69 @@
     }
     $('studentScopeText').textContent = gateKeeper
       ? 'Gate Keeper access: view learner names and photos for entrance identity verification. Attendance can only be recorded at the school gate.'
+      : admin
+        ? 'Manage learner profiles, photos, and QR cards.'
       : canManage
         ? 'You may manage learner details only within your authorized class scope. Gate scans do not determine subject attendance or SF2.'
         : teacher
           ? 'View and correct learner names in your assigned subject classes. Class Advisers can also correct placement in their assigned section.'
           : user.role === 'DEPARTMENT_HEAD'
-            ? 'Read-only school-wide learner roster for attendance monitoring.'
+            ? 'School-wide learner roster. Only learners in your department’s active sections qualify for authorized batch updates; all others are read-only.'
             : 'Students registered under this school. Manage student information, photos, and QR cards.';
-    document.querySelectorAll('.student-filter-row label, .student-bulk-actions').forEach(element => {
-      if (gateKeeper) element.hidden = element.classList.contains('student-bulk-actions');
-      else if (!admin) element.hidden = element.classList.contains('student-bulk-actions');
-    });
-    if (admin) refreshBulkQrSections();
+    const canBatchManage = admin || departmentHead || (teacher && designations.includes('CLASS_ADVISER'));
+    const bulkActions = $('studentRosterPanel')?.querySelector('.student-roster-tools > .student-bulk-actions');
+    if (bulkActions) bulkActions.hidden = !canBatchManage || (!admin && !hasSelectableLearners);
+    if ($('selectAllStudents')) $('selectAllStudents').disabled = !canBatchManage || (!hasSelectableLearners && !admin);
     updateStudentSelectionUi();
   }
 
   function updateStudentSelectionUi() {
-    const search = ($('studentRosterSearch')?.value || '').trim().toLocaleLowerCase();
-    const visible = students.filter(s =>
-      ($('bulkQrGrade').value === 'ALL' || s.gradeLevel === $('bulkQrGrade').value) &&
-      ($('bulkQrSection').value === 'ALL' || s.section === $('bulkQrSection').value) &&
-      (!search || [s.fullName, s.studentId, s.lrn].some(value => String(value || '').toLocaleLowerCase().includes(search)))
-    );
-    $('selectedStudentCount').textContent = `${selectedStudentIds.size} selected`;
-    $('selectAllStudents').checked = visible.length > 0 && visible.every(s => selectedStudentIds.has(s.studentId));
-    $('selectAllStudents').indeterminate = visible.some(s => selectedStudentIds.has(s.studentId)) && !$('selectAllStudents').checked;
+    const visible = visibleBatchLearners();
+    for (const id of [...selectedStudentIds]) {
+      const student = students.find(item => item.studentId === id);
+      if (!canSelectLearnerForBatch(student)) selectedStudentIds.delete(id);
+    }
+    $('selectedStudentCount').textContent = selectedStudentIds.size + ' selected';
+    const isAdmin = user.role === 'SCHOOL_ADMIN';
+    const mayBatch = isAdmin || user.role === 'DEPARTMENT_HEAD' || (user.role === 'TEACHER' && teacherHas('CLASS_ADVISER'));
+    const actions = $('studentBatchAction');
+    if (actions) {
+      [...actions.options].forEach(option => {
+        if (!option.value) return;
+        const available = option.value === 'ASSIGN_PROGRAM' ? isAdmin
+          : option.value === 'REQUEST_PROGRAM'
+          ? !isAdmin && (user.role === 'DEPARTMENT_HEAD' || (user.role === 'TEACHER' && teacherHas('CLASS_ADVISER')))
+          : isAdmin || ['SET_SEX','ASSIGN'].includes(option.value);
+        option.hidden = !available;
+        option.disabled = !available;
+      });
+      if (actions.selectedOptions[0]?.disabled) actions.value = '';
+    }
+    if ($('applyStudentBatch')) $('applyStudentBatch').disabled =
+      !mayBatch || !selectedStudentIds.size || !actions?.value ||
+      selectedStudentIds.size > (['REQUEST_PROGRAM','ASSIGN_PROGRAM'].includes(actions?.value) ? 200 : 500);
+    const guidance=$('studentBatchGuidance');
+    if (guidance) {
+      const action=actions?.value||'';
+      const count=selectedStudentIds.size;
+      guidance.textContent=!count
+        ? 'Select learner checkboxes first (or Select all visible students), then choose an action. No learner changes have been made.'
+        : !action
+          ? count+' learners selected. Choose Move grade / section or Request special-program change to continue.'
+          : action==='ASSIGN'
+            ? 'Move grade / section changes class placement only; it does not assign a special program.'
+            : action==='REQUEST_PROGRAM'
+              ? 'A Class Adviser or Department Head can request a registered special program for School Admin approval; this does not immediately assign one.'
+              : action==='ASSIGN_PROGRAM'
+                ? 'School Admin only: assign one registered special program directly to up to 200 selected active-year enrollments.'
+                : 'Review the '+action.toLowerCase().replaceAll('_',' ')+' action for '+count+' selected learners.';
+    }
+    const all = $('selectAllStudents');
+    if (all) {
+      all.disabled = !mayBatch || !visible.length;
+      all.checked = visible.length > 0 && visible.every(s => selectedStudentIds.has(s.studentId));
+      all.indeterminate = visible.some(s => selectedStudentIds.has(s.studentId)) && !all.checked;
+    }
   }
 
   async function openStudentQrPreview(student) {
@@ -570,8 +2522,9 @@
       $('studentQrPreviewName').textContent = student.fullName || '';
       $('studentQrPreviewMeta').textContent = `${student.studentId} · ${student.gradeLevel} · ${student.section}`;
       $('studentQrPreviewImage').src = qr;
-      $('studentQrPreviewPhoto').src = photo || '';
-      $('studentQrPreviewPhoto').hidden = !photo;
+      $('studentQrPreviewPhoto').src = photo || defaultPhoto;
+      $('studentQrPreviewPhoto').alt = photo ? 'Student photo' : 'Attendigo logo — student photo not uploaded';
+      $('studentQrPreviewPhoto').hidden = false;
       $('studentQrPreviewModal').hidden = false;
       $('studentQrPreviewPrint').onclick = () => printOneStudentCard(student);
     } catch (error) { showToast(error.message, true); }
@@ -585,13 +2538,14 @@
       const card = makeStudentCardMarkup(student, qr, photo);
       const w = window.open('', '_blank');
       if (!w) throw new Error('Allow pop-ups for this site to print student ID cards.');
-      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student ID</title><style>${studentCardPrintCss()}</style></head><body>${card}<script>window.onload=()=>setTimeout(()=>window.print(),350)<\/script></body></html>`);
+      w.addEventListener('load', () => w.setTimeout(() => w.print(), 350), { once: true });
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student ID</title><style>${studentCardPrintCss()}</style></head><body>${card}</body></html>`);
       w.document.close();
     } catch (error) { showToast(error.message, true); }
   }
 
   function makeStudentCardMarkup(student, qr, photo) {
-    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>SCHOOL ATTENDANCE</small></header><div class="bulk-qr-body">${photo ? `<img class="bulk-qr-photo" src="${photo}" alt="Student photo">` : '<div class="bulk-qr-photo bulk-qr-no-photo">PHOTO</div>'}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qr}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
+    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>ATTENDIGO</small></header><div class="bulk-qr-body">${photo ? `<img class="bulk-qr-photo" src="${photo}" alt="Student photo">` : `<img class="bulk-qr-photo" src="${defaultPhoto}" alt="Attendigo default logo — no student photo">`}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qr}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
   }
 
   function studentCardPrintCss() {
@@ -605,17 +2559,40 @@
     $('editStudentIdDisplay').value = student.studentId;
     $('editLrn').value = student.lrn || '';
     $('editFullName').value = student.fullName || '';
+    const parsedName=window.AttendigoStudentName?.parse(student.fullName);
+    $('editStructuredNameToggle').checked = Boolean(student.lastName && student.firstName);
+    $('editSurname').value = student.lastName || parsedName?.surname || '';
+    $('editFirstName').value = student.firstName || '';
+    $('editMiddleName').value = student.middleName || '';
+    $('editGivenNames').value = '';
+    updateStructuredStudentNameMode();
+    $('editSex').value = String(student.sex || '').toUpperCase();
     $('editGrade').value = student.gradeLevel || 'Grade 7';
     $('editSection').value = student.section || '';
     $('editParentName').value = student.parentName || '';
     $('editParentMobile').value = student.parentMobile || '';
+    $('editFatherName').value = student.fatherName || '';
+    $('editMotherMaidenName').value = student.motherMaidenName || '';
+    $('editSf1GuardianName').value = student.sf1GuardianName || '';
+    $('editBirthDate').value = student.birthDate ? String(student.birthDate).slice(0, 10) : '';
+    $('editSf1Address').value = student.sf1Address || '';
     const isTeacher = user.role === 'TEACHER';
+    const isDepartmentHead = user.role === 'DEPARTMENT_HEAD';
     const adviserCanEditPlacement = isTeacher && teacherHas('CLASS_ADVISER') &&
       adviserAssignments.some(item => String(item.gradeLevel) === String(student.gradeLevel) && String(item.section) === String(student.section));
-    ['editLrnGroup','editParentNameGroup','editParentMobileGroup'].forEach(id => { $(id).hidden = isTeacher; });
-    $('editGradeGroup').hidden = isTeacher && !adviserCanEditPlacement;
-    $('editSectionGroup').hidden = isTeacher && !adviserCanEditPlacement;
-    $('studentEditFeedback').textContent = isTeacher
+    const restrictedStudentEditor = isTeacher || isDepartmentHead;
+    ['editLrnGroup','editParentNameGroup','editParentMobileGroup','editFatherNameGroup',
+      'editMotherMaidenNameGroup','editSf1GuardianNameGroup','editBirthDateGroup',
+      'editSf1AddressGroup','editFamilySectionTitle'].forEach(id => { $(id).hidden = restrictedStudentEditor; });
+    $('editParentName').required = !restrictedStudentEditor;
+    $('editParentMobile').required = !restrictedStudentEditor;
+    $('editSexGroup').hidden = isTeacher && !adviserCanEditPlacement;
+    $('editSex').required = !isTeacher || adviserCanEditPlacement || isDepartmentHead;
+    $('editGradeGroup').hidden = restrictedStudentEditor;
+    $('editSectionGroup').hidden = restrictedStudentEditor;
+    $('studentEditFeedback').textContent = isDepartmentHead
+      ? 'As Department Head, you may correct learner name and sex in your department. Grade and section changes use the department-scoped batch assignment action.'
+      : isTeacher
       ? adviserCanEditPlacement
         ? 'As Class Adviser, you may correct the learner name and placement within your assigned section. Student ID and QR code remain unchanged.'
         : 'As Subject Teacher, you may correct the learner name only. Grade, section, LRN, and guardian details remain protected.'
@@ -623,39 +2600,768 @@
     $('studentEditOverlay').hidden = false;
   }
 
+  let gateCameraStarting = false;
+  let offlineGateLastBadge = null;
+  let offlineGateLastSeenAt = 0;
+  let offlineGateDecodePending = false;
+  let gateQrDecodePending = false;
+  let gateLastDecodedBadge = null;
+  let gateLastDecodedAt = 0;
+  function gateScannerIsOffline() {
+    return navigator.onLine === false || (window.AttendigoConnectivity && !window.AttendigoConnectivity.isOnline());
+  }
+
+  function gateScanCanUseOffline(error) {
+    // A reachable server's permission or policy denial must never become offline authorization.
+    const status = Number(error?.status || 0);
+    if (status) return status >= 500 && status < 600;
+    return error?.isNetworkError === true || navigator.onLine === false ||
+      /failed to fetch|network|load failed/i.test(String(error?.message || ''));
+  }
+
+  async function continueGateScanOffline(raw) {
+    window.AttendigoConnectivity?.reportTransportFailure?.('GATE_SCAN');
+    scannedStudent = null;
+    scannedTeacher = null;
+    $('studentScanNotice').hidden = true;
+    $('studentScanResult').hidden = true;
+    return recordNativeOfflineGateObservation(raw);
+  }
+
   async function startStudentScanner() {
     if (!window.Html5Qrcode) throw new Error('QR scanner library did not load. Refresh the page and try again.');
     $('studentScannerPanel').hidden = false;
     if (!studentQrScanner) studentQrScanner = new Html5Qrcode('studentQrReader', { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE] });
-    const cameras = await Html5Qrcode.getCameras();
-    if (!cameras.length) throw new Error('No camera was found on this device.');
-    const preferred = cameras.find(c => /back|rear|environment/i.test(c.label)) || cameras[cameras.length - 1];
-    await studentQrScanner.start(preferred.id, { fps: 10, qrbox: { width: 230, height: 230 }, aspectRatio: 1 }, onStudentQrDecoded);
+    const config = { fps: 10, qrbox: { width: 230, height: 230 }, aspectRatio: 1 };
+    if (user?.role === 'GATE_KEEPER' && gateScannerIsOffline()) {
+      // Request the local rear camera directly from the user's tap, without a network
+      // readiness round trip or a preceding camera enumeration on mobile WebKit.
+      await studentQrScanner.start({ facingMode: 'environment' }, config, onStudentQrDecoded);
+    } else {
+      const cameras = await Html5Qrcode.getCameras();
+      if (!cameras.length) throw new Error('No camera was found on this device.');
+      const preferred = cameras.find(c => /back|rear|environment/i.test(c.label)) || cameras[cameras.length - 1];
+      await studentQrScanner.start(preferred.id, config, onStudentQrDecoded);
+    }
     $('studentScannerToggle').textContent = 'Scanner open';
+    $('studentScannerStop').hidden = false;
     const selectedSchedule = periods.find(p => String(p.periodId) === String(activeScanPeriodId));
     $('scanModeSummary').textContent = user.role === 'GATE_KEEPER'
-      ? `Gate attendance · ${gateScanType === 'BOTH' ? 'Learners and teachers' : gateScanType === 'TEACHER' ? 'Teachers only' : 'Learners only'}.`
+      ? `Ready to scan · ${gateScanType === 'BOTH' ? 'Learners and teachers' : gateScanType === 'TEACHER' ? 'Teachers only' : 'Learners only'}`
       : activeScanScope === 'CLASS'
         ? `Class / subject attendance · ${selectedSchedule ? selectedSchedule.periodName : 'Schedule selected'}`
-        : 'School attendance · Gate time-in / time-out';
-    $('studentScanFeedback').textContent = 'Camera active. Hold a learner QR card or teacher badge inside the frame.';
+        : activeScanScope === 'ADVISORY'
+          ? `Advisory attendance · ${(adviserAssignments || []).map(a => `${a.gradeLevel} ${a.section}`).join(', ') || 'Assigned section'}`
+          : 'School attendance · Gate time-in / time-out';
+    $('studentScanFeedback').textContent = 'Hold the QR badge inside the camera frame.';
+    $('studentScanFeedback').className = 'scanner-feedback is-guidance';
     $('studentScannerToggle').textContent = 'Scanner open';
   }
 
   async function stopStudentScanner() {
     if (studentQrScanner) { try { if (studentQrScanner.isScanning) await studentQrScanner.stop(); } catch {} try { await studentQrScanner.clear(); } catch {} studentQrScanner = null; }
     $('studentScannerToggle').textContent = 'Open scanner';
+    $('studentScannerStop').hidden = true;
+    if (user?.role === 'GATE_KEEPER') $('scanModeSummary').textContent = 'Camera is off';
     $('studentScanFeedback').textContent = 'Scanner stopped. Choose attendance settings to scan again.';
-    $('studentScannerPanel').hidden = true;
-    $('studentScanSetupModal').hidden = false;
+    $('studentScanFeedback').className = 'scanner-feedback is-guidance';
+    offlineGateLastBadge = null;
+    offlineGateLastSeenAt = 0;
+    gateLastDecodedBadge = null;
+    gateLastDecodedAt = 0;
+    $('studentScannerPanel').hidden = !(user?.role === 'GATE_KEEPER' && gateScannerIsOffline());
+    $('studentScanSetupModal').hidden = true;
+    if (user?.role === 'GATE_KEEPER') {
+      ensureNativeGateOfflineControls();
+      if (gateScannerIsOffline()) $('studentScanFeedback').textContent = 'Select Open scanner, or enter a badge ID below.';
+    }
+  }
+
+  async function resolveGateOfflineDirectory() {
+    // Never expose cached identity photos before a fresh signed authorization check.
+    try {
+      const claims = await window.AttendigoOfflineAuthorizationStore?.authorize?.('GATE_KEEPER');
+      if (!claims || claims.role !== 'GATE_KEEPER') return null;
+      const snapshot = await window.AttendigoOfflineSnapshots?.read?.(claims);
+      if (!snapshot?.data?.directory) return null;
+      return { claims, snapshot };
+    } catch { return null; }
+  }
+
+  function offlineManilaDateIso(value = Date.now()) {
+    const d = new Date(value);
+    if (!Number.isFinite(d.getTime())) return null;
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' })
+        .formatToParts(d).map(p => [p.type, p.value])
+    );
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+
+  function offlineManilaTime(value) {
+    const d = new Date(value);
+    if (!Number.isFinite(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
+  }
+
+  function formatOfflineStaffMeta(match) {
+    const roleLabels = {
+      TEACHER: 'Teacher',
+      DEPARTMENT_HEAD: 'Department Head',
+      SCHOOL_ADMIN: 'School Admin',
+      PRINCIPAL: 'Principal'
+    };
+    const roleText = roleLabels[match?.role] || match?.role || 'Staff';
+    const parts = [roleText];
+    if (match?.department) parts.push(match.department);
+    else if (Array.isArray(match?.teacherDesignations) && match.teacherDesignations.length) {
+      const designations = match.teacherDesignations
+        .map(v => v === 'CLASS_ADVISER' ? 'Class Adviser' : v === 'SUBJECT_TEACHER' ? 'Subject Teacher' : v)
+        .filter(Boolean);
+      if (designations.length) parts.push(designations.join(' + '));
+    }
+    return parts.join(' · ');
+  }
+
+  function pairOfflineObMovements(approvedOb, movements, proposed) {
+    const requests = (approvedOb || [])
+      .filter(o => o?.status === 'APPROVED')
+      .map(o => ({ ob: o, start: Date.parse(o.startsAt), end: Date.parse(o.endsAt) }))
+      .filter(x => Number.isFinite(x.start) && Number.isFinite(x.end) && x.start < x.end);
+    if (!requests.length || !proposed || !['TIME_IN', 'TIME_OUT'].includes(proposed.eventType)) return null;
+    const atProposed = Date.parse(proposed.occurredAt);
+    if (!Number.isFinite(atProposed)) return null;
+    const events = [...(movements || []), proposed]
+      .filter(g => ['TIME_IN', 'TIME_OUT'].includes(g?.eventType) && Number.isFinite(Date.parse(g.occurredAt)))
+      .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+    const matches = [];
+    for (let i = 0; i < events.length; i++) {
+      const exit = events[i];
+      if (exit.eventType !== 'TIME_OUT') continue;
+      if (events[i - 1]?.eventType === 'TIME_OUT') continue;
+      const at = Date.parse(exit.occurredAt);
+      const exact = requests.filter(x => x.start <= at && at < x.end);
+      const options = exact.length ? exact : requests.filter(x => at < x.start && x.start - at <= 15 * 60000);
+      if (options.length !== 1) continue;
+      const req = options[0];
+      const next = events[i + 1];
+      const ret = next?.eventType === 'TIME_IN' && Date.parse(next.occurredAt) > at &&
+        offlineManilaDateIso(next.occurredAt) <= offlineManilaDateIso(req.end) &&
+        (offlineManilaDateIso(next.occurredAt) === offlineManilaDateIso(at) || Date.parse(next.occurredAt) <= req.end)
+        ? next : null;
+      const earlyExit = at < req.start;
+      const lateReturn = Boolean(ret && Date.parse(ret.occurredAt) > req.end);
+      if (proposed.eventType === 'TIME_OUT' && at === atProposed) {
+        matches.push({ requestId: req.ob.requestId, movement: 'OB_EXIT', earlyExit, lateReturn: false, reviewRequired: earlyExit });
+      } else if (proposed.eventType === 'TIME_IN' && ret && Date.parse(ret.occurredAt) === atProposed) {
+        matches.push({ requestId: req.ob.requestId, movement: 'OB_RETURN', earlyExit, lateReturn, reviewRequired: earlyExit || lateReturn });
+      }
+    }
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  function evaluateOfflineGateContext(match, snapshot, queuedItems = [], nowMs = Date.now()) {
+    const today = offlineManilaDateIso(nowMs);
+    const dir = snapshot?.data?.directory || {};
+    const snapshotDate = dir.schoolDate || snapshot?.serverDate || snapshot?.data?.serverDate || null;
+    const isTodaySnapshot = Boolean(today && snapshotDate === today);
+    const coverage = dir.authorizationCoverage || null;
+    const obCached = isTodaySnapshot && coverage?.obIncluded === true;
+    const leaveCached = isTodaySnapshot && coverage?.leaveIncluded === true;
+    const syncedAt = snapshot?.syncedAt || snapshot?.generatedAt || null;
+
+    const badgeKey = String(match?.badge || '').toLowerCase();
+    const baseline = isTodaySnapshot && Array.isArray(match?.todayMovements)
+      ? match.todayMovements
+          .filter(m => ['TIME_IN', 'TIME_OUT'].includes(m?.eventType) && Number.isFinite(Date.parse(m.occurredAt)))
+          .map(m => ({ eventType: m.eventType, occurredAt: m.occurredAt, source: 'SERVER' }))
+      : [];
+    const localMoves = [];
+    let localReviewCount = 0;
+    for (const q of queuedItems || []) {
+      if (q?.type !== 'GATE_OBSERVATION') continue;
+      if (!badgeKey || String(q.gateBadge || '').toLowerCase() !== badgeKey) continue;
+      if (offlineManilaDateIso(q.capturedAtDevice) !== today) continue;
+      if (['TIME_IN', 'TIME_OUT'].includes(q.gateDirection) && Number.isFinite(Date.parse(q.capturedAtDevice))) {
+        localMoves.push({ eventType: q.gateDirection, occurredAt: q.capturedAtDevice, source: 'OFFLINE' });
+      } else {
+        localReviewCount += 1;
+      }
+    }
+    const seen = new Set();
+    const movements = [...baseline, ...localMoves]
+      .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt))
+      .filter(m => {
+        const k = `${m.eventType}:${Date.parse(m.occurredAt)}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+
+    let sequenceAmbiguous = false;
+    for (let i = 0; i < movements.length; i++) {
+      if (movements[i].eventType !== (i % 2 === 0 ? 'TIME_IN' : 'TIME_OUT')) {
+        sequenceAmbiguous = true;
+        break;
+      }
+    }
+    const expectedDirection = sequenceAmbiguous ? null : (movements.length % 2 === 0 ? 'TIME_IN' : 'TIME_OUT');
+    const lastMovement = movements.length ? movements[movements.length - 1] : null;
+    const elapsedMs = lastMovement ? nowMs - Date.parse(lastMovement.occurredAt) : Infinity;
+    const recentScanSeconds = Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < 90000
+      ? Math.floor(elapsedMs / 1000) : null;
+    const studentLimitReached = match?.kind === 'STUDENT' && movements.length >= 2;
+
+    let obState = 'NOT_APPLICABLE';
+    let obRows = [];
+    let obContext = null;
+    if (match?.kind === 'STAFF') {
+      if (!obCached) {
+        obState = 'UNAVAILABLE';
+      } else {
+        const approved = Array.isArray(match.obAuthorizations)
+          ? match.obAuthorizations.filter(o => o?.status === 'APPROVED')
+          : [];
+        if (approved.length) {
+          const proposed = expectedDirection ? { eventType: expectedDirection, occurredAt: new Date(nowMs).toISOString() } : null;
+          obContext = proposed ? pairOfflineObMovements(approved, movements, proposed) : null;
+          const rank = o => o.movement ? 0 : Date.parse(o.startsAt) <= nowMs && nowMs < Date.parse(o.endsAt) ? 1 : nowMs < Date.parse(o.startsAt) ? 2 : 3;
+          obRows = approved.map(o => ({
+            ...o,
+            movement: obContext?.requestId === o.requestId ? obContext.movement : null,
+            reviewRequired: obContext?.requestId === o.requestId && obContext.reviewRequired === true,
+            lateReturn: obContext?.requestId === o.requestId && obContext.lateReturn === true
+          })).sort((a, b) => rank(a) - rank(b) || Date.parse(a.startsAt) - Date.parse(b.startsAt));
+          obState = 'ACTIVE_OB';
+        } else {
+          obState = 'NONE_CACHED';
+        }
+      }
+    }
+
+    let leaveStatus = null;
+    if (match?.kind === 'STAFF' && leaveCached && match.leaveStatus &&
+        ['ACTIVE', 'ON_LEAVE_REVIEW'].includes(match.leaveStatus.status) &&
+        match.leaveStatus.startDate <= today && match.leaveStatus.endDate >= today) {
+      leaveStatus = match.leaveStatus;
+    }
+
+    return {
+      today, nowMs, syncedAt, snapshotDate, isTodaySnapshot,
+      obCached, obState, obRows, obContext,
+      leaveCached, leaveStatus,
+      movements, lastMovement, expectedDirection,
+      sequenceAmbiguous, studentLimitReached, recentScanSeconds,
+      localQueuedCount: localMoves.length + localReviewCount
+    };
+  }
+
+  function buildOfflineObStrip(rows, syncedLabel) {
+    const host = document.createElement('div');
+    host.className = 'gate-ob-strip';
+    const dateFmt = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
+    const timeFmt = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit', hour12: true });
+    const windowText = (row, full = false) => {
+      const start = new Date(row.startsAt), end = new Date(row.endsAt);
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return 'Time unavailable';
+      const sameDay = dateFmt.format(start) === dateFmt.format(end);
+      const times = timeFmt.format(start) + ' – ' + timeFmt.format(end);
+      if (sameDay) return full ? dateFmt.format(start) + ' · ' + times : times;
+      return dateFmt.format(start) + ' ' + timeFmt.format(start) + ' – ' + dateFmt.format(end) + ' ' + timeFmt.format(end);
+    };
+    const titleFor = row => row.lateReturn ? 'Overdue OB return'
+      : row.movement === 'OB_RETURN' ? 'OOO · OB return'
+      : row.movement === 'OB_EXIT' ? 'Approved OB · Exit'
+      : 'Approved OB / OOO';
+    const make = (tag, cls, value) => {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (value != null) el.textContent = value;
+      return el;
+    };
+    const first = rows[0], details = make('details'), summary = make('summary');
+    const top = make('span', 'gate-ob-top');
+    top.append(
+      make('strong', 'gate-ob-title', titleFor(first) + (rows.length > 1 ? ' +' + (rows.length - 1) : '')),
+      make('span', 'gate-ob-time', windowText(first)),
+      make('span', 'gate-ob-chevron', '▾')
+    );
+    top.lastChild.setAttribute('aria-hidden', 'true');
+    const subtitle = make('span', 'gate-ob-line', [first.purpose, first.destination].filter(Boolean).join(' · ') || 'Approved official business');
+    summary.append(top, subtitle);
+    details.append(summary);
+    const expanded = make('div', 'gate-ob-expanded');
+    for (const row of rows) {
+      const block = make('div');
+      block.append(
+        make('strong', null, titleFor(row)),
+        make('p', null, windowText(row, true)),
+        make('p', null, 'Purpose: ' + (row.purpose || 'Not specified')),
+        make('p', null, 'Destination: ' + (row.destination || 'Not specified')),
+        make('p', null, 'Reference: ' + (row.requestId || 'Unavailable'))
+      );
+      if (row.reviewRequired) block.append(make('p', null, 'Timing requires authorized review on sync.'));
+      expanded.append(block);
+    }
+    expanded.append(make('p', null, (syncedLabel ? `Cached ${syncedLabel} · ` : 'Cached offline · ') + 'Authorization is not a DTR punch. Server validates OB and DTR rules after reconnection.'));
+    details.append(expanded);
+    host.dataset.review = String(rows.some(o => o.reviewRequired));
+    host.append(details);
+    return host;
+  }
+
+  let offlineGateVerificationOpen = false;
+  function confirmOfflineGateIdentity(match, raw, gateContext = null) {
+    return new Promise(resolve => {
+      const ctx = gateContext || evaluateOfflineGateContext(match, null, [], Date.now());
+      const dialog = document.createElement('dialog');
+      dialog.className = 'student-scan-notice-dialog offline-gate-dialog';
+      dialog.tabIndex = -1;
+
+      const syncedClock = ctx.syncedAt ? offlineManilaTime(ctx.syncedAt) : '';
+      const syncedLabel = ctx.isTodaySnapshot
+        ? (syncedClock ? `synced ${syncedClock}` : 'synced today')
+        : (ctx.snapshotDate ? `snapshot ${ctx.snapshotDate}` : 'not synced today');
+
+      const topbar = document.createElement('div');
+      topbar.className = 'offline-gate-topbar';
+      const pill = document.createElement('span');
+      pill.className = 'offline-gate-pill';
+      pill.textContent = 'Offline Mode';
+      const syncMeta = document.createElement('span');
+      syncMeta.className = 'offline-gate-sync-meta' + (ctx.isTodaySnapshot ? '' : ' is-stale');
+      const nowClock = offlineManilaTime(ctx.nowMs);
+      syncMeta.textContent = ctx.isTodaySnapshot
+        ? [nowClock, syncedClock ? `Synced ${syncedClock}` : 'Synced today'].filter(Boolean).join(' · ')
+        : [nowClock, 'Snapshot outdated'].filter(Boolean).join(' · ');
+      topbar.append(pill, syncMeta);
+
+      const heading = document.createElement('h3');
+      heading.className = 'offline-gate-title';
+      heading.textContent = 'Verify Gate Attendance';
+      heading.id = 'offlineGateVerifyHeading';
+      dialog.setAttribute('aria-labelledby', heading.id);
+
+      const photoOk = typeof match?.photoDataUrl === 'string' &&
+        /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(match.photoDataUrl) &&
+        /^[a-f0-9]{64}$/.test(match.photoDigest || '');
+
+      let image = null;
+      let photoEl = null;
+      if (photoOk) {
+        image = document.createElement('img');
+        image.className = 'student-scan-verified-photo offline-gate-photo';
+        image.alt = 'Registered identity photo';
+        image.src = match.photoDataUrl;
+        photoEl = image;
+      } else {
+        const placeholder = document.createElement('div');
+        placeholder.className = 'offline-gate-no-photo';
+        placeholder.textContent = match ? 'No cached photo' : 'Badge not cached';
+        photoEl = placeholder;
+      }
+
+      const name = document.createElement('strong');
+      name.className = 'offline-gate-name';
+      name.textContent = match?.name || 'Unrecognized badge';
+
+      const meta = document.createElement('p');
+      meta.className = 'offline-gate-meta';
+      meta.textContent = match?.kind === 'STAFF'
+        ? formatOfflineStaffMeta(match)
+        : match
+          ? [match.gradeLevel, match.section].filter(Boolean).join(' · ') || 'Learner'
+          : 'Not found in cached directory';
+
+      const cards = document.createElement('div');
+      cards.className = 'offline-gate-cards';
+
+      if (match?.kind === 'STAFF' && ctx.leaveStatus) {
+        const leave = ctx.leaveStatus;
+        const leaveBox = document.createElement('div');
+        leaveBox.className = 'offline-gate-leave';
+        const leaveTitle = document.createElement('strong');
+        leaveTitle.textContent = leave.status === 'ACTIVE'
+          ? (['AM', 'PM'].includes(leave.leaveSession) ? `Approved ${leave.leaveSession} half-day leave` : 'On Approved Leave')
+          : 'Leave status on record — HR review';
+        const leaveDates = document.createElement('span');
+        leaveDates.textContent = `${friendlyLeaveDate(leave.startDate)} – ${friendlyLeaveDate(leave.endDate)} (${syncedLabel})`;
+        leaveBox.append(leaveTitle, leaveDates);
+        if (leave.status === 'ACTIVE' && leave.approvalReference) {
+          const ref = document.createElement('span');
+          ref.textContent = 'Approval ref: ' + leave.approvalReference;
+          leaveBox.append(ref);
+        }
+        cards.append(leaveBox);
+      }
+
+      if (match?.kind === 'STAFF') {
+        if (ctx.obState === 'ACTIVE_OB' && ctx.obRows.length) {
+          cards.append(buildOfflineObStrip(ctx.obRows, syncedLabel));
+        } else if (ctx.obState === 'NONE_CACHED') {
+          const obNone = document.createElement('div');
+          obNone.className = 'offline-gate-ob-none';
+          const label = document.createElement('strong');
+          label.textContent = 'No approved OB/OOO on file';
+          const stamp = document.createElement('span');
+          stamp.textContent = syncedClock ? `As of ${syncedClock}` : 'Cached today';
+          obNone.append(label, stamp);
+          cards.append(obNone);
+        } else {
+          const obStale = document.createElement('div');
+          obStale.className = 'offline-gate-ob-stale';
+          obStale.textContent = ctx.isTodaySnapshot
+            ? 'OB/OOO status unavailable in this cache — verify pass with authorized personnel.'
+            : 'Offline snapshot is from an earlier date — OB/OOO status not cached for today. Verify pass with authorized personnel.';
+          cards.append(obStale);
+        }
+      }
+
+      if (match) {
+        const moveBox = document.createElement('div');
+        moveBox.className = 'offline-gate-movement';
+        if (ctx.recentScanSeconds != null) {
+          moveBox.classList.add('is-warning');
+          const waitSec = Math.max(1, 90 - ctx.recentScanSeconds);
+          moveBox.textContent = `Recent scan (${ctx.recentScanSeconds}s ago) · Wait ${waitSec}s before recording again to avoid duplicate review.`;
+        } else if (ctx.studentLimitReached) {
+          moveBox.classList.add('is-warning');
+          moveBox.textContent = 'Already recorded IN and OUT today · Additional scan will go to review on sync.';
+        } else if (ctx.lastMovement) {
+          const lastDir = ctx.lastMovement.eventType === 'TIME_IN' ? 'IN' : 'OUT';
+          const lastTime = offlineManilaTime(ctx.lastMovement.occurredAt);
+          const srcTag = ctx.lastMovement.source === 'OFFLINE' ? ' (offline)' : '';
+          const nextLabel = ctx.expectedDirection === 'TIME_IN' ? 'Time-In' : ctx.expectedDirection === 'TIME_OUT' ? 'Time-Out' : 'Select observed movement';
+          moveBox.textContent = `Last scan: ${lastDir} at ${lastTime}${srcTag} · Next: ${nextLabel}`;
+        } else if (ctx.isTodaySnapshot) {
+          moveBox.textContent = 'No gate scan yet today · Expected: Time-In';
+        } else {
+          moveBox.textContent = 'Select the actual physical movement observed at the gate.';
+        }
+        cards.append(moveBox);
+      }
+
+      const detail = document.createElement('p');
+      detail.className = 'offline-gate-detail';
+      detail.textContent = photoOk
+        ? 'Confirm the photo matches the person, then tap their actual movement. Attendance rules are checked on sync.'
+        : 'No verified photo is cached offline. Save for authorized review only; this does not record official attendance.';
+
+      let finished = false;
+      function finish(choice) {
+        if (finished) return;
+        finished = true;
+        dialog.close?.();
+        dialog.remove();
+        resolve(choice);
+      }
+
+      dialog.append(topbar, heading, photoEl, name, meta, cards, detail);
+
+      let incoming = null;
+      let outgoing = null;
+      if (photoOk) {
+        const primaryRow = document.createElement('div');
+        primaryRow.className = 'offline-gate-primary-actions';
+        const makeDirBtn = (dir, label, hint, recommended) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `offline-gate-dir-btn ${dir === 'TIME_IN' ? 'is-in' : 'is-out'}${recommended ? ' is-recommended' : ''}`;
+          b.setAttribute('aria-label', `Verify & ${label}`);
+          b.dataset.direction = dir;
+          const main = document.createElement('span');
+          main.className = 'offline-gate-dir-label';
+          main.textContent = label;
+          const sub = document.createElement('span');
+          sub.className = 'offline-gate-dir-hint';
+          sub.textContent = hint;
+          b.append(main, sub);
+          b.addEventListener('click', () => finish(dir));
+          return b;
+        };
+        const recIn = ctx.expectedDirection === 'TIME_IN';
+        const recOut = ctx.expectedDirection === 'TIME_OUT';
+        const inHint = ctx.obContext?.movement === 'OB_RETURN' ? 'OB return'
+          : recIn ? 'Expected next' : 'Entry';
+        const outHint = ctx.obContext?.movement === 'OB_EXIT' ? 'OB exit'
+          : recOut ? 'Expected next' : 'Exit';
+        incoming = makeDirBtn('TIME_IN', 'Record IN', inHint, recIn || !recOut);
+        outgoing = makeDirBtn('TIME_OUT', 'Record OUT', outHint, recOut);
+        const isAlreadyLoaded = Boolean(image && image.complete && image.naturalWidth > 0);
+        incoming.disabled = !isAlreadyLoaded;
+        outgoing.disabled = !isAlreadyLoaded;
+        const ready = () => {
+          if (image && image.naturalWidth > 0) {
+            incoming.disabled = false;
+            outgoing.disabled = false;
+          }
+        };
+        image.addEventListener('load', ready);
+        if (image.complete) ready();
+        image.addEventListener('error', () => {
+          incoming.disabled = true;
+          outgoing.disabled = true;
+          detail.textContent = 'Cached photo could not be displayed. Save for review only.';
+        });
+        primaryRow.append(incoming, outgoing);
+        dialog.append(primaryRow);
+      }
+
+      const secondaryRow = document.createElement('div');
+      secondaryRow.className = 'offline-gate-secondary-actions';
+      const reviewBtn = document.createElement('button');
+      reviewBtn.type = 'button';
+      reviewBtn.className = photoOk ? 'outline-button offline-gate-secondary-btn' : 'primary-button offline-gate-secondary-btn is-full';
+      reviewBtn.textContent = 'Save for review';
+      reviewBtn.addEventListener('click', () => finish('REVIEW'));
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = photoOk ? 'outline-button offline-gate-secondary-btn' : 'outline-button offline-gate-secondary-btn is-full';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => finish(null));
+
+      secondaryRow.append(reviewBtn, cancelBtn);
+      dialog.append(secondaryRow);
+
+      dialog.addEventListener('cancel', e => { e.preventDefault(); finish(null); });
+      dialog.addEventListener('close', () => finish(null));
+      document.body.append(dialog);
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      // Keep initial focus on the dialog container (never jumping to Save for review while photo decodes).
+      try { dialog.focus({ preventScroll: true }); } catch { try { dialog.focus(); } catch {} }
+    });
+  }
+
+  async function recordNativeOfflineGateObservation(rawBadge) {
+    const raw = String(rawBadge || '').trim();
+    const isTeacher = /^TCH:[0-9a-f-]{36}$/i.test(raw);
+    const isStudent = /^JHS:[0-9a-f-]{36}$/i.test(raw);
+    if (!isTeacher && !isStudent) {
+      throw new Error('Enter or scan a valid JHS:<uuid> or TCH:<uuid> Attendigo badge.');
+    }
+    if (gateScanType === 'STUDENT' && isTeacher) {
+      throw new Error('Teacher QR detected. Change attendance type to Teacher attendance or Both.');
+    }
+    if (gateScanType === 'TEACHER' && isStudent) {
+      throw new Error('Learner QR detected. Change attendance type to Learner attendance or Both.');
+    }
+    const ctx = await resolveGateOfflineDirectory();
+    if (!ctx?.claims) {
+      throw new Error('Offline scanner authorization is not ready on this device. Reconnect and sign in first.');
+    }
+    const observedAt = await window.AttendigoOfflineAuthorizationStore?.captureTimestamp?.('GATE_KEEPER');
+    if (!observedAt) {
+      throw new Error('Offline authorization has expired. Reconnect before recording new gate observations.');
+    }
+    const dir = ctx.snapshot?.data?.directory || { learners: [], staff: [] };
+    const all = [...(dir.learners || []), ...(dir.staff || [])];
+    const match = all.find(item => String(item.badge || '').toLowerCase() === raw.toLowerCase()) || null;
+    let queuedItems;
+    try {
+      const listed = await window.AttendigoOffline?.listForVerifiedClaims?.(ctx.claims);
+      if (!Array.isArray(listed?.items) || listed.items.some(item =>
+          item.type === 'GATE_OBSERVATION' && (!item.gateBadge || !item.capturedAtDevice))) throw new Error('Queue unavailable');
+      queuedItems = listed.items;
+    } catch {
+      throw new Error('Pending gate scans could not be read. Reopen the scanner before recording another movement. Keep this browser\'s saved data.');
+    }
+    const gateContext = evaluateOfflineGateContext(match, ctx.snapshot, queuedItems, Date.parse(observedAt));
+    if (offlineGateVerificationOpen) throw new Error('Complete the open identity verification first.');
+    offlineGateVerificationOpen = true;
+    let choice;
+    try { choice = await confirmOfflineGateIdentity(match, raw, gateContext); }
+    finally { offlineGateVerificationOpen = false; }
+    if (!choice) return { cancelled: true, message: 'Verification cancelled. No attendance saved.' };
+    const current = await resolveGateOfflineDirectory();
+    if (!current?.claims || current.claims.schoolId !== ctx.claims.schoolId || current.claims.accountId !== ctx.claims.accountId)
+      throw new Error('Offline account changed. Scan again using the authorized account.');
+    const capturedAtDevice = await window.AttendigoOfflineAuthorizationStore?.captureTimestamp?.('GATE_KEEPER');
+    if (!capturedAtDevice) throw new Error('Offline authorization or device clock changed. Reconnect before saving this scan.');
+    const eventId = crypto.randomUUID();
+    const payload = { eventId, qr: raw, capturedAtDevice };
+    if (choice !== 'REVIEW') {
+      if (!match?.photoDigest) throw new Error('Registered photo verification is unavailable.');
+      Object.assign(payload, { direction: choice, photoVerified: true, photoDigest: match.photoDigest });
+      const proof = await window.AttendigoOfflineAuthorizationStore?.signGateCapture?.(payload);
+      if (!proof) throw new Error('Offline authorization could not sign this capture. Reconnect or save for review.');
+      payload.proof = proof;
+    }
+    await window.AttendigoOffline.enqueueForVerifiedClaims(current.claims, { type: 'GATE_OBSERVATION', operationId: eventId, payload });
+    const who = match?.name || 'Unlisted badge';
+    const captureTime = offlineManilaTime(capturedAtDevice);
+    const msg = choice === 'REVIEW'
+      ? `Saved for review — ${who}${captureTime ? ` (${captureTime})` : ''}. No official attendance yet.`
+      : `VERIFIED ${choice === 'TIME_IN' ? 'IN' : 'OUT'} SAVED OFFLINE — ${who}${captureTime ? ` (${captureTime})` : ''}. Pending sync.`;
+    $('studentScanFeedback').textContent = msg;
+    $('studentScanFeedback').className = 'scanner-feedback is-success';
+    showToast(msg);
+    void refreshNativeGateOfflineStatus();
+    return { eventId, match, message: msg };
+  }
+
+  async function refreshNativeGateOfflineStatus() {
+    const statusEl = $('nativeGateOfflineStatus');
+    if (!statusEl) return;
+    const box = $('nativeGateOfflineBox');
+    const titleEl = $('nativeGateOfflineTitle');
+    const detailsEl = $('nativeGateOfflineDetails');
+    const queueEl = $('nativeGateOfflineQueue');
+    const showStatus = (title, message, attention = false) => {
+      titleEl.textContent = title;
+      statusEl.textContent = message;
+      box.dataset.attention = String(attention);
+      $('nativeGateOfflineSymbol').textContent = attention ? '!' : '✓';
+    };
+    try {
+      const ctx = await resolveGateOfflineDirectory();
+      if (!ctx?.claims) {
+        showStatus('Connect to prepare offline scanning', 'Reconnect to check your access and prepare this device.', true);
+        detailsEl.textContent = 'Saved badge details are unavailable until your access is checked.';
+        queueEl.textContent = '';
+        queueEl.hidden = true;
+        return;
+      }
+      const snap = ctx.snapshot;
+      const dir = snap?.data?.directory || {};
+      const syncedClock = snap?.syncedAt || snap?.generatedAt ? offlineManilaTime(snap.syncedAt || snap.generatedAt) : '';
+      const dirDate = dir.schoolDate || snap?.serverDate || null;
+      const isToday = dirDate === offlineManilaDateIso(Date.now());
+      const obIncluded = isToday && dir.authorizationCoverage?.obIncluded === true;
+      let pending = null;
+      try {
+        const q = await window.AttendigoOffline?.snapshotForVerifiedClaims?.(ctx.claims);
+        const count = q?.byType?.GATE_OBSERVATION;
+        if (Number.isFinite(count) && count >= 0) pending = count;
+      } catch {}
+      const count = (dir.learners?.length || 0) + (dir.staff?.length || 0);
+      const photos = Number(dir.photoCoverage?.cached || 0);
+      if (pending === null) {
+        showStatus('Saved scans could not be checked', 'Reopen the scanner before saving another scan. Keep this browser’s saved data.', true);
+      } else if (!isToday) {
+        showStatus('Saved details need updating', 'Reconnect to refresh today’s details. Offline scans may need review.', true);
+      } else if (!count) {
+        showStatus('No badge details saved yet', 'Reconnect to download badge details. Offline scans can only be saved for review.', true);
+      } else {
+        showStatus('You can keep scanning', 'Working offline with badge details saved on this device.');
+      }
+      // This count includes retained review items, not only scans waiting to upload.
+      queueEl.textContent = pending > 0
+        ? `${pending} saved ${pending === 1 ? 'scan needs' : 'scans need'} sending or review.` : '';
+      queueEl.hidden = !(pending > 0);
+      const parts = [
+        `${count} badge ${count === 1 ? 'record' : 'records'} saved on this device`,
+        `${photos} ${photos === 1 ? 'photo' : 'photos'} available for identity checks`,
+        isToday ? (syncedClock ? `Last updated today at ${syncedClock}` : 'Last updated today')
+          : `Last update: ${dirDate || 'date unavailable'}${syncedClock ? ` at ${syncedClock}` : ''}`,
+        obIncluded ? 'Today’s approval information is saved' : 'Today’s approval information is unavailable',
+        pending === 0 ? 'No saved scans waiting to send or review' : ''
+      ];
+      detailsEl.textContent = parts.filter(Boolean).join('\n');
+    } catch {
+      showStatus('Offline access could not be checked', 'Reopen the scanner to try again.', true);
+      detailsEl.textContent = '';
+      queueEl.textContent = '';
+      queueEl.hidden = true;
+    }
+  }
+
+  function ensureNativeGateOfflineControls() {
+    if (user?.role !== 'GATE_KEEPER') return;
+    const panel = $('studentScannerPanel');
+    if (!panel) return;
+    let box = $('nativeGateOfflineBox');
+    const isOffline = gateScannerIsOffline();
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'nativeGateOfflineBox';
+      box.className = 'native-gate-offline';
+      box.innerHTML =
+        '<div class="native-gate-offline-status" role="status" aria-live="polite" aria-atomic="true">' +
+          '<span id="nativeGateOfflineSymbol" class="native-gate-offline-symbol" aria-hidden="true">…</span>' +
+          '<div><strong id="nativeGateOfflineTitle">Checking offline access…</strong>' +
+          '<p id="nativeGateOfflineStatus"></p></div>' +
+        '</div>' +
+        '<p id="nativeGateOfflineQueue" class="native-gate-offline-queue" role="status" hidden></p>' +
+        '<details class="native-gate-offline-details"><summary>Saved data details</summary>' +
+          '<p id="nativeGateOfflineDetails"></p>' +
+          '<p>Saved scans are checked when you reconnect. Some may need review before they count as attendance.</p>' +
+        '</details>' +
+        '<div class="native-gate-manual">' +
+          '<p class="native-gate-manual-heading">Enter badge ID instead</p>' +
+          '<label for="nativeGateOfflineBadge">Badge ID</label>' +
+          '<div class="native-gate-manual-controls">' +
+            '<input type="text" id="nativeGateOfflineBadge" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste or type badge ID">' +
+            '<button type="button" id="nativeGateOfflineSubmit" class="primary-button">Check badge</button>' +
+          '</div>' +
+          '<p id="nativeGateOfflinePreview" class="native-gate-manual-preview" role="status" aria-live="polite"></p>' +
+        '</div>';
+      panel.append(box);
+      const input = box.querySelector('#nativeGateOfflineBadge');
+      const submit = box.querySelector('#nativeGateOfflineSubmit');
+      const preview = box.querySelector('#nativeGateOfflinePreview');
+      input.addEventListener('input', async () => {
+        const val = input.value.trim();
+        if (!/^(JHS|TCH):[0-9a-f-]{36}$/i.test(val)) { preview.textContent = ''; return; }
+        const ctx = await resolveGateOfflineDirectory();
+        if (input.value.trim() !== val) return;
+        if (!ctx?.claims) {
+          preview.textContent = 'Reconnect to check your access before saving a scan.';
+          return;
+        }
+        const dir = ctx?.snapshot?.data?.directory || { learners: [], staff: [] };
+        const match = [...(dir.learners || []), ...(dir.staff || [])].find(item => String(item.badge || '').toLowerCase() === val.toLowerCase());
+        if (input.value.trim() !== val) return;
+        if (!match) {
+          preview.textContent = 'This badge is not saved on this device. You can save the scan for review.';
+          return;
+        }
+        const metaText = match.kind === 'STUDENT'
+          ? `${match.gradeLevel || ''} ${match.section || ''}`.trim()
+          : formatOfflineStaffMeta(match);
+        const obTag = match.kind === 'STAFF' && Array.isArray(match.obAuthorizations) && match.obAuthorizations.length
+          ? ` · Approved OB (${match.obAuthorizations.length})`
+          : '';
+        const photoTag = match.photoDataUrl ? 'Photo available — select Check badge' : 'Photo unavailable — save for review only';
+        preview.textContent = `${match.name} · ${metaText}${obTag} · ${photoTag}`;
+      });
+      submit.addEventListener('click', async () => {
+        if (submit.disabled) return;
+        submit.disabled = true;
+        try {
+          const res = await recordNativeOfflineGateObservation(input.value.trim());
+          input.value = '';
+          preview.textContent = res.message;
+        } catch (err) {
+          preview.textContent = err.message || 'Could not record gate observation.';
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+    box.hidden = !isOffline;
+    if (isOffline) void refreshNativeGateOfflineStatus();
   }
 
   async function onStudentQrDecoded(decodedText) {
-    if (scannedStudent || scannedTeacher) return;
+    if (attendanceSubmissionPending || scannedStudent || scannedTeacher || gateQrDecodePending ||
+        $('studentScanErrorModal')?.hidden === false) return;
     const raw = String(decodedText || '').trim();
     const teacherMatch = raw.match(/^TCH:([0-9a-f-]{36})$/i);
     const studentMatch = raw.match(/^JHS:([0-9a-f-]{36})$/i);
     const isGateKeeper = user.role === 'GATE_KEEPER';
+    const badgeKey = raw.toLowerCase();
+    if (isGateKeeper) {
+      const now = Date.now();
+      if (gateLastDecodedBadge === badgeKey && now - gateLastDecodedAt < 3000) {
+        gateLastDecodedAt = now;
+        return;
+      }
+      // Reserve the decode before the first asynchronous lookup or photo request.
+      gateQrDecodePending = true;
+    }
+    try {
     if (isGateKeeper && gateScanType === 'STUDENT' && teacherMatch) {
       $('studentScanFeedback').textContent = 'Teacher QR detected. Change the attendance type to Teacher attendance to record this staff member.';
       $('studentScanFeedback').className = 'scanner-feedback is-error';
@@ -666,18 +3372,50 @@
       $('studentScanFeedback').className = 'scanner-feedback is-error';
       return;
     }
-    if (teacherMatch && isGateKeeper) {
+    if (isGateKeeper && gateScannerIsOffline() && (teacherMatch || studentMatch)) {
+      const badgeKey = raw.toLowerCase();
+      if (offlineGateDecodePending || offlineGateVerificationOpen) return;
+      const scanTime=Date.now();
+      if(offlineGateLastBadge===badgeKey&&scanTime-offlineGateLastSeenAt<3000){offlineGateLastSeenAt=scanTime;return;}
+      offlineGateDecodePending = true;
       try {
-        const lookup = await api('/api/gate/teacher-lookup', { method: 'POST', body: JSON.stringify({ qrToken: teacherMatch[1] }) });
-        await showGatePersonResult(lookup.teacher, 'TEACHER');
+        await recordNativeOfflineGateObservation(raw);
+        offlineGateLastBadge=badgeKey;
+        offlineGateLastSeenAt=Date.now();
       } catch (error) {
         $('studentScanFeedback').textContent = error.message;
         $('studentScanFeedback').className = 'scanner-feedback is-error';
+      } finally {
+        offlineGateDecodePending = false;
+      }
+      return;
+    }
+    if (teacherMatch && isGateKeeper) {
+      try {
+        const lookup = await api('/api/gate/teacher-lookup', { method: 'POST', body: JSON.stringify({ qrToken: teacherMatch[1] }) });
+        await showGatePersonResult({ ...lookup.teacher, qrToken: teacherMatch[1] }, 'TEACHER');
+      } catch (error) {
+        if (gateScanCanUseOffline(error)) {
+          try { await continueGateScanOffline(raw); return; }
+          catch (offlineErr) {
+            const msg = offlineErr?.message || error.message;
+            $('studentScanFeedback').textContent = msg;
+            $('studentScanFeedback').className = 'scanner-feedback is-error';
+            showScanErrorModal(msg, 'Offline verification unavailable');
+            return;
+          }
+        }
+        $('studentScanFeedback').textContent = error.message;
+        $('studentScanFeedback').className = 'scanner-feedback is-error';
+        showScanErrorModal(error.message, 'Teacher QR could not be verified');
       }
       return;
     }
     if (!studentMatch) {
-      $('studentScanFeedback').textContent = 'This is not a recognized learner or teacher gate QR code.';
+      const message = 'This is not a recognized learner or teacher gate QR code. Make sure you are scanning the official QR card.';
+      $('studentScanFeedback').textContent = message;
+      $('studentScanFeedback').className = 'scanner-feedback is-error';
+      showScanErrorModal(message, 'QR code not recognized');
       return;
     }
     let student = null;
@@ -690,12 +3428,142 @@
       }
       if (!student) throw new Error('Student not found in your authorized classes. Refresh the roster while online.');
     } catch (error) {
+      if (isGateKeeper && gateScanCanUseOffline(error)) {
+        try { await continueGateScanOffline(raw); return; }
+        catch (offlineErr) {
+          const msg = offlineErr?.message || error.message;
+          $('studentScanFeedback').textContent = msg;
+          $('studentScanFeedback').className = 'scanner-feedback is-error';
+          showScanErrorModal(msg, 'Offline verification unavailable');
+          return;
+        }
+      }
       $('studentScanFeedback').textContent = error.message;
       $('studentScanFeedback').className = 'scanner-feedback is-error';
+      showScanErrorModal(error.message, 'Student could not be verified');
       return;
     }
     scannedStudent = student;
-    await showGatePersonResult(student, 'STUDENT');
+    try {
+      await showGatePersonResult(student, 'STUDENT');
+    } catch (error) {
+      scannedStudent = null;
+      if (isGateKeeper && gateScanCanUseOffline(error)) {
+        try { await continueGateScanOffline(raw); return; }
+        catch (offlineError) { error = offlineError; }
+      }
+      $('studentScanFeedback').textContent = error.message;
+      $('studentScanFeedback').className = 'scanner-feedback is-error';
+      showScanErrorModal(error.message, 'Student could not be verified');
+    }
+    } finally {
+      if (isGateKeeper) {
+        gateLastDecodedBadge = badgeKey;
+        gateLastDecodedAt = Date.now();
+        gateQrDecodePending = false;
+      }
+    }
+  }
+
+  function gateLeaveBlocksDtr(person) {
+    return ['ACTIVE','ON_LEAVE_REVIEW'].includes(person?.leaveStatus?.status);
+  }
+  function gateLeaveBlocksManualDtr(person) {
+    return gateLeaveBlocksDtr(person) && !['AM','PM'].includes(person?.leaveStatus?.leaveSession);
+  }
+  function friendlyLeaveDate(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return 'date unavailable';
+    return new Intl.DateTimeFormat('en-PH',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'})
+      .format(new Date(iso + 'T12:00:00Z'));
+  }
+  function showGateLeaveBanner(person, isTeacherPerson) {
+    const el = $('studentScanNoticeLeave');
+    if (!el) return;
+    el.replaceChildren();
+    el.hidden = true;
+    el.classList.remove('leave-review');
+    if (!isTeacherPerson || !gateLeaveBlocksDtr(person)) return;
+    const leave = person.leaveStatus, active = leave.status === 'ACTIVE';
+    el.classList.toggle('leave-review', !active);
+    const title = document.createElement('strong');
+    title.textContent = active ? (['AM','PM'].includes(leave.leaveSession)?'Approved '+leave.leaveSession+' half-day leave':'On Approved Leave') : 'Leave status on record — HR review';
+    const dates = document.createElement('span');
+    dates.className = 'leave-window';
+    dates.textContent = friendlyLeaveDate(leave.startDate) + ' – ' +
+      friendlyLeaveDate(leave.endDate) + ' (inclusive)';
+    const guidance = document.createElement('span');
+    guidance.className = 'leave-guidance';
+    guidance.textContent = (['AM','PM'].includes(leave.leaveSession)?'Only the authorized half-day is excused; use verified DTR for the other session. ':'Physical gate movement may be recorded after photo verification. ') +
+      'This does not establish return-to-duty or automatically fill the DTR. ' +
+      'Overlapping attendance requires authorized review.';
+    el.append(title,dates);
+    if (active && leave.approvalReference) {
+      const reference = document.createElement('span');
+      reference.textContent = 'Approval reference: ' + leave.approvalReference;
+      el.append(reference);
+    }
+    el.append(guidance);
+    el.hidden = false;
+  }
+
+  // Render all authorization values as text, never as HTML from a request.
+  function showGateObStrip(preview) {
+    const host=$('studentScanNoticeOb');
+    if(!host)return;
+    host.replaceChildren();
+    host.hidden=true;
+    host.removeAttribute('data-review');
+    if(!preview)return;
+    if(preview.obDisplay===null){
+      host.textContent='OB/OOO authorization unavailable — verify with authorized personnel.';
+      host.classList.add('gate-ob-unavailable');
+      host.hidden=false;
+      return;
+    }
+    host.classList.remove('gate-ob-unavailable');
+    const rows=Array.isArray(preview.obDisplay)?preview.obDisplay.filter(o=>o?.status==='APPROVED'):[];
+    if(!rows.length)return;
+    const dateFmt=new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric'});
+    const timeFmt=new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit',hour12:true});
+    const windowText=(row,full=false)=>{
+      const start=new Date(row.startsAt),end=new Date(row.endsAt);
+      if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime()))return 'Time unavailable';
+      const sameDay=dateFmt.format(start)===dateFmt.format(end);
+      const times=timeFmt.format(start)+' – '+timeFmt.format(end);
+      if(sameDay)return full?dateFmt.format(start)+' · '+times:times;
+      return dateFmt.format(start)+' '+timeFmt.format(start)+' – '+dateFmt.format(end)+' '+timeFmt.format(end);
+    };
+    const titleFor=row=>row.lateReturn?'Overdue OB return':row.movement==='OB_RETURN'?'OOO · OB return':row.movement==='OB_EXIT'?'Approved OB · Exit':'Approved OB';
+    const make=(tag,cls,value)=>{
+      const el=document.createElement(tag);
+      if(cls)el.className=cls;
+      if(value!=null)el.textContent=value;
+      return el;
+    };
+    const first=rows[0], details=make('details'), summary=make('summary');
+    const top=make('span','gate-ob-top');
+    top.append(make('strong','gate-ob-title',titleFor(first)+(rows.length>1?' +'+(rows.length-1):'')),
+      make('span','gate-ob-time',windowText(first)),make('span','gate-ob-chevron','▾'));
+    top.lastChild.setAttribute('aria-hidden','true');
+    const subtitle=make('span','gate-ob-line',[first.purpose,first.destination].filter(Boolean).join(' · ')||'Approved official business');
+    summary.append(top,subtitle);
+    details.append(summary);
+    const expanded=make('div','gate-ob-expanded');
+    for(const row of rows){
+      const block=make('div');
+      block.append(make('strong',null,titleFor(row)),
+        make('p',null,windowText(row,true)),
+        make('p',null,'Purpose: '+(row.purpose||'Not specified')),
+        make('p',null,'Destination: '+(row.destination||'Not specified')),
+        make('p',null,'Reference: '+(row.requestId||'Unavailable')));
+      if(row.reviewRequired)block.append(make('p',null,'Timing requires authorized review.'));
+      expanded.append(block);
+    }
+    expanded.append(make('p',null,'Authorization is not a DTR punch. The server validates the observed movement on confirmation.'));
+    details.append(expanded);
+    host.dataset.review=String(rows.some(o=>o.reviewRequired));
+    host.append(details);
+    host.hidden=false;
   }
 
   async function showGatePersonResult(person, personType) {
@@ -704,26 +3572,40 @@
     const meta = isTeacherPerson
       ? `Teacher · ${(person.teacherDesignations || []).map(value => value === 'CLASS_ADVISER' ? 'Class Adviser' : 'Subject Teacher').join(' + ') || 'Staff'}`
       : `${person.studentId} · ${person.gradeLevel} · ${person.section}`;
-    const photo = await photoDataUrl(person.photoUrl);
+    const photo = await photoDataUrl(person.photoUrl, user.role === 'GATE_KEEPER');
     const photoMarkup = photo
       ? `<img class="student-scan-verified-photo photo-flash" src="${photo}" alt="Registered ${isTeacherPerson ? 'teacher' : 'student'} photo for identity verification">`
       : '<div class="student-scan-verified-photo student-scan-no-photo">No registered photo</div>';
-    const verificationMarkup = user.role === 'GATE_KEEPER'
-      ? (photo
-          ? `<label class="gate-photo-verification"><input type="checkbox" id="studentPhotoVerified"> I confirm the displayed photo matches the ${isTeacherPerson ? 'teacher' : 'learner'}.</label>`
-          : `<p class="gate-photo-warning">No registered photo is available. Ask the School Administrator to upload a photo before recording attendance.</p>`)
+    // The first QR recognition dialog is the Gatekeeper's single verification surface.
+    // No second, duplicate verification control is rendered beneath it.
+    const verificationMarkup = isTeacherPerson && user.role === 'GATE_KEEPER'
+      ? '<p id="teacherGateEventPreview" role="status" aria-live="polite" class="attendance-summary-note">Checking next gate movement…</p>'
       : '';
     const initiallyDisabled = user.role === 'GATE_KEEPER' ? 'disabled' : '';
-    $('studentScanResult').hidden = false;
+    const dtrMarkup = isTeacherPerson && user.role === 'GATE_KEEPER'
+      ? `<details class="gate-dtr-fallback"><summary>Manual DTR fallback (authorized use)</summary><div class="student-scan-buttons" role="group" aria-label="Form 48 teacher DTR">
+          <label for="teacherDtrSlot">Daily time record</label>
+          <select id="teacherDtrSlot" aria-label="Choose teacher DTR slot">
+            <option value="AM_IN">AM In</option><option value="AM_OUT">AM Out</option>
+            <option value="PM_IN">PM In</option><option value="PM_OUT">PM Out</option>
+          </select>
+          <button type="button" class="primary-button" id="teacherDtrRecord" disabled>Record verified DTR</button>
+        </div><p class="attendance-summary-note">Form 48 DTR is separate from physical gate movements. Use this fallback only for an authorized DTR entry.</p></details>`
+      : '';
+    $('studentScanResult').hidden = user.role === 'GATE_KEEPER';
     const subjectLabel = isTeacherPerson ? 'teacher' : 'learner';
-    $('studentScanResult').innerHTML = `${photoMarkup}<strong>${esc(fullName)}</strong><span>${esc(meta)}</span>${verificationMarkup}<div class="student-scan-buttons"><button type="button" class="primary-button" id="studentTimeIn" ${initiallyDisabled}>Record ${subjectLabel} time-in</button><button type="button" class="outline-button" id="studentTimeOut" ${initiallyDisabled}>Record ${subjectLabel} time-out</button><button type="button" class="outline-button" id="studentScanClear">Scan another</button></div>`;
+    $('studentScanResult').innerHTML = `${photoMarkup}<strong>${esc(fullName)}</strong><span>${esc(meta)}</span>${verificationMarkup}<div class="student-scan-buttons"><button type="button" class="primary-button" id="studentTimeIn" ${initiallyDisabled}>Record ${subjectLabel} time-in</button><button type="button" class="outline-button" id="studentTimeOut" ${initiallyDisabled}>Record ${subjectLabel} time-out</button><button type="button" class="outline-button" id="studentScanClear">Scan another</button></div>${dtrMarkup}`;
     $('studentScanFeedback').textContent = user.role === 'GATE_KEEPER'
       ? `QR recognized. Compare the displayed photo with the ${isTeacherPerson ? 'teacher' : 'learner'} before recording gate attendance.`
       : 'QR scanned successfully. Choose an attendance action.';
     $('studentScanFeedback').className = 'scanner-feedback is-success';
-    $('studentScanNoticeTitle').textContent = isTeacherPerson ? 'Teacher identity found' : 'Learner identity found';
+    $('studentScanNoticeTitle').textContent = user.role === 'GATE_KEEPER'
+      ? `Verify ${isTeacherPerson ? 'teacher' : 'learner'} identity`
+      : (isTeacherPerson ? 'Teacher identity found' : 'Learner identity found');
     $('studentScanNoticeName').textContent = fullName;
     $('studentScanNoticeMeta').textContent = meta;
+    showGateLeaveBanner(person,isTeacherPerson);
+    showGateObStrip(null);
     const noticeCopy = document.querySelector('.student-scan-notice-copy');
     if (noticeCopy) noticeCopy.textContent = `Compare the displayed registered ${isTeacherPerson ? 'teacher' : 'learner'} photo before recording gate attendance.`;
     const noticePhoto = $('studentScanNoticePhoto');
@@ -733,21 +3615,240 @@
       noticePhoto.classList.remove('photo-flash');
       if (photo) { void noticePhoto.offsetWidth; noticePhoto.classList.add('photo-flash'); }
     }
+    const isGateVerification = user.role === 'GATE_KEEPER';
+    const noticeRecord = $('studentScanNoticeRecord');
+    const noticeContinue = $('studentScanNoticeContinue');
+    const noticeClear = $('studentScanNoticeClear');
+    const noticeConfirmation = $('studentScanNoticeConfirmation');
+    const noticePhotoWarning = $('studentScanNoticePhotoWarning');
+    const noticeDtr = $('studentScanNoticeDtr');
+    noticeDtr.replaceChildren();
+    const predictionHost=$('studentScanNoticePrediction');
+    predictionHost?.replaceChildren();
+    if (isGateVerification && isTeacherPerson) {
+      const prediction = $('teacherGateEventPreview');
+      if (prediction) (predictionHost||noticeDtr).appendChild(prediction);
+    }
+    $('studentPhotoVerified').checked = false;
+    noticeContinue.hidden = isGateVerification;
+    noticeRecord.hidden = !isGateVerification;
+    noticeRecord.textContent = 'Verify & Record';
+    noticeClear.hidden = !isGateVerification;
+    noticeRecord.disabled = !photo;
+    noticeConfirmation.hidden = !isGateVerification || !photo;
+    noticePhotoWarning.hidden = !isGateVerification || Boolean(photo);
+    if (isGateVerification && isTeacherPerson) {
+      const fallback = $('studentScanResult').querySelector('.gate-dtr-fallback');
+      if (fallback) {
+        fallback.hidden = gateLeaveBlocksManualDtr(person);
+        if(['AM','PM'].includes(person?.leaveStatus?.leaveSession)){
+          const select=fallback.querySelector('#teacherDtrSlot');
+          for(const option of select?.options||[])option.disabled=option.value.startsWith(person.leaveStatus.leaveSession+'_');
+          if(select?.selectedOptions[0]?.disabled)select.value=Array.from(select.options).find(o=>!o.disabled)?.value||'';
+        }
+        noticeDtr.appendChild(fallback);
+        // This explicit, authorized action also confirms the photo in the same dialog.
+        const dtrButton = $('teacherDtrRecord');
+        dtrButton.disabled = !photo || gateLeaveBlocksManualDtr(person);
+      }
+    }
     $('studentScanNotice').hidden = false;
-    showToast(user.role === 'GATE_KEEPER' ? `Verify photo: ${fullName}` : `QR scanned: ${fullName}`);
-    $('studentTimeIn').addEventListener('click', () => isTeacherPerson ? recordTeacherGatePunch('TIME_IN') : recordStudentPunch('TIME_IN'));
-    $('studentTimeOut').addEventListener('click', () => isTeacherPerson ? recordTeacherGatePunch('TIME_OUT') : recordStudentPunch('TIME_OUT'));
+    if (isGateVerification) noticeRecord.focus();
+    showToast(isGateVerification ? `Verify photo: ${fullName}` : `QR scanned: ${fullName}`);
+    if (user.role === 'GATE_KEEPER') {
+      $('studentTimeIn').textContent = 'Verify & Record';
+      $('studentTimeOut').hidden = true;
+      $('studentTimeIn').addEventListener('click',
+        isTeacherPerson ? recordTeacherAutomaticGatePunch : recordStudentAutomaticGatePunch);
+    } else {
+      $('studentTimeIn').addEventListener('click', () => isTeacherPerson ? recordTeacherGatePunch('TIME_IN') : recordStudentPunch('TIME_IN'));
+      $('studentTimeOut').addEventListener('click', () => isTeacherPerson ? recordTeacherGatePunch('TIME_OUT') : recordStudentPunch('TIME_OUT'));
+    }
+    $('teacherDtrRecord')?.addEventListener('click', () => {
+      if (user.role === 'GATE_KEEPER' && photo && !$('studentScanNotice').hidden) {
+        $('studentPhotoVerified').checked = true;
+      }
+      recordTeacherDtrSlot();
+    });
     $('studentPhotoVerified')?.addEventListener('change', event => {
-      const verified = Boolean(event.target.checked);
+      const verified = Boolean(event.target.checked) &&
+        !($('teacherGateEventPreview')?.dataset.previewBlocked === 'true');
       $('studentTimeIn').disabled = !verified;
       $('studentTimeOut').disabled = !verified;
+      if ($('teacherDtrRecord')) $('teacherDtrRecord').disabled = !verified || gateLeaveBlocksManualDtr(scannedTeacher);
     });
     $('studentScanClear').addEventListener('click', () => {
+      if (attendanceSubmissionPending) return;
       scannedStudent = null; scannedTeacher = null;
       $('studentScanNotice').hidden = true; $('studentScanResult').hidden = true;
       $('studentScanFeedback').className = 'scanner-feedback'; $('studentScanFeedback').textContent = 'Ready for the next QR code.';
     });
-    if (isTeacherPerson) scannedTeacher = person;
+    if (isTeacherPerson) {
+      person.expectedGateEventType = null;
+      person.confirmedMissingReturnExit = false;
+      scannedTeacher = person;
+    }
+    if (isGateVerification && isTeacherPerson && person.qrToken) {
+      const previewElement = $('teacherGateEventPreview');
+      noticeRecord.disabled = true;
+      if (previewElement) previewElement.dataset.previewBlocked = 'true';
+      try {
+        const preview = await api('/api/gate/teacher-event-preview', {
+          method:'POST',body:JSON.stringify({teacherQrToken:person.qrToken})
+        });
+        // Ignore an old prediction if another badge has already been scanned.
+        if (scannedTeacher !== person || $('studentScanNotice').hidden ||
+            !previewElement?.isConnected) return;
+        person.expectedGateEventType = preview.status === 'READY' ? preview.eventType : null;
+        showGateObStrip(preview);
+        if (previewElement) {
+          previewElement.textContent = preview.status === 'READY'
+            ? preview.label + ' · ' + preview.localTime +
+              (gateLeaveBlocksDtr(person)
+                ? ' · Leave / DTR review'
+                : ' · DTR checked on record')
+            : 'Review required · ' + (preview.reason || preview.status);
+          if(preview.obContext) {
+            const ob=preview.obContext;
+            previewElement.textContent=(ob.movement==='OB_EXIT'?'OB departure':'OB return')+' · '+preview.localTime+' · Gate evidence / OB remarks'+(ob.reviewRequired?' · Review timing':'');
+          }
+        }
+        if(preview.status==='READY'&&previewElement){
+          const facts=[];
+          if(preview.department)facts.push(preview.department);
+          if(!preview.obContext){
+            facts.push(preview.dtrProposal?.status==='MATCHED'
+              ? 'Proposed DTR entry: '+preview.dtrProposal.slot.replace('_',' ')
+              : 'Gate movement only. DTR needs review.');
+          }
+          if(preview.existingEntries?.length)facts.push('Already recorded: '+preview.existingEntries.map(e=>e.slot.replace('_',' ')+' '+e.time).join(', '));
+          if(facts.length)previewElement.append(document.createTextNode(' · '+facts.join(' · ')));
+        }
+        if (preview.status === 'READY' && preview.canConfirmMissingReturnExit && previewElement) {
+          const option = document.createElement('label');
+          option.style.cssText = 'display:flex;align-items:flex-start;gap:8px;line-height:1.4;margin:8px 0;';
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.style.cssText = 'flex:none;width:20px;height:20px;margin:0;';
+          option.append(checkbox,document.createTextNode('I confirm the employee is leaving school now (return scan was missed).'));
+          checkbox.addEventListener('change',()=>{
+            if(scannedTeacher!==person)return;
+            person.confirmedMissingReturnExit=checkbox.checked;
+            noticeRecord.textContent=checkbox.checked?'Verify & Record Exit':'Verify & Record';
+          });
+          previewElement.after(option);
+        }
+        if (previewElement) previewElement.dataset.previewBlocked = String(preview.status !== 'READY');
+        if (preview.status === 'READY') noticeRecord.disabled = !photo;
+        if (preview.status !== 'READY') {
+          noticeRecord.disabled = true;
+          $('studentTimeIn').disabled = true;
+        }
+      } catch (error) {
+        if (scannedTeacher !== person || $('studentScanNotice').hidden ||
+            !previewElement?.isConnected) return;
+        if (gateScanCanUseOffline(error)) {
+          await continueGateScanOffline('TCH:' + person.qrToken);
+          return;
+        }
+        if (previewElement) {
+          previewElement.textContent = 'Gate prediction unavailable. No attendance recorded.';
+          previewElement.dataset.previewBlocked = 'true';
+        }
+        noticeRecord.disabled = true;
+        $('studentTimeIn').disabled = true;
+      }
+    }
+  }
+
+  let attendanceSubmissionPending = false;
+  function beginAttendanceSubmission() {
+    if (attendanceSubmissionPending) return null;
+    attendanceSubmissionPending = true;
+    const controls = ['studentTimeIn','studentTimeOut','teacherDtrRecord','teacherDtrSlot','studentScanNoticeRecord','studentScanNoticeClear','studentScanClear','studentScannerToggle','studentPhotoVerified']
+      .map($).filter(Boolean).map(control => [control,control.disabled]);
+    controls.forEach(([control]) => { control.disabled = true; });
+    return () => {
+      attendanceSubmissionPending = false;
+      for (const [control, disabled] of controls) if (control.isConnected) control.disabled = disabled;
+    };
+  }
+
+  async function recordTeacherAutomaticGatePunch() {
+    if (user.role !== 'GATE_KEEPER' || !scannedTeacher?.qrToken) return;
+    if (!$('studentPhotoVerified')?.checked) {
+      showToast('Confirm that the displayed registered photo matches the staff member.', true);
+      return;
+    }
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
+    const button = $('studentTimeIn');
+    if (button) button.disabled = true;
+    const scan=scannedTeacher;
+    scan.autoEventId=scan.autoEventId||crypto.randomUUID();
+    try {
+      const result = await api('/api/gate/teacher-auto-event', {
+        method: 'POST',
+        body: JSON.stringify({ teacherQrToken: scan.qrToken, photoVerified: true,
+          clientEventKey:scan.autoEventId,
+          ...(scan.confirmedMissingReturnExit ? {confirmedMissingReturnExit:true} : {}),
+          ...(scan.expectedGateEventType ? { expectedGateEventType:scan.expectedGateEventType } : {}) })
+      });
+      void refreshGateShift();
+      const name = scannedTeacher.fullName;
+      const label = result.event?.eventType === 'TIME_IN' ? 'time-in' : 'time-out';
+      const verifiedDtr = result.autoDtr?.status === 'AUTO_RECORDED';
+      const dtrLabel = verifiedDtr ? result.autoDtr.slot.replace('_', ' ') : '';
+      const reviewReasons = {
+        SCHEDULE_UNAVAILABLE:'school working hours are not configured',
+        NOT_SCHEDULED_WORKDAY:'this is outside the regular work schedule',
+        APPROVED_OB_REQUIRES_REVIEW:'approved official business needs a review',
+        LEAVE_REQUIRES_REVIEW:'a documented leave period overlaps this movement; school HR/DTR review is required',
+        CALENDAR_EXCEPTION:'the school calendar needs review',
+        MORNING_ARRIVAL_UNCONFIRMED:'a morning arrival was not established'
+      };
+      const classification = result.gateClassification;
+      const approvedLeaveRemark = classification?.kind === 'LEAVE_REMARK';
+      const obRemark = classification?.kind === 'OB_REMARK';
+      const obMovement = classification?.movement || result.obContext?.movement;
+      const statusNote = approvedLeaveRemark
+        ? ' APPROVED LEAVE — REMARK ONLY. Verified physical movement saved; no official DTR slot was created. Authorized reconciliation is required.'
+        : obRemark
+        ? ' Approved OB '+(obMovement==='OB_EXIT'?'departure':'return')+' recorded as verified gate evidence, not a DTR slot.'+(classification.reviewRequired?' Timing needs authorized review.':'')
+        : classification?.kind==='REVIEW_REQUIRED'
+        ? ' Official DTR not auto-filled; '+(reviewReasons[classification.reason] || 'the record needs authorized review')+'.'
+        : verifiedDtr
+        ? ' Official DTR ' + dtrLabel + ' saved automatically.'+(classification?.reviewRequired?' Authorization conflict requires review.':'')
+        : result.obContext && !classification
+        ? ' Approved OB '+(result.obContext.movement==='OB_EXIT'?'departure':'return')+' recorded as gate evidence; DTR remarks reflect the movement.'+(result.obContext.reviewRequired?' Timing needs authorized review.':'')
+        : verifiedDtr
+        ? ' Official DTR ' + dtrLabel + ' saved automatically.'
+        : ' Official DTR not auto-filled; ' +
+          (reviewReasons[result.autoDtr?.reason] || 'the record needs review') + '.';
+      $('studentScanFeedback').textContent = name + ': gate ' + label + ' saved.' + statusNote;
+      $('studentScanFeedback').className = 'scanner-feedback is-success';
+      showToast(approvedLeaveRemark
+        ? 'APPROVED LEAVE — REMARK ONLY · '+name
+        : obRemark
+        ? 'OB '+(obMovement==='OB_EXIT'?'EXIT':'RETURN')+' — REMARK ONLY · '+name
+        : result.obContext && !classification
+        ? 'OB '+(result.obContext.movement==='OB_EXIT'?'EXIT':'RETURN')+' RECORDED — '+name
+        : verifiedDtr
+        ? 'DTR VERIFIED — ' + name + ' · ' + dtrLabel
+        : 'GATE SAVED — DTR REVIEW NEEDED · ' + name);
+      scannedTeacher = null;
+      $('studentScanNotice').hidden = true;
+      $('studentScanResult').hidden = true;
+    } catch (error) {
+      const uncertain = gateScanCanUseOffline(error);
+      const message = uncertain
+        ? 'Server confirmation is unavailable. Keep this scan open and retry when connected; the same request will not create a duplicate gate movement.'
+        : error.message;
+      $('studentScanFeedback').textContent = message;
+      $('studentScanFeedback').className = 'scanner-feedback is-error';
+      showScanErrorModal(message, uncertain ? 'Gate confirmation pending' : 'Gate attendance not recorded');
+      if (button) button.disabled = false;
+    } finally { finishSubmission(); }
   }
 
   async function recordTeacherGatePunch(eventType) {
@@ -756,11 +3857,14 @@
       showToast('Confirm that the registered photo matches the teacher before recording attendance.', true);
       return;
     }
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
     try {
       const result = await api('/api/gate/teacher-events', {
         method: 'POST',
-        body: JSON.stringify({ teacherUserId: scannedTeacher.userId, eventType, occurredAt: new Date().toISOString(), schoolDate: schoolDateManila(), photoVerified: true })
+        body: JSON.stringify({ teacherUserId: scannedTeacher.userId, eventType, photoVerified: true })
       });
+      void refreshGateShift();
       const savedName = scannedTeacher.fullName;
       const label = eventType === 'TIME_IN' ? 'time-in' : 'time-out';
       $('studentScanFeedback').textContent = `${savedName}: teacher ${label} recorded successfully.`;
@@ -773,11 +3877,88 @@
       showToast(error.message, true);
       $('studentScanFeedback').textContent = error.message;
       $('studentScanFeedback').className = 'scanner-feedback is-error';
+      showScanErrorModal(error.message, 'Teacher attendance not recorded');
+    } finally { finishSubmission(); }
+  }
+
+  async function recordTeacherDtrSlot() {
+    if (user.role !== 'GATE_KEEPER' || !scannedTeacher?.qrToken) return;
+    if (!$('studentPhotoVerified')?.checked) {
+      showToast('Confirm the teacher photo matches before verifying the DTR.', true);
+      return;
     }
+    const slot = $('teacherDtrSlot')?.value;
+    if (!['AM_IN', 'AM_OUT', 'PM_IN', 'PM_OUT'].includes(slot)) return;
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
+    const button = $('teacherDtrRecord');
+    if (button) button.disabled = true;
+    try {
+      const result = await api('/api/staff-attendance/gatekeeper/dtr', {
+        method: 'POST',
+        body: JSON.stringify({ teacherQrToken: scannedTeacher.qrToken, slot, photoVerified: true })
+      });
+      const name = scannedTeacher.fullName;
+      $('studentScanFeedback').textContent = name + ': ' + slot.replace('_', ' ') + ' DTR verified.';
+      $('studentScanFeedback').className = 'scanner-feedback is-success';
+      showToast('DTR VERIFIED — ' + name + ' · ' + slot.replace('_', ' '));
+      scannedTeacher = null;
+      $('studentScanNotice').hidden = true;
+      $('studentScanResult').hidden = true;
+    } catch (error) {
+      if (button) button.disabled = false;
+      $('studentScanFeedback').textContent = error.message;
+      $('studentScanFeedback').className = 'scanner-feedback is-error';
+      showToast(error.message, true);
+      showScanErrorModal(error.message, 'DTR was not recorded');
+    } finally { finishSubmission(); }
   }
 
   function schoolDateManila(date = new Date()) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  }
+
+  async function recordStudentAutomaticGatePunch() {
+    if(user?.role!=='GATE_KEEPER'||!scannedStudent)return;
+    if(!$('studentPhotoVerified')?.checked){
+      showToast('Confirm the displayed student photo before recording.',true);
+      return;
+    }
+    // Automatic verification cannot be safely finalized offline because
+    // another Gatekeeper may already have recorded a gate event.
+    if(typeof navigator!=='undefined'&&navigator.onLine===false){
+      showToast('Offline: automatic gate direction cannot be verified. Do not mark attendance as recorded.',true);
+      return;
+    }
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
+    const student=scannedStudent;
+    const button=$('studentTimeIn');
+    if(button)button.disabled=true;
+    try{
+      student.autoEventId=student.autoEventId||crypto.randomUUID();
+      const event={eventId:student.autoEventId,studentId:student.studentId,eventType:'AUTO',
+        occurredAt:new Date().toISOString(),schoolDate:schoolDateManila(),
+        attendanceScope:'SCHOOL',periodId:null,
+        deviceId:`PORTAL-${user.userId||user.username||'GATE_KEEPER'}`,
+        metadata:{source:'gatekeeper-auto-verified',photoVerified:true}};
+      const result=await api('/api/sync/events',{method:'POST',body:JSON.stringify({events:[event]})});
+      const status=result.results?.[0];
+      if(!['ACCEPTED','ALREADY_SYNCED'].includes(status?.status))throw new Error(status?.reason||'Gate event was not recorded.');
+      void refreshGateShift();
+      const direction=status.eventType==='TIME_IN'?'arrival':'departure';
+      const message=student.fullName+': verified gate '+direction+' recorded.';
+      $('studentScanFeedback').textContent=message;
+      $('studentScanFeedback').className='scanner-feedback is-success';
+      showToast('ATTENDANCE SAVED — '+message);
+      scannedStudent=null;scannedTeacher=null;
+      $('studentScanNotice').hidden=true;$('studentScanResult').hidden=true;
+    }catch(error){
+      $('studentScanFeedback').textContent=error.message;
+      $('studentScanFeedback').className='scanner-feedback is-error';
+      showToast(error.message,true);
+      if(button)button.disabled=false;
+    } finally { finishSubmission(); }
   }
 
   async function recordStudentPunch(eventType) {
@@ -786,47 +3967,562 @@
       showToast('Confirm that the registered photo matches the learner before recording attendance.', true);
       return;
     }
-    const scope = user.role === 'TEACHER' ? 'CLASS' : (user.role === 'GATE_KEEPER' ? 'SCHOOL' : activeScanScope);
+    if (!['TEACHER', 'GATE_KEEPER'].includes(user.role)) {
+      showToast('Only a Gate Keeper or a designated teacher may record attendance from this scanner.', true);
+      return;
+    }
+    const scope = user.role === 'TEACHER' ? activeScanScope : 'SCHOOL';
     const periodId = scope === 'CLASS' ? activeScanPeriodId : null;
+    if(user.role==='TEACHER'&&scope==='CLASS'&&!scannerAutoClassStillCurrent()){
+      showToast('The auto-detected subject period has ended or changed. Reopen the scanner to select the correct class.',true);
+      scannedStudent=null;scannedTeacher=null;
+      $('studentScanNotice').hidden=true;
+      $('studentScanResult').hidden=true;
+      await stopStudentScanner();
+      return;
+    }
+    if (user.role === 'TEACHER' && !(
+      (scope === 'CLASS' && teacherHas('SUBJECT_TEACHER') && periodId &&
+        periods.some(p => String(p.periodId) === String(periodId))) ||
+      (scope === 'ADVISORY' && teacherHas('CLASS_ADVISER') && adviserAssignments.length > 0)
+    )) {
+      showToast('Teacher QR scans must use an assigned subject class or advisory section. Gate attendance is restricted to Gatekeepers.', true);
+      return;
+    }
     if (scope === 'CLASS' && !periodId) {
       showToast('Select the assigned class or subject before scanning.', true);
       $('studentScanSetupModal').hidden = false;
       return;
     }
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
     const event = { eventId: crypto.randomUUID(), studentId: scannedStudent.studentId, eventType, occurredAt: new Date().toISOString(), schoolDate: schoolDateManila(), attendanceScope: scope, periodId, deviceId: `PORTAL-${user.userId || user.username || 'USER'}`, metadata: { source: 'management-portal-student-scanner', ...(user.role === 'GATE_KEEPER' ? { photoVerified: true } : {}) } };
     try {
-      const result = await api('/api/sync/events', { method: 'POST', body: JSON.stringify({ events: [event] }) });
+      const submission = window.AttendigoOffline
+        ? await window.AttendigoOffline.record(event, api)
+        : { status: 'SYNCED', result: await api('/api/sync/events', { method: 'POST', body: JSON.stringify({ events: [event] }) }) };
+      if (submission.status === 'PENDING') {
+        $('studentScanFeedback').textContent = scannedStudent.fullName + ': saved on this device only. Will sync when connected.';
+        $('studentScanFeedback').className = 'scanner-feedback';
+        showToast('OFFLINE — Attendance queued on this device. Not yet on the server.');
+        scannedStudent = null; scannedTeacher = null;
+        $('studentScanNotice').hidden = true; $('studentScanResult').hidden = true;
+        return;
+      }
+      const result = submission.result;
       const status = result.results?.[0]?.status;
       if (status !== 'ACCEPTED' && status !== 'ALREADY_SYNCED') throw new Error(result.results?.[0]?.reason || `Attendance was not accepted (${status || 'unknown'}).`);
+      void refreshGateShift();
       const savedName = scannedStudent.fullName;
       const savedMessage = `${savedName}: ${eventType.replace('_', ' ')} recorded${result.results[0].late ? ' (LATE)' : ''}.`;
       $('studentScanFeedback').textContent = savedMessage;
       $('studentScanFeedback').className = 'scanner-feedback is-success';
+      if (user.role === 'TEACHER') void api('/api/admin/dashboard').then(data => { dashboardData = data; renderStats(data); }).catch(() => {});
       showToast(`ATTENDANCE SAVED — ${savedMessage}`);
       scannedStudent = null; scannedTeacher = null;
       $('studentScanNotice').hidden = true;
       $('studentScanResult').hidden = true;
-    } catch (error) { showToast(error.message, true); $('studentScanFeedback').textContent = error.message; }
+    } catch (error) {
+      showToast(error.message, true);
+      $('studentScanFeedback').textContent = error.message;
+      $('studentScanFeedback').className = 'scanner-feedback is-error';
+      showScanErrorModal(error.message);
+    } finally { finishSubmission(); }
+  }
+
+  function scheduleWeekDates(value) {
+    const date=new Date((/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value:dataSchoolDate())+'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
+    return Array.from({length:7},(_,index)=>{
+      const d=new Date(date);d.setUTCDate(date.getUTCDate()+index);
+      return d.toISOString().slice(0,10);
+    });
+  }
+  function scheduleDateOverride(periodId,date) {
+    return scheduleAdjustments.find(a=>String(a.periodId)===String(periodId)&&a.date===date)||null;
+  }
+  let weeklyCalendarExceptions=[];
+  let adminWeekRequest = 0;
+  function scheduleOnDay(period,date,viewer) {
+    if(period.effectiveFrom&&String(period.effectiveFrom).slice(0,10)>date)return null;
+    if(period.effectiveTo&&String(period.effectiveTo).slice(0,10)<date)return null;
+    const weekday = new Date(date+'T00:00:00Z').getUTCDay();
+    const recurring = period.weekdays?.map(Number).includes(weekday);
+    const a=scheduleDateOverride(period.periodId,date);
+    if (!recurring) return null;
+    const exception=weeklyCalendarExceptions.find(e=>e.date===date);
+    if (viewer?.role === 'TEACHER') {
+      const cover = period.weeklyCovers?.find(row => row.start <= date && date <= row.end);
+      const datedTeacher = a?.teacherUserId;
+      const regular = period.regularTeacherUserId ?? period.assignedTeacherUserId;
+      const owner = datedTeacher || cover?.teacherId || regular;
+      if (String(owner) !== String(viewer.userId)) return null;
+      period = {...period, assignedTeacherUserId: owner,
+        assignedTeacherName: a?.teacherName || cover?.name || period.regularTeacherName || period.assignedTeacherName,
+        temporaryCover: String(owner) !== String(regular)};
+    }
+    const entry=a?{...period,dayDate:date,adjustment:a,cancelled:a.type==='CANCEL',
+      regularStartTime:period.startTime,regularEndTime:period.endTime,
+      startTime:a.startTime||period.startTime,endTime:a.endTime||period.endTime,
+      subjectName:a.subjectName||period.subjectName,
+      assignedTeacherName:a.teacherName||period.assignedTeacherName,
+      classroom:a.classroom==null?period.classroom:a.classroom}
+      :{...period,dayDate:date,adjustment:null,cancelled:false};
+    const cutoff=exception?.type==='CLASS_SUSPENSION'?exception.suspensionTime:exception?.dismissalTime;
+    if(exception&&(exception.type==='CLOSED'||(['CLASS_SUSPENSION','SHORTENED_DAY'].includes(exception.type)&&(!exception.resumptionTime||entry.startTime.slice(0,5)<exception.resumptionTime)&&(!cutoff||!entry.endTime||entry.endTime.slice(0,5)>cutoff)))){
+      return {...entry,cancelled:true,calendarCancelled:true,adjustment:{...entry.adjustment,type:'CANCEL',reason:exception.type==='CLASS_SUSPENSION'?'Class suspension':exception.type==='CLOSED'?'School closed':'Early dismissal',notes:exception.title}};
+    }
+    return entry;
+  }
+  async function loadScheduleAdjustments({ refreshPeriods = false } = {}) {
+    if(!['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'].includes(user?.role))return;
+    const week=scheduleWeekDates($('weeklyScheduleAsOf')?.value);
+    const admin = user.role === 'SCHOOL_ADMIN';
+    const request = admin ? ++adminWeekRequest : 0;
+    if (admin) {
+      $('datedScheduleList').textContent = 'Loading date changes…';
+      renderWeeklyTimetable();
+    }
+    try {
+      const [result, periodResult, daysResult] = await Promise.all([
+        api('/api/schedule-adjustments?from='+encodeURIComponent(week[0])+'&to='+encodeURIComponent(week[6])),
+        admin && refreshPeriods ? api('/api/periods?weekDate='+encodeURIComponent(week[0])) : null,
+        admin ? api('/api/scheduling-config/operating-days') : null
+      ]);
+      if (admin && (request !== adminWeekRequest || user?.role !== 'SCHOOL_ADMIN')) return;
+      if (admin && (!Array.isArray(result.adjustments) || !Array.isArray(result.calendarExceptions) ||
+          !Array.isArray(daysResult.days) || (refreshPeriods && !Array.isArray(periodResult.periods)))) {
+        throw new Error('The server returned incomplete timetable data.');
+      }
+      if (periodResult) {
+        periods = periodResult.periods;
+        populateAdjustmentPeriodOptions();
+        renderPeriods();
+      }
+      if (daysResult) schoolOperatingDays = daysResult.days;
+      scheduleAdjustments=result.adjustments||[];
+      weeklyCalendarExceptions=result.calendarExceptions||[];
+      renderAdjustmentList();
+    }catch(error){
+      if (admin && (request !== adminWeekRequest || user?.role !== 'SCHOOL_ADMIN')) return;
+      scheduleAdjustments=[];
+      weeklyCalendarExceptions=[];
+      if($('datedScheduleList'))$('datedScheduleList').textContent=error.message;
+    }
+    renderWeeklyTimetable();
+  }
+  function renderAdjustmentList() {
+    const list=$('datedScheduleList');
+    if(!list)return;
+    const manager=['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+    const rows=scheduleAdjustments.filter(a=>user.role!=='DEPARTMENT_HEAD'||String(a.departmentId)===String(user.departmentId));
+    const labels={SUBSTITUTE:'Teacher cover',REPLACE:'Subject replacement',RESCHEDULE:'Changed time',CANCEL:'Class cancelled'};
+    list.innerHTML=rows.length?rows.map(a=>{
+      const period=periods.find(p=>String(p.periodId)===String(a.periodId));
+      const desc=[a.subjectName,a.teacherName,a.startTime&&a.endTime?a.startTime+'–'+a.endTime:null,a.reason?.replaceAll('_',' ')].filter(Boolean).join(' · ');
+      return '<article class="dated-adjustment-card"><span class="status-tag neutral">'+esc(labels[a.type]||a.type)+'</span>'+
+        '<div><strong>'+esc(a.date+' · '+(period?.periodName||'Class')+' · '+a.gradeLevel+' · '+a.section)+'</strong>'+
+        '<span>'+esc(desc||'Date-specific timetable change')+'</span>'+
+        (a.notes?'<small>'+esc(a.notes)+'</small>':'')+
+        (a.memoTitle?'<small>Principal memo: '+esc(a.memoTitle)+'</small>':'')+'</div>'+
+        (manager&&a.date>=dataSchoolDate()?'<button type="button" class="outline-button" data-remove-adjustment="'+esc(a.adjustmentId)+'">Restore regular</button>':'')+
+        '</article>';
+    }).join(''):'<p class="muted-inline">No temporary changes this week. The regular schedule applies.</p>';
+  }
+
+  function renderWeeklyTimetable() {
+    const host = $('weeklyTimetableBoard');
+    if (!host) return;
+    if (user?.role === 'SCHOOL_ADMIN') return;
+    const timetableHeading = $('weeklyTimetableWorkspace')?.querySelector('.weekly-timetable-toolbar strong');
+    if(timetableHeading) timetableHeading.textContent=user.role==='TEACHER'?'My Teaching & Advisory Schedules':'Weekly timetable';
+    const teacherWorkspace = user.role === 'TEACHER';
+    $('weeklyTimetableWorkspace')?.classList.toggle('tt-teacher-refresh', teacherWorkspace);
+    for (const id of ['teacherTimetablePrevious','teacherTimetableNext','teacherTimetableStats']) if ($(id)) $(id).hidden = !teacherWorkspace;
+    const gradeFilter = $('weeklyGradeFilter');
+    const sectionFilter = $('weeklySectionFilter');
+    const asOfFilter = $('weeklyScheduleAsOf');
+    if (asOfFilter && !asOfFilter.value) asOfFilter.value = dataSchoolDate();
+    const asOfDate = /^\d{4}-\d{2}-\d{2}$/.test(asOfFilter?.value || '') ? asOfFilter.value : dataSchoolDate();
+    const weekDates = scheduleWeekDates(asOfDate);
+    const weekSet = new Set(weekDates);
+    const effectivePeriods = periods.filter(period => {
+      if (user.role === 'TEACHER') {
+        const uid = String(user.userId || '');
+        const isRegular = String(period.assignedTeacherUserId || '') === uid;
+        const isStandingSub = String(period.substituteTeacherUserId || '') === uid;
+        const hasDatedSub = scheduleAdjustments.some(a =>
+          String(a.periodId) === String(period.periodId) &&
+          weekSet.has(a.date) &&
+          ['SUBSTITUTE', 'REPLACE'].includes(a.type) &&
+          String(a.teacherUserId || '') === uid
+        );
+        const hasWeeklyAssignment = String(period.regularTeacherUserId || '') === uid ||
+          period.weeklyCovers?.some(cover => String(cover.teacherId) === uid);
+        if (!isRegular && !isStandingSub && !hasDatedSub && !hasWeeklyAssignment) return false;
+      }
+      return (!period.effectiveFrom || String(period.effectiveFrom).slice(0, 10) <= weekDates[6]) &&
+        (!period.effectiveTo || String(period.effectiveTo).slice(0, 10) >= weekDates[0]);
+    });
+    const previousGrade = gradeFilter?.value || '';
+    const previousSection = sectionFilter?.value || '';
+    const gradeLevels = [...new Set(effectivePeriods.map(period => String(period.gradeLevel || '').trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));
+    if (gradeFilter) {
+      gradeFilter.innerHTML = '<option value="">All grade levels</option>' + gradeLevels.map(grade => '<option value="' + esc(grade) + '">' + esc(grade) + '</option>').join('');
+      if (gradeLevels.includes(previousGrade)) gradeFilter.value = previousGrade;
+    }
+    const selectedGrade = gradeFilter?.value || '';
+    const sectionValues = [...new Set(effectivePeriods.filter(period => !selectedGrade || String(period.gradeLevel || '') === selectedGrade).map(period => String(period.section || '').trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));
+    if (sectionFilter) {
+      sectionFilter.innerHTML = '<option value="">All sections</option>' + sectionValues.map(section => '<option value="' + esc(section) + '">' + esc(section) + '</option>').join('');
+      if (sectionValues.includes(previousSection)) sectionFilter.value = previousSection;
+    }
+    const selectedSection = sectionFilter?.value || '';
+    const filtered = effectivePeriods.filter(period =>
+      (!selectedGrade || String(period.gradeLevel || '') === selectedGrade) &&
+      (!selectedSection || String(period.section || '') === selectedSection)
+    );
+    const configuredDays = schoolOperatingDays.filter(day => day.isOperatingDay).map(day => Number(day.weekday)).filter(day => day >= 0 && day <= 6);
+    const scheduledDays = [...new Set(filtered.flatMap(period => Array.isArray(period.weekdays) ? period.weekdays.map(Number) : []))].filter(day => day >= 0 && day <= 6);
+    const days = configuredDays.length ? configuredDays : scheduledDays.length ? scheduledDays : [1,2,3,4,5];
+    const names = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    const eligibleFor = period => teachers.filter(teacher =>
+      teacher.active && (teacher.teacherDesignations || []).includes('SUBJECT_TEACHER') &&
+      String(teacher.departmentId || '') === String(period.scheduleDepartmentId || period.departmentId || '') &&
+      (user.role !== 'DEPARTMENT_HEAD' || String(teacher.departmentId || '') === String(user.departmentId || ''))
+    );
+    // Official Class Adviser assignment and actual teaching ownership are
+    // independent. ADVISORY / HOMEROOM is the period type, never proof that
+    // the signed-in teacher is this section's Class Adviser.
+    const teacherRelationship = period => user.role === 'TEACHER'
+      ? window.AttendigoScheduleRelationships.classify(period, user, adviserAssignments)
+      : { mySubject:false, myAdvisory:false, advisoryActivity:false };
+    const isMyAdvisorySection = period => teacherRelationship(period).myAdvisory;
+    const isAdvisoryActivity = period => ['ADVISORY','HOMEROOM'].includes(
+      String(period.scheduleType || '').toUpperCase());
+    const canAssign = user.role === 'SCHOOL_ADMIN' || user.role === 'DEPARTMENT_HEAD';
+    const canManagePeriod = period => canAssign && (user.role === 'SCHOOL_ADMIN' ||
+      (user.departmentCode !== 'UNASSIGNED' && String(period.scheduleDepartmentId || period.departmentId || '') === String(user.departmentId || '')));
+    const cardsForDay = day => {
+      const date = weekDates.find(value => new Date(value + 'T00:00:00Z').getUTCDay() === day);
+      return filtered.map(period => scheduleOnDay(period, date, user)).filter(Boolean)
+        .sort((a,b) => String(a.startTime || '').localeCompare(String(b.startTime || '')) ||
+          String(a.periodName || '').localeCompare(String(b.periodName || '')));
+    };
+    host.style.setProperty('--visible-days', String(days.length || 5));
+    host.innerHTML = days.length ? days.map(day => {
+      const dayPeriods = cardsForDay(day);
+      const dayDate = weekDates.find(value => new Date(value + 'T00:00:00Z').getUTCDay() === day);
+      return '<section class="weekly-day-column"><header><strong>' + names[day] + ' ' + esc(dayDate?.slice(5) || '') + '</strong><span>' + dayPeriods.filter(period => !period.cancelled).length + ' classes</span></header>' +
+        (dayPeriods.length ? dayPeriods.map(period => {
+          const unassigned = !period.assignedTeacherName;
+          const teacherChoices = eligibleFor(period);
+          const canEditThisPeriod = canManagePeriod(period);
+          const adjustment = period.adjustment;
+          const dateStatus = period.dayDate < dataSchoolDate() ? 'Past' : period.dayDate === dataSchoolDate() ? 'Active' : 'Upcoming';
+          const dayAdjustmentBadge = adjustment ?
+            '<span class="weekly-adjustment-badge">' + esc(period.cancelled ? 'Cancelled' :
+            adjustment.type === 'SUBSTITUTE' ? 'Teacher cover' :
+            adjustment.type === 'REPLACE' ? 'Subject replacement' : dateStatus + ' temporary adjustment') + '</span>' +
+            '<span class="weekly-adjustment-detail">' + esc(adjustment.reason?.replaceAll('_',' ') || '') +
+            (adjustment.notes ? ' · ' + adjustment.notes : '') + '</span>' : '';
+          const editAdjustment = canEditThisPeriod && period.dayDate >= dataSchoolDate() ?
+            '<button class="outline-button compact-button weekly-adjustment-edit" type="button" data-open-adjustment="' +
+            esc(period.periodId) + '" data-adjustment-date="' + esc(period.dayDate) + '">' +
+            (adjustment ? 'Update this change' : 'Change this date') + '</button>' : '';
+          const assignmentControl = canAssign && unassigned && !adjustment
+            ? '<div class="weekly-assign-controls"><select data-weekly-teacher="' + esc(period.periodId) + '" aria-label="Choose teacher for ' + esc(period.periodName) + '"><option value="">Choose teacher</option>' + teacherChoices.map(teacher => '<option value="' + esc(teacher.userId) + '">' + esc(teacher.displayName) + '</option>').join('') + '</select><button type="button" class="primary-button compact-button" data-weekly-assign="' + esc(period.periodId) + '">Assign</button></div>'
+            : '';
+          const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+            ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            : period.subjectCategory === 'GUIDANCE_PROGRAM'
+            ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
+          return '<article class="weekly-schedule-card' + (unassigned ? ' is-unassigned' : '') +
+            (adjustment ? ' is-adjusted' : '') + (period.cancelled ? ' is-cancelled' : '') + '">' +
+            '<div class="weekly-card-time">' + esc(period.startTime || '—') + '–' + esc(period.endTime || '—') + '</div>' +
+            '<strong>' + esc(period.subjectName || period.periodName || 'Class schedule') + '</strong>' + catPill +
+            '<span class="weekly-card-class">' + esc(period.gradeLevel || '—') + ' · ' + esc(period.section || 'All sections') + '</span>' +
+            '<span>' + esc(period.periodName || 'Schedule block') + (period.classroom ? ' · ' + esc(period.classroom) : '') + '</span>' +
+            '<span class="weekly-card-teacher' + (unassigned ? ' is-unassigned' : '') + '">' +
+            (period.cancelled ? 'No class today' : unassigned ? 'Unassigned teacher' : esc(period.assignedTeacherName)) + '</span>' +
+            dayAdjustmentBadge + assignmentControl + editAdjustment + '</article>';
+        }).join('') : '<p class="weekly-day-empty">No classes scheduled</p>') + '</section>';
+    }).join('') : '<div class="weekly-empty-state"><strong>No schedules match these filters.</strong><span>Try another grade level or section, or create a class schedule.</span></div>';
+    if (activeScheduleDisplay === 'list') {
+      // List the effective schedule for the selected week, not the separate recurring-schedule management table.
+      const rows = days.flatMap(day => cardsForDay(day).map(period => ({
+        day, period
+      }))).sort((a,b) => a.day-b.day ||
+        String(a.period.startTime||'').localeCompare(String(b.period.startTime||'')));
+      host.innerHTML = '<div class="table-scroll weekly-schedule-list"><table><thead><tr>'+
+        '<th>Day / date</th><th>Time</th><th>Subject</th><th>Grade / section</th>'+
+        '<th>Teacher</th><th>Room</th><th>Status</th>'+(user.role==='TEACHER'?'':'<th>Actions</th>')+'</tr></thead><tbody>'+
+        (rows.length ? rows.map(({day,period}) => {
+          const date = weekDates.find(value => new Date(value+'T00:00:00Z').getUTCDay() === day);
+          const status = period.cancelled ? (period.calendarCancelled?'Cancelled · '+period.adjustment.reason:'Cancelled') : period.adjustment
+            ? (period.adjustment.type === 'SUBSTITUTE' ? 'Teacher cover' :
+               period.adjustment.type === 'REPLACE' ? 'Subject replacement' : (date < dataSchoolDate() ? 'Past' : date === dataSchoolDate() ? 'Active' : 'Upcoming') + ' temporary adjustment')
+            : 'Regular';
+          const manage = canManagePeriod(period);
+          const compactRelationship = user.role === 'TEACHER'
+            ? window.AttendigoScheduleRelationships.compactLabel(teacherRelationship(period))
+            : '';
+          const advisoryTag = isAdvisoryActivity(period) ? 'Advisory / Homeroom activity' : '';
+          const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+            ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            : period.subjectCategory === 'GUIDANCE_PROGRAM'
+            ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
+          const actions = manage ? '<div class="schedule-row-actions">'+
+            '<button type="button" class="outline-button compact-button" data-edit-period="'+esc(period.periodId)+'">Edit regular</button>'+
+            (date >= dataSchoolDate() ? '<button type="button" class="outline-button compact-button" data-open-adjustment="'+esc(period.periodId)+'" data-adjustment-date="'+esc(date)+'">Change date</button>' : '')+
+            '<button type="button" class="outline-button compact-button danger-button" data-delete-period="'+esc(period.periodId)+'">Delete</button></div>' : 'View only';
+          return '<tr><td>'+esc(names[day]+' '+(date||''))+'</td>'+
+            '<td>'+esc((period.startTime||'—')+'–'+(period.endTime||'—'))+
+            (period.adjustment && !period.cancelled && (period.startTime!==period.regularStartTime || period.endTime!==period.regularEndTime) ? '<small class="schedule-day-caption">Regular: '+esc(period.regularStartTime+'–'+period.regularEndTime)+'</small>' : '')+'</td>'+
+            '<td>'+esc(period.subjectName||period.periodName||'Class')+catPill+'</td>'+
+            '<td>'+esc(String(period.gradeLevel||'—')+' · '+String(period.section||'All sections'))+
+            (compactRelationship?'<small class="schedule-day-caption tt-list-compact-role">'+esc(compactRelationship)+'</small>':'')+
+            (advisoryTag?'<small class="schedule-day-caption">'+esc(advisoryTag)+'</small>':'')+'</td>'+
+            '<td>'+esc(period.cancelled?'No class':period.assignedTeacherName||'Unassigned')+'</td>'+
+            '<td>'+esc(period.classroom||'—')+'</td>'+
+            '<td>'+esc(status)+'</td>'+(user.role==='TEACHER'?'':'<td>'+actions+'</td>')+'</tr>';
+        }).join('') : '<tr><td colspan="'+(user.role==='TEACHER'?7:8)+'" class="empty-cell">No classes match this week and these filters.</td></tr>')+
+        '</tbody></table></div>';
+    }
+    const summary = $('weeklyTimetableSummary');
+    if (summary) summary.textContent = filtered.length + ' recurring classes · Week ' +
+      weekDates[0] + ' to ' + weekDates[6] + ' · ' + scheduleAdjustments.length + ' temporary change(s)';
+    if (teacherWorkspace && $('teacherTimetableStats')) {
+      // Presentation-only totals derived from existing effective daily cards.
+      const allCards = days.flatMap(cardsForDay);
+      const taught = allCards.filter(p => !p.cancelled && teacherRelationship(p).mySubject);
+      const advisory = new Set(allCards.filter(p=>!p.cancelled && isMyAdvisorySection(p)).map(p=>JSON.stringify([String(p.gradeLevel||'').trim(),String(p.section||'').trim().toLowerCase()])));
+      const subjects = new Set(taught.map(p=>String(p.subjectName||p.periodName||'').trim().toLowerCase()).filter(Boolean));
+      const minutes = value => {
+        const match = /^([01]\d|2[0-3]):([0-5]\d)/.exec(String(value||''));
+        return match ? Number(match[1])*60+Number(match[2]) : null;
+      };
+      const duration = taught.reduce((total,p)=>{
+        const start=minutes(p.startTime),end=minutes(p.endTime);
+        return total+(start!==null&&end!==null&&end>=start?end-start:0);
+      },0);
+      $('ttStatSubjects').textContent=String(subjects.size);
+      $('ttStatAdvisory').textContent=String(advisory.size);
+      $('ttStatSessions').textContent=String(taught.length);
+      $('ttStatDuration').textContent=Math.floor(duration/60)+'h '+(duration%60)+'m';
+      const fmt = date => new Date(date+'T00:00:00Z').toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+      if(summary) summary.textContent=fmt(weekDates[0])+' – '+fmt(weekDates[6])+' · '+allCards.filter(p=>p.adjustment).length+' date-specific changes';
+    }
+    if (window.TimetableGrid && activeScheduleDisplay !== 'list') {
+      const weekdayDates=Object.fromEntries(days.map(day=>[
+        day,weekDates.find(date=>new Date(date+'T00:00:00Z').getUTCDay()===day)
+      ]));
+      const entries=days.flatMap(day=>cardsForDay(day).map(period=>{
+        const relationship=teacherRelationship(period);
+        return {
+          ...period,dayIndex:day,date:weekdayDates[day],
+          isMyAdvisorySection:isMyAdvisorySection(period),
+          isMySubjectClass:relationship.mySubject,
+          isAdvisoryActivity:isAdvisoryActivity(period),
+          relationshipLabels:user.role==='TEACHER'
+            ? window.AttendigoScheduleRelationships.relationshipLabels(relationship) : [],
+          teacherScheduleView:user.role==='TEACHER',
+          canEdit:canManagePeriod(period)&&!period.calendarCancelled,
+          eligibleTeachers:canAssign && !period.assignedTeacherName
+            ? teachers.filter(t=>t.active && (t.teacherDesignations||[]).includes('SUBJECT_TEACHER') &&
+                String(t.departmentId||'')===String(period.scheduleDepartmentId||period.departmentId||''))
+            : []
+        };
+      }));
+      window.TimetableGrid.render({
+        host,days,weekdayDates,entries,today:dataSchoolDate(),
+        onAdjust:(id,date)=>openScheduleAdjustment(id,date),
+        onAddTeacher:()=>openTeacherCreation(),
+        onAssign:async(periodId,teacherUserId)=>{
+          const result=await api('/api/periods/'+encodeURIComponent(periodId)+'/assignments',{
+            method:'POST',body:JSON.stringify({teacherUserId})
+          });
+          await loadSchoolData();
+          setScheduleDisplay('weekly');
+          showToast('Schedule assigned to '+(result.teacher?.displayName||'the selected teacher')+'.');
+        }
+      });
+    }
+    window.ScheduleWorkspaceUI?.update?.({
+      periods,scheduleAdjustments,role:user?.role,teachers,departmentId:user?.departmentId,
+      onAssign:async({periodIds,teacherUserId})=>{
+        const result=await api('/api/periods/bulk-assignments',{
+          method:'POST',body:JSON.stringify({periodIds,teacherUserId})
+        });
+        await loadSchoolData();
+        showToast(result.assigned+' class schedule'+(result.assigned===1?'':'s')+' assigned to '+result.teacher+'.');
+        return result;
+      }
+    });
+  }
+
+  function setScheduleDisplay(mode) {
+    activeScheduleDisplay = mode === 'list' ? 'list' : 'weekly';
+    const weekly = activeScheduleDisplay === 'weekly';
+    // The management list belongs only to Regular schedules; this switch changes
+    // the presentation of the same date-adjusted weekly records within the Weekly tab.
+    const tab = $('schedulesView')?.dataset.scheduleTab || 'regular';
+    if ($('weeklyTimetableBoard')) $('weeklyTimetableBoard').hidden = tab !== 'weekly';
+    if ($('managerScheduleTableWrap')) $('managerScheduleTableWrap').hidden = tab !== 'regular' && !$('scheduleAdvancedTools')?.open;
+    document.querySelectorAll('[data-schedule-display]').forEach(button => {
+      const active = button.dataset.scheduleDisplay === mode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    if (tab === 'weekly') renderWeeklyTimetable();
+  }
+
+  function openTeacherCreation() {
+    if (user.role !== 'SCHOOL_ADMIN' && !(user.role === 'DEPARTMENT_HEAD' && user.departmentId && user.departmentCode !== 'UNASSIGNED')) {
+      showToast('Ask the School Administrator to assign your department before adding teachers.', true);
+      return;
+    }
+    setView('teachers');
+    $('teacherForm').hidden = false;
+    if (user.role === 'DEPARTMENT_HEAD') {
+      $('newAccountRole').value = 'TEACHER';
+      $('newTeacherDepartment').value = user.departmentId;
+    }
+    $('newAccountRole').dispatchEvent(new Event('change'));
+    $('teacherFormFeedback').textContent = '';
+    $('teacherForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('newTeacherName').focus({ preventScroll: true });
   }
 
   function renderPeriods() {
-    $('scheduleRows').innerHTML = periods.length ? periods.map(period =>
-      `<tr><td>${esc(period.periodName)}</td><td>${esc(period.subjectName || '—')}</td><td>${esc(period.gradeLevel)}</td><td>${esc(period.section || 'All sections')}</td><td>${esc(period.startTime)}–${esc(period.endTime)}</td></tr>`
-    ).join('') : '<tr><td colspan="5" class="empty-cell">No class schedules are available yet.</td></tr>';
-    $('scheduleScopeText').textContent = user.role === 'TEACHER'
-      ? 'View your assigned periods or create a new schedule that will be assigned only to your account.'
-      : user.role === 'DEPARTMENT_HEAD' ? 'Read-only view of active school class schedules.' : 'Active class schedules configured for this school.';
-    const teacherCreatingOwn = user.role === 'TEACHER' && teacherHas('SUBJECT_TEACHER');
-    $('showScheduleForm').hidden = !(user.role === 'SCHOOL_ADMIN' || teacherCreatingOwn);
-    $('showScheduleForm').textContent = teacherCreatingOwn ? '＋ Add my schedule' : '＋ Add schedule';
-    $('periodSection').required = teacherCreatingOwn;
-    $('sectionRequiredMark').textContent = teacherCreatingOwn ? '*' : '(optional)';
-    $('periodSectionHint').textContent = teacherCreatingOwn
-      ? 'Required. This schedule will be assigned to your teacher account only.'
-      : 'Leave blank to make this schedule available to the whole grade.';
+    const canBulkAssign = user.role === 'DEPARTMENT_HEAD';
+    const isTeacher = user.role === 'TEACHER';
+    const isSchoolManager = user.role === 'SCHOOL_ADMIN' || user.role === 'DEPARTMENT_HEAD';
+    if ($('periodBulkToolbar')) $('periodBulkToolbar').hidden = !canBulkAssign;
+    if ($('timetableSettings')) $('timetableSettings').hidden = user.role !== 'SCHOOL_ADMIN';
+    if ($('periodSelectHeader')) $('periodSelectHeader').hidden = !canBulkAssign;
+
+    const eligibleTeachers = teachers.filter(t => t.active && (t.teacherDesignations || []).includes('SUBJECT_TEACHER') &&
+      (user.role !== 'DEPARTMENT_HEAD' || String(t.departmentId) === String(user.departmentId)));
+    const teacherOptions = '<option value="">Choose Subject Teacher</option>' +
+      eligibleTeachers.map(t => '<option value="' + esc(t.userId) + '">' + esc(t.displayName) + '</option>').join('');
+    if ($('bulkScheduleTeacher')) $('bulkScheduleTeacher').innerHTML = teacherOptions;
+    if ($('periodTeacher')) {
+      const previousTeacher = $('periodTeacher').value;
+      $('periodTeacher').innerHTML = teacherOptions;
+      if (eligibleTeachers.some(t => String(t.userId) === String(previousTeacher))) $('periodTeacher').value = previousTeacher;
+    }
+    if ($('periodTeacherGroup')) $('periodTeacherGroup').hidden = false;
+    if ($('periodTeacherSelfGroup')) $('periodTeacherSelfGroup').hidden = true;
+    if ($('periodTeacherHint')) $('periodTeacherHint').textContent =
+      'The Department Head assigns this class schedule to the selected Subject Teacher.';
+    if ($('addScheduleSubject')) $('addScheduleSubject').hidden = !isSchoolManager;
+    if ($('reviewSubjectClassificationsBtn')) $('reviewSubjectClassificationsBtn').hidden = !['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(user?.role);
+
+    if ($('weeklyTimetableWorkspace')) $('weeklyTimetableWorkspace').hidden = false;
+    if (isTeacher) {
+      if ($('managerScheduleTableWrap')) $('managerScheduleTableWrap').hidden = true;
+      if ($('teacherScheduleOverview')) $('teacherScheduleOverview').hidden = false;
+      // Teachers share the same weekly/list board, with read-only access.
+      renderWeeklyTimetable();
+      setScheduleDisplay(activeScheduleDisplay);
+      const hasTeachingRole = teacherHas('SUBJECT_TEACHER');
+      const hasAdviserRole = teacherHas('CLASS_ADVISER');
+      if ($('myAdvisoryScheduleCard')) $('myAdvisoryScheduleCard').hidden = !hasAdviserRole;
+
+      const advisoryPeriods = periods.filter(period =>
+        hasAdviserRole && adviserAssignments.some(assignment =>
+          String(assignment.gradeLevel) === String(period.gradeLevel) &&
+          String(assignment.section) === String(period.section)
+        )
+      );
+      const classLabel = period => `${period.gradeLevel || '—'} · ${period.section || 'All sections'}`;
+      const timeLabel = period => `${period.startTime || '—'}–${period.endTime || '—'}`;
+      const emptyRow = (columns, message) => `<tr><td colspan="${columns}" class="empty-cell">${message}</td></tr>`;
+
+      if ($('myAdvisoryScheduleRows')) {
+        $('myAdvisoryScheduleRows').innerHTML = advisoryPeriods.length ? advisoryPeriods.map(period => {
+          const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+            ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            : period.subjectCategory === 'GUIDANCE_PROGRAM'
+            ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
+          return `
+          <tr>
+            <td><strong>${esc(period.subjectName || '—')}</strong>${catPill}</td>
+            <td>${esc(period.periodName || '—')}</td>
+            <td>${esc(timeLabel(period))}</td>
+            <td>${esc(period.classroom || '—')}</td>
+            <td>${esc(String(period.assignedTeacherUserId || '') === String(user.userId || '') ? 'You' : (period.assignedTeacherName || 'Unassigned'))}</td>
+          </tr>`;
+        }).join('') : emptyRow(5, 'No subject schedules have been added to your advisory section yet.');
+      }
+
+      $('scheduleScopeText').textContent = hasAdviserRole
+        ? 'Weekly and List views show the classes you teach. Expand My Advisory Section below to see all subjects and teachers for your official advisory section.'
+        : 'Weekly and List views show the classes assigned to your teacher account.';
+    } else {
+      if ($('managerScheduleTableWrap')) $('managerScheduleTableWrap').hidden = false;
+      if ($('teacherScheduleOverview')) $('teacherScheduleOverview').hidden = true;
+      const queue = user.role === 'SCHOOL_ADMIN';
+      const visiblePeriods = queue ? periods.filter(period=>adminStaffingPeriods.has(period.periodId) &&
+        !period.regularTeacherUserId && !period.regularTeacherName) : periods;
+      $('scheduleRows').innerHTML = visiblePeriods.length ? visiblePeriods.map(period => {
+        const admin = user.role === 'SCHOOL_ADMIN';
+        const teacherName = admin && Object.hasOwn(period,'regularTeacherName') ? period.regularTeacherName : period.assignedTeacherName;
+        const teacherId = admin && Object.hasOwn(period,'regularTeacherUserId') ? period.regularTeacherUserId : period.assignedTeacherUserId;
+        const canSelectPeriod = (user.role === 'SCHOOL_ADMIN' || String(period.departmentId) === String(user.departmentId)) && !period.assignedTeacherName;
+        const selection = canBulkAssign
+          ? '<td data-label="Select">' + (canSelectPeriod
+            ? '<input type="checkbox" data-select-period="' + esc(period.periodId) + '" ' +
+              (selectedPeriodIds.has(String(period.periodId)) ? 'checked' : '') + ' aria-label="Select ' + esc(period.periodName) + '">'
+            : '—') + '</td>'
+          : '';
+        const canEditPeriod = (user.role==='DEPARTMENT_HEAD'&&user.departmentCode!=='UNASSIGNED'&&String(period.scheduleDepartmentId)===String(user.departmentId));
+        const canAssignPeriod = (admin || canEditPeriod) && !teacherId && !teacherName;
+        const matchingTeachers = eligibleTeachers.filter(teacher => String(teacher.departmentId) === String(period.scheduleDepartmentId || period.departmentId));
+        const inlineAssign = !canAssignPeriod ? '' : matchingTeachers.length
+          ? `<div class="schedule-quick-assign"><select data-list-teacher="${esc(period.periodId)}" aria-label="Subject Teacher for ${esc(period.periodName)}"><option value="">Choose teacher</option>${matchingTeachers.map(teacher => '<option value="' + esc(teacher.userId) + '">' + esc(teacher.displayName) + '</option>').join('')}</select><button type="button" class="primary-button compact-button" data-list-assign="${esc(period.periodId)}">Assign</button></div>`
+          : '<button type="button" class="outline-button compact-button" data-go-add-teacher>＋ Add Subject Teacher</button>';
+        const deleteAction = canEditPeriod ? `<div class="schedule-row-actions">${inlineAssign}<button type="button" class="outline-button compact-button" data-edit-period="${esc(period.periodId)}">Edit</button><button type="button" class="outline-button compact-button danger-button" data-delete-period="${esc(period.periodId)}">Delete</button></div>` : inlineAssign || '—';
+        const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+          ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+          : period.subjectCategory === 'GUIDANCE_PROGRAM'
+          ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
+        return `<tr data-schedule-period-id="${esc(period.periodId)}">
+          ${selection}<td data-label="Schedule"><strong>${esc(period.periodName)}</strong>${period.scheduleType === 'ADVISORY' ? '<small class="schedule-activity-label">Advisory / Homeroom</small>' : period.scheduleType === 'OTHER' ? '<small class="schedule-activity-label">Special class</small>' : ''}</td>
+          <td data-label="Subject">${esc(period.subjectName || '—')}${catPill}</td>
+          <td data-label="Department">${esc((admin && departments.find(item=>item.departmentId===period.scheduleDepartmentId)?.name) || period.departmentName || 'Unassigned')}</td>
+          <td data-label="Grade">${esc(period.gradeLevel)}</td>
+          <td data-label="Section">${esc(period.section || 'All sections')}</td>
+          <td>${esc(period.classroom || '—')}</td>
+          <td data-label="Days">${esc(formatScheduleDays(period.weekdays))}</td><td data-label="Time">${esc(period.startTime)}–${esc(period.endTime)}</td>
+          <td data-label="Assigned teacher">${esc(teacherName || 'Unassigned')}</td><td data-label="Actions">${deleteAction}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="' + (canBulkAssign ? 11 : 10) + '" class="empty-cell">'+(queue?'No classes to assign.':'No class schedules are available yet.')+'</td></tr>';
+
+      if (user.role === 'SCHOOL_ADMIN') window.ScheduleWorkspaceUI?.update?.({role:user.role, periods, scheduleAdjustments, teachers});
+      renderWeeklyTimetable();
+      setScheduleDisplay(activeScheduleDisplay);
+
+      $('scheduleScopeText').textContent = user.role === 'DEPARTMENT_HEAD'
+        ? 'Create and edit classes in your department, assign Subject Teachers, and use school-approved timetable blocks.'
+        : 'Manage recurring classes, date changes, bell times, and calendar dates.';
+    }
+
+    document.querySelectorAll('[data-select-period]').forEach(box => box.addEventListener('change', () => {
+      if (box.checked) selectedPeriodIds.add(String(box.dataset.selectPeriod)); else selectedPeriodIds.delete(String(box.dataset.selectPeriod));
+      updatePeriodBatchUi();
+    }));
+
+    const canCreate = user.role==='DEPARTMENT_HEAD'&&user.departmentId&&user.departmentCode!=='UNASSIGNED';
+    $('showScheduleForm').hidden = !canCreate;
+    $('showScheduleForm').textContent = user.role==='DEPARTMENT_HEAD'?'＋ New department class':'＋ Create class schedule';
+    if (user.role === 'DEPARTMENT_HEAD' && (!user.departmentId || user.departmentCode === 'UNASSIGNED')) {
+      $('scheduleScopeText').textContent = 'Your account is awaiting department assignment. You can monitor schedules until the School Administrator assigns your department.';
+    }
   }
 
-  let teacherActionMenuListenersInstalled = false;
+let teacherActionMenuListenersInstalled = false;
 
   function closeTeacherActionMenus() {
     document.querySelectorAll('details.teacher-action-menu[open]').forEach(menu => {
@@ -891,6 +4587,75 @@
     }
   }
 
+  // Family information belongs in a viewport-contained dialog, not the floating Actions menu.
+  document.addEventListener('click',event=>{
+    const trigger=event.target.closest?.('[data-view-family]');
+    if(!trigger) return;
+    const details=trigger.closest('.student-actions-dropdown');
+    const template=Array.from(details?.querySelectorAll('template[data-family-template]')||[]).find(el=>el.dataset.familyTemplate===trigger.dataset.viewFamily);
+    if(!template) return;
+    details.open=false;
+    document.getElementById('sf1FamilyDialog')?.remove();
+    const overlay=document.createElement('div');
+    overlay.id='sf1FamilyDialog';
+    overlay.className='sf1-family-overlay';
+    overlay.setAttribute('role','presentation');
+    const dialog=document.createElement('section');
+    dialog.className='sf1-family-dialog';
+    dialog.setAttribute('role','dialog');
+    dialog.setAttribute('aria-modal','true');
+    dialog.setAttribute('aria-label','Learner and family information');
+    const heading=document.createElement('header');
+    const title=document.createElement('strong');
+    title.textContent='Learner & family details';
+    const close=document.createElement('button');
+    close.type='button';close.className='outline-button';close.textContent='Close';close.setAttribute('aria-label','Close learner details');
+    heading.append(title,close);
+    const body=document.createElement('div');
+    body.className='sf1-family-dialog-body';
+    body.append(template.content.cloneNode(true));
+    dialog.append(heading,body);overlay.append(dialog);document.body.append(overlay);
+    const dismiss=()=>{overlay.remove();trigger.focus();};
+    close.addEventListener('click',dismiss);
+    overlay.addEventListener('click',e=>{if(e.target===overlay)dismiss();});
+    overlay.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.preventDefault();dismiss();}
+      if(e.key==='Tab'){
+        const controls=[...dialog.querySelectorAll('button:not([disabled]),a[href],input:not([disabled])')];
+        if(controls.length===1){e.preventDefault();close.focus();}
+      }
+    });
+    close.focus();
+  });
+
+  // Position the student Actions panel after its actual SF1 content has been laid out.
+  // The existing fixed-position menu otherwise opens beyond the right edge on iPads.
+  function positionStudentFamilyMenu(details) {
+    if (!details?.open) return;
+    const trigger=details.querySelector('summary');
+    const panel=details.querySelector(':scope > .student-row-actions');
+    if (!trigger || !panel || !panel.querySelector('.sf1-family-details')) return;
+    requestAnimationFrame(()=>{
+      if (!details.open) return;
+      const rect=trigger.getBoundingClientRect();
+      const viewportWidth=document.documentElement.clientWidth;
+      const viewportHeight=window.innerHeight;
+      const panelWidth=Math.min(390,viewportWidth-24);
+      panel.style.width=panelWidth+'px';
+      const left=Math.max(12,Math.min(rect.right-panelWidth,viewportWidth-panelWidth-12));
+      const height=Math.min(panel.scrollHeight,Math.min(viewportHeight*.75,620));
+      let top=rect.bottom+6;
+      if(top+height>viewportHeight-12) top=Math.max(12,rect.top-height-6);
+      panel.style.left=left+'px';
+      panel.style.top=top+'px';
+    });
+  }
+  document.addEventListener('toggle',event=>{
+    if(event.target?.matches?.('#studentRosterTable .student-actions-dropdown')) {
+      positionStudentFamilyMenu(event.target);
+    }
+  },true);
+
   function positionTeacherActionMenu(details) {
     const trigger = details.querySelector('summary');
     const panel = details.querySelector('.teacher-action-menu-panel');
@@ -911,13 +4676,10 @@
   }
 
   async function uploadTeacherPhoto(userId, file) {
-    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-    if (!allowed.includes(file.type) || file.size > 5 * 1024 * 1024) throw new Error('Choose a JPG, PNG, or WebP photo up to 5 MB.');
-    const response = await fetch(`/api/teachers/${encodeURIComponent(userId)}/photo`, {
-      method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type }, body: file, cache: 'no-store'
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Teacher photo upload failed.');
+    const photo = await window.ProfilePhotos.edit(file, { purpose: 'logo' });
+    if (!photo) return false;
+    await window.ProfilePhotos.post(`/api/photos/official/teacher/${encodeURIComponent(userId)}`, token, photo);
+    return true;
   }
 
   async function printTeacherGateQr(userId) {
@@ -926,13 +4688,17 @@
     const printWindow = window.open('', '_blank');
     if (!printWindow) throw new Error('Allow pop-ups for this site to print the teacher QR badge.');
     const photoWarning = teacher.hasTeacherPhoto ? '' : '<p class="warning">No registered teacher photo yet. Upload the photo before using this QR at the gate.</p>';
-    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Teacher Gate QR</title><style>body{font-family:Arial,sans-serif;margin:18mm;color:#24343a}.badge{width:90mm;margin:auto;border:1px solid #d5e0df;border-radius:16px;padding:18px;text-align:center}.qr{width:58mm;height:58mm;object-fit:contain}.name{font-size:20px;font-weight:700;margin:12px}.meta{color:#64777a}.warning{color:#a45623;background:#fff5e9;padding:10px;border-radius:8px}@media print{body{margin:0}}</style></head><body><article class="badge"><h2>TEACHER GATE ID</h2><div class="name">${esc(teacher.displayName)}</div><div class="meta">${esc(teacher.username)}</div><img class="qr" src="${data.qrCode}" alt="Teacher gate QR"><div class="meta">Present this QR to the Gate Keeper for photo verification.</div>${photoWarning}</article><script>window.onload=()=>setTimeout(()=>window.print(),400)<\\/script></body></html>`);
+    printWindow.addEventListener('load', () => printWindow.setTimeout(() => printWindow.print(), 400), { once: true });
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Teacher Gate QR</title><style>body{font-family:Arial,sans-serif;margin:18mm;color:#24343a}.badge{width:90mm;margin:auto;border:1px solid #d5e0df;border-radius:16px;padding:18px;text-align:center}.qr{width:58mm;height:58mm;object-fit:contain}.name{font-size:20px;font-weight:700;margin:12px}.meta{color:#64777a}.warning{color:#a45623;background:#fff5e9;padding:10px;border-radius:8px}@media print{body{margin:0}}</style></head><body><article class="badge"><h2>TEACHER GATE ID</h2><div class="name">${esc(teacher.displayName)}</div><div class="meta">${esc(teacher.username)}</div><img class="qr" src="${data.qrCode}" alt="Teacher gate QR"><div class="meta">Present this QR to the Gate Keeper for photo verification.</div>${photoWarning}</article></body></html>`);
     printWindow.document.close();
   }
 
   function renderTeachers() {
     ensureTeacherActionMenuStyles();
-    const rows = teachers.length ? teachers.map(teacher => {
+    const visibleTeachers = user.role === 'DEPARTMENT_HEAD'
+      ? teachers.filter(teacher => String(teacher.departmentId) === String(user.departmentId))
+      : teachers;
+    const rows = visibleTeachers.length ? visibleTeachers.map(teacher => {
       const assigned = Array.isArray(teacher.assignedPeriods) ? teacher.assignedPeriods : [];
       const rawStatus = teacher.teacherStatus ?? teacher.teacher_status ?? '';
       const normalizedStatus = String(rawStatus).trim().toUpperCase();
@@ -962,79 +4728,91 @@
       const classScopes = [...classScopeMap.values()].sort((a, b) =>
         a.gradeLevel.localeCompare(b.gradeLevel, undefined, { numeric: true }) || a.section.localeCompare(b.section)
       );
-      const gradeLevelsHtml = classScopes.length
-        ? `<div class="teacher-scope-list">${classScopes.map(item => `<span class="teacher-scope-item">${esc(item.gradeLevel)}</span>`).join('')}</div>`
-        : '<span class="muted-inline">Not assigned</span>';
-      const sectionsHtml = classScopes.length
-        ? `<div class="teacher-scope-list">${classScopes.map(item => `<span class="teacher-scope-item">${esc(item.section)}</span>`).join('')}</div>`
-        : '<span class="muted-inline">Not assigned</span>';
+      const classScopesHtml = classScopes.length
+        ? `<div class="teacher-scope-list">${classScopes.map(item => `<span class="teacher-scope-item">${esc(item.gradeLevel)} · ${esc(item.section)}</span>`).join('')}</div>`
+        : '<span class="muted-inline">No assigned classes</span>';
 
-      const permanentAssignmentsHtml = assigned.map(period =>
-        `<div class="assignment-chip permanent-assignment"><div class="assignment-chip-heading"><strong>${esc(period.periodName)}</strong><span class="assignment-kind permanent">PERMANENT</span></div><small>${esc(period.subjectName || 'No subject')} · ${esc(period.gradeLevel)} · ${esc(period.section || 'All sections')}</small></div>`
-      ).join('');
-
-      const substituteAssignmentsHtml = substitutionAssignments.map(item => {
-        const isSubstitute = item.relationship === 'SUBSTITUTE';
-        const title = isSubstitute ? `Temporary cover · ${item.periodName}` : `Covered by ${item.substituteTeacherName}`;
-        const detail = isSubstitute
-          ? `For ${item.originalTeacherName}`
-          : `${item.periodName} · ${item.originalTeacherName}`;
-        return `<div class="assignment-chip substitute-assignment"><div class="assignment-chip-heading"><strong>${esc(title)}</strong><span class="assignment-kind temporary">TEMPORARY</span></div><small>${esc(detail)} · ${esc(formatSchoolDate(item.startDate))} – ${esc(formatSchoolDate(item.endDate))}</small></div>`;
-      }).join('');
+      // Keep the monitoring table compact. Detailed periods remain available in
+      // the assignment manager and Class Schedules view, rather than stretching
+      // each teacher row vertically with a stack of schedule cards.
+      const permanentAssignmentCount = assigned.length;
+      const temporaryCoverageCount = substitutionAssignments.length;
+      const assignmentsHtml = permanentAssignmentCount || temporaryCoverageCount
+        ? `<div class="teacher-assignment-summary" title="${permanentAssignmentCount} permanent schedules; ${temporaryCoverageCount} temporary coverage records">
+             <span class="teacher-assignment-count">${permanentAssignmentCount} permanent ${permanentAssignmentCount === 1 ? 'schedule' : 'schedules'}</span>
+             ${temporaryCoverageCount
+               ? `<span class="teacher-assignment-count temporary">${temporaryCoverageCount} temporary ${temporaryCoverageCount === 1 ? 'coverage' : 'coverage records'}</span>`
+               : ''}
+           </div>`
+        : '<span class="muted-inline">No schedules assigned</span>';
 
       const cancelCoverActions = substitutionAssignments
         .filter(item => item.relationship !== 'SUBSTITUTE')
-        .map(item => `<button type="button" class="teacher-action-item danger" data-cancel-substitution="${esc(item.substitutionId)}">End cover · ${esc(item.periodName)}</button>`)
+        .map(item => `<button type="button" class="outline-button compact-button danger-button" data-cancel-substitution="${esc(item.substitutionId)}">End cover · ${esc(item.periodName)}</button>`)
         .join('');
-      const assignmentsHtml = permanentAssignmentsHtml + substituteAssignmentsHtml || '<span class="muted-inline">No schedules assigned</span>';
 
       const isSchoolAdmin = user.role === 'SCHOOL_ADMIN';
       const accountActions = !isSchoolAdmin ? '<span class="muted-inline">View only</span>' : (active
-        ? `<div class="teacher-action-menu-label">Assignments</div>
-           <button type="button" class="teacher-action-item" data-manage-permanent="${esc(teacher.userId)}">Manage permanent assignments</button>
-           <button type="button" class="teacher-action-item" data-edit-designations="${esc(teacher.userId)}">Edit teacher designations</button>
-           <button type="button" class="teacher-action-item" data-teacher-qr="${esc(teacher.userId)}">Print gate QR badge</button>
+        ? `<div class="teacher-action-menu-label">Account &amp; permissions</div>
+           <button type="button" class="teacher-action-item" data-edit-teacher-profile="${esc(teacher.userId)}">Edit account profile</button>
+<button type="button" class="teacher-action-item" data-teacher-qr="${esc(teacher.userId)}">Print gate QR badge</button>
            <label class="teacher-action-item teacher-photo-upload-menu">${teacher.hasTeacherPhoto ? 'Replace teacher photo' : 'Upload teacher photo'}<input type="file" accept="image/jpeg,image/png,image/webp" data-teacher-photo="${esc(teacher.userId)}" hidden></label>
            <div class="teacher-action-menu-divider"></div>
            <div class="teacher-action-menu-label">Account</div>
            <button type="button" class="teacher-action-item" data-place-leave="${esc(teacher.userId)}">Set on leave</button>
            <button type="button" class="teacher-action-item danger" data-deactivate-teacher="${esc(teacher.userId)}">Deactivate account</button>`
         : onLeave
-          ? `<div class="teacher-action-menu-label">Leave management</div>
-             <button type="button" class="teacher-action-item" data-assign-substitute="${esc(teacher.userId)}" ${assigned.length ? '' : 'disabled'}>Assign temporary substitute</button>
+          ? `<div class="teacher-action-menu-label">Account access</div>
              <button type="button" class="teacher-action-item" data-return-teacher="${esc(teacher.userId)}">Mark returned</button>`
           : `<div class="teacher-action-menu-label">Account</div>
              <button type="button" class="teacher-action-item" data-return-teacher="${esc(teacher.userId)}">Reactivate account</button>`);
 
       const designationLabels = (teacher.teacherDesignations || []).map(value => value === 'CLASS_ADVISER' ? 'Class Adviser' : 'Subject Teacher').join(' + ') || 'No designation';
-      const canAssignSubstitute = user.role === 'DEPARTMENT_HEAD' && onLeave && assigned.length > 0;
+      const canManageDepartment = user.role === 'DEPARTMENT_HEAD' && String(teacher.departmentId) === String(user.departmentId);
+      const canAssignSubstitute = canManageDepartment && onLeave && assigned.length > 0;
       const departmentHeadCoverageActions = [
-        ...(canAssignSubstitute ? [`<button type="button" class="teacher-action-item" data-assign-substitute="${esc(teacher.userId)}">Assign temporary substitute</button>`] : []),
-        ...(cancelCoverActions ? [cancelCoverActions] : [])
+        ...(canManageDepartment && active ? [`<button type="button" class="outline-button compact-button" data-edit-teacher-permission="${esc(teacher.userId)}">Edit designation</button>`, `<button type="button" class="outline-button compact-button" data-manage-permanent="${esc(teacher.userId)}">Manage schedules</button>`] : []),
+        ...(canAssignSubstitute ? [`<button type="button" class="outline-button compact-button" data-assign-substitute="${esc(teacher.userId)}">Assign substitute</button>`] : []),
+        ...(canManageDepartment && cancelCoverActions ? [cancelCoverActions] : [])
       ].join('');
       const actionMenu = isSchoolAdmin ? `<details class="teacher-action-menu">
         <summary class="outline-button compact-button teacher-actions-trigger" aria-label="Actions for ${esc(teacher.displayName)}">Actions <span class="teacher-actions-chevron" aria-hidden="true">▾</span></summary>
-        <div class="teacher-action-menu-panel" hidden>${accountActions}${cancelCoverActions ? '<div class="teacher-action-menu-divider"></div><div class="teacher-action-menu-label">Temporary coverage</div>' + cancelCoverActions : ''}</div>
+        <div class="teacher-action-menu-panel" hidden>${accountActions}</div>
       </details>` : (user.role === 'DEPARTMENT_HEAD' && departmentHeadCoverageActions
         ? `<div class="teacher-coverage-actions">${departmentHeadCoverageActions}</div>`
         : '<span class="muted-inline">Read only</span>');
 
+      const departmentCell = user.role === 'SCHOOL_ADMIN'
+        ? `<select class="teacher-department-select" data-change-teacher-department="${esc(teacher.userId)}" aria-label="Department for ${esc(teacher.displayName)}">
+            ${departments.filter(item => item.active || String(item.departmentId) === String(teacher.departmentId)).map(item => `<option value="${esc(item.departmentId)}" ${String(item.departmentId) === String(teacher.departmentId) ? 'selected' : ''} ${item.active ? '' : 'disabled'}>${esc(item.name)}${item.active ? '' : ' (Inactive)'}</option>`).join('')}
+          </select>`
+        : esc(teacher.departmentName || 'Unassigned');
       return `<tr>
-        <td><strong>${esc(teacher.displayName)}</strong><small class="table-subtext">${esc(teacher.username)}</small><small class="table-subtext">${esc(designationLabels)}</small></td>
-        <td><span class="account-status ${statusClass}">${statusLabel}</span>${leaveDetails}</td>
-        <td>${gradeLevelsHtml}</td>
-        <td>${sectionsHtml}</td>
-        <td>${assignmentsHtml}</td>
-        <td><div class="action-row">${actionMenu}</div></td>
+        <td data-label="Teacher"><div class="teacher-cell-value teacher-identity">${user.role === 'SCHOOL_ADMIN' ? '<input type="checkbox" data-select-staff="' + esc(teacher.userId) + '" ' + (selectedStaffIds.has(String(teacher.userId)) ? 'checked' : '') + ' aria-label="Select ' + esc(teacher.displayName) + '">' : ''}<strong>${esc(teacher.displayName)}</strong><small class="table-subtext">${esc(teacher.username)}</small><small class="table-subtext">${esc(teacher.position || 'Position not set')} · ${esc(designationLabels)}</small></div></td>
+        <td data-label="Department"><div class="teacher-cell-value">${departmentCell}</div></td>
+        <td data-label="Status"><div class="teacher-cell-value"><span class="account-status ${statusClass}">${statusLabel}</span>${leaveDetails}</div></td>
+        <td data-label="Assigned classes"><div class="teacher-cell-value">${classScopesHtml}</div></td>
+        <td data-label="Assigned schedules"><div class="teacher-cell-value">${assignmentsHtml}</div></td>
+        <td data-label="Account action"><div class="teacher-cell-value"><div class="action-row">${actionMenu}</div></div></td>
       </tr>`;
-    }).join('') : '<tr><td colspan="6" class="empty-cell">No teacher accounts have been created for this school yet.</td></tr>';
+    }).join('') : '<tr><td colspan="6" class="empty-cell">' +
+      (user.role === 'DEPARTMENT_HEAD'
+        ? 'No teachers are assigned to this department yet. Use Add teacher to create a Subject Teacher.'
+        : 'No teacher accounts have been created for this school yet.') + '</td></tr>';
 
     $('teacherRows').innerHTML = rows;
+    $('teacherRows').querySelectorAll('[data-select-staff]').forEach(box => box.addEventListener('change', () => {
+      if (box.checked) selectedStaffIds.add(String(box.dataset.selectStaff)); else selectedStaffIds.delete(String(box.dataset.selectStaff));
+      updateStaffBulkUi();
+    }));
     $('teacherRows').querySelectorAll('input[data-teacher-photo]').forEach(input => input.addEventListener('change', async () => {
       const file = input.files?.[0]; if (!file) return;
       input.disabled = true;
-      try { await uploadTeacherPhoto(input.dataset.teacherPhoto, file); await loadSchoolData(); showToast('Teacher photo uploaded. Teacher gate QR can now be used for identity verification.'); }
-      catch (error) { showToast(error.message, true); input.disabled = false; }
+      try {
+        const saved = await uploadTeacherPhoto(input.dataset.teacherPhoto, file);
+        if (saved) { await loadSchoolData(); showToast('Official teacher photo saved.'); }
+      } catch (error) { showToast(error.message, true); }
+      finally { input.disabled = false; input.value = ''; }
     }));
     $('teacherRows').querySelectorAll('details.teacher-action-menu').forEach(details => {
       details.addEventListener('toggle', () => {
@@ -1073,6 +4851,7 @@
       String(period.startTime || '') < String(existing.endTime || '')
     )).map(item => String(item.periodId));
     const available = periods.filter(period =>
+      String(period.departmentId) === String(teacher.departmentId) &&
       !assignedIds.has(String(period.periodId)) &&
       !assignedByOthers.has(String(period.periodId)) &&
       !timeConflicts.includes(String(period.periodId))
@@ -1156,11 +4935,13 @@
           feedback.textContent = 'End temporary cover before removing this permanent assignment.';
           return;
         }
-        if (!window.confirm(`Remove the permanent assignment for ${period?.periodName || 'this schedule'} from ${teacher.displayName}? This does not delete attendance history.`)) return;
+        if (!await AppDialog.confirm(`Remove the permanent assignment for ${period?.periodName || 'this schedule'} from ${teacher.displayName}? This does not delete attendance history.`, { title: 'Remove permanent assignment', confirmText: 'Continue to verification', variant: 'danger' })) return;
+        const password = await AppDialog.prompt('Enter your account password to confirm this change. The schedule will be deactivated, but attendance history will remain intact.', '', { title: 'Confirm schedule deactivation', label: 'Account password', inputType: 'password', required: true, requiredMessage: 'Enter your password to continue.', confirmText: 'Verify and deactivate' });
+        if (password === null || !password) return;
         button.disabled = true;
         feedback.textContent = 'Removing permanent assignment…';
         try {
-          await api(`/api/periods/${encodeURIComponent(periodId)}/assignments/${encodeURIComponent(teacher.userId)}`, { method: 'DELETE' });
+          await api(`/api/periods/${encodeURIComponent(periodId)}/assignments/${encodeURIComponent(teacher.userId)}`, { method: 'DELETE', body: JSON.stringify({ password }) });
           await loadSchoolData();
           const refreshedTeacher = teachers.find(item => String(item.userId) === String(teacher.userId));
           close();
@@ -1387,30 +5168,237 @@
     overlay.querySelector('#substitutePeriodInput').focus();
   }
 
+  function updateStaffBulkUi() {
+    const eligible = [...teachers.filter(t => t.active).map(t => String(t.userId)),
+      ...schoolUsers.filter(u => u.role === 'DEPARTMENT_HEAD').map(u => String(u.userId))];
+    if ($('selectedStaffCount')) $('selectedStaffCount').textContent = selectedStaffIds.size + ' selected';
+    if ($('selectAllStaff')) {
+      $('selectAllStaff').checked = eligible.length > 0 && eligible.every(id => selectedStaffIds.has(id));
+      $('selectAllStaff').indeterminate = eligible.some(id => selectedStaffIds.has(id)) && !$('selectAllStaff').checked;
+    }
+    if ($('applyBulkStaffDepartment')) $('applyBulkStaffDepartment').disabled = !selectedStaffIds.size || !$('bulkStaffDepartment').value;
+  }
+  $('selectAllStaff')?.addEventListener('change', () => {
+    const eligible = [...teachers.filter(t => t.active).map(t => String(t.userId)),
+      ...schoolUsers.filter(u => u.role === 'DEPARTMENT_HEAD').map(u => String(u.userId))];
+    eligible.forEach(id => $('selectAllStaff').checked ? selectedStaffIds.add(id) : selectedStaffIds.delete(id));
+    renderTeachers(); renderStaffUsers(); updateStaffBulkUi();
+  });
+  $('bulkStaffDepartment')?.addEventListener('change', updateStaffBulkUi);
+  $('applyBulkStaffDepartment')?.addEventListener('click', async () => {
+    const departmentId = $('bulkStaffDepartment').value;
+    if (!departmentId || !selectedStaffIds.size) return;
+    if (!await AppDialog.confirm('Assign ' + selectedStaffIds.size + ' selected teachers/Department Heads to this department?', { title: 'Assign staff to department', confirmText: 'Assign staff' })) return;
+    $('applyBulkStaffDepartment').disabled = true; $('staffBulkDepartmentFeedback').textContent = 'Checking existing schedule assignments…';
+    try {
+      const result = await api('/api/school-users/bulk-department', { method:'POST', body:JSON.stringify({userIds:[...selectedStaffIds],departmentId}) });
+      selectedStaffIds.clear(); $('staffBulkDepartmentFeedback').textContent = result.updated + ' staff accounts assigned.';
+      await loadSchoolData(); showToast(result.updated + ' staff accounts assigned.');
+    } catch (error) { $('staffBulkDepartmentFeedback').textContent = error.message; showToast(error.message,true); }
+    finally { updateStaffBulkUi(); }
+  });
+
   function renderStaffUsers() {
     const host = $('staffUserRows');
     if (!host) return;
-    host.innerHTML = schoolUsers.length ? schoolUsers.map(account => `
-      <tr><td><strong>${esc(account.displayName || account.username)}</strong><small class="table-subtext">${esc(account.username)}</small></td>
-      <td>${esc(String(account.role || '').replaceAll('_', ' '))}</td>
-      <td><span class="account-status ${account.active ? 'active' : 'inactive'}">${account.active ? 'Active' : 'Inactive'}</span></td></tr>`).join('')
-      : '<tr><td colspan="3" class="empty-cell">No additional staff accounts have been created.</td></tr>';
+    host.innerHTML = schoolUsers.length ? schoolUsers.map(account => {
+      const staffSelection = account.role === 'DEPARTMENT_HEAD' && user.role === 'SCHOOL_ADMIN'
+        ? '<input type="checkbox" data-select-staff="' + esc(account.userId) + '" ' + (selectedStaffIds.has(String(account.userId)) ? 'checked' : '') + ' aria-label="Select ' + esc(account.displayName || account.username) + '">'
+        : '';
+      const departmentCell = account.role === 'DEPARTMENT_HEAD'
+        ? `<select class="staff-department-select" data-change-staff-department="${esc(account.userId)}" aria-label="Department for ${esc(account.displayName || account.username)}">
+            ${departments.filter(item => item.active || String(item.departmentId) === String(account.departmentId)).map(item => `<option value="${esc(item.departmentId)}" ${String(item.departmentId) === String(account.departmentId) ? 'selected' : ''} ${item.active ? '' : 'disabled'}>${esc(item.name)}${item.active ? '' : ' (Inactive)'}</option>`).join('')}
+          </select>`
+        : '<span class="muted-inline">—</span>';
+      return `<tr>
+        <td data-label="Account"><div class="staff-account-identity"><span class="staff-account-check">${staffSelection}</span><span class="staff-account-name"><strong>${esc(account.displayName || account.username)}</strong><small class="table-subtext">${esc(account.username)}</small></span></div></td>
+        <td data-label="Role">${esc(String(account.role || '').replaceAll('_', ' '))}</td>
+        <td data-label="Department">${departmentCell}</td>
+        <td data-label="Status"><span class="account-status ${account.active ? 'active' : 'inactive'}">${account.active ? 'Active' : 'Inactive'}</span></td>
+        <td data-label="Account action"><button type="button" class="outline-button compact-button" data-edit-staff-profile="${esc(account.userId)}">Edit account</button></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="5" class="empty-cell">No additional staff accounts have been created.</td></tr>';
+    host.querySelectorAll('[data-select-staff]').forEach(box => box.addEventListener('change', () => {
+      if (box.checked) selectedStaffIds.add(String(box.dataset.selectStaff)); else selectedStaffIds.delete(String(box.dataset.selectStaff));
+      updateStaffBulkUi();
+    }));
+  }
+
+  // Adviser grade choices must never depend on the Department Head roster / student API.
+  async function loadAdviserEligibleSections() {
+    adviserEligibilityLoaded=false;
+    adviserEligibilityError='';
+    const hint=$('adviserGradeHint'),grade=$('adviserGradeInput');
+    if(hint)hint.textContent='Checking active learner sections across the school…';
+    if(grade){grade.disabled=true;grade.innerHTML='<option value="">Loading available grades…</option>';}
+    try{
+      const result=await api('/api/class-adviser-eligible-sections');
+      if(!Array.isArray(result.sections))throw Error('Section service returned invalid data.');
+      adviserEligibleSections=result.sections.filter(item=>String(item.gradeLevel||'').trim()&&String(item.section||'').trim());
+      adviserEligibilityLoaded=true;
+    }catch(error){
+      adviserEligibleSections=[];
+      adviserEligibilityError=error.message||'Unable to retrieve eligible sections.';
+    }
+    renderAdviserGradeChoices();
+  }
+
+  function renderAdviserGradeChoices() {
+    const grade=$('adviserGradeInput'),hint=$('adviserGradeHint'),retry=$('retryAdviserSections');
+    if(!grade)return;
+    const previous=grade.value;
+    const grades=[...new Set(adviserEligibleSections.map(item=>String(item.gradeLevel).trim()))]
+      .sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    grade.innerHTML='<option value="">'+(adviserEligibilityError?'Unable to load grades':grades.length?'Choose grade level':'No available sections found')+'</option>'+
+      grades.map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join('');
+    grade.disabled=Boolean(adviserEligibilityError)||!grades.length;
+    if(grades.includes(previous))grade.value=previous;
+    if(hint)hint.textContent=adviserEligibilityError
+      ? 'Grade and section lookup failed: '+adviserEligibilityError+'. Use Retry loading grades.'
+      : !adviserEligibilityLoaded ? 'Loading eligible sections…'
+      : !grades.length
+        ? 'No registered sections found. Use Add class section to register one.'
+        : grades.length+' grade level'+(grades.length===1?'':'s')+' available from registered school sections and active learner records.';
+    if(retry)retry.hidden=!adviserEligibilityError;
+    if(!grade.dataset.sectionPickerBound){
+      grade.addEventListener('change',updateAdviserSections);
+      grade.dataset.sectionPickerBound='1';
+    }
+    updateAdviserSections();
+  }
+
+  function updateAdviserSections() {
+    const grade=$('adviserGradeInput'),select=$('adviserSectionInput'),hint=$('adviserSectionHint');
+    if(!grade||!select)return;
+    const selected=grade.value,previous=select.value;
+    const sections=adviserEligibleSections.filter(item=>String(item.gradeLevel).trim()===selected);
+    select.innerHTML='<option value="">'+(selected?'Choose class section':'Choose grade level first')+'</option>'+
+      sections.map(item=>{
+        const total=Number(item.learnerCount)||0,enrolled=Number(item.enrolledCount)||0;
+        const suffix=enrolled>0
+          ? ' · '+enrolled+' enrolled learner'+(enrolled===1?'':'s')
+          : total>0
+            ? ' · '+total+' active learner record'+(total===1?'':'s')+' (check enrollment)'
+            : item.registered
+              ? ' · registered section (no enrolled learners yet)'
+              : ' · eligible section';
+        return '<option value="'+esc(item.section)+'">'+esc(item.section)+esc(suffix)+'</option>';
+      }).join('');
+    select.disabled=!selected||!sections.length;
+    if(sections.some(item=>String(item.section)===previous))select.value=previous;
+    if(hint)hint.textContent=!selected
+      ? 'Choose a grade to see its available sections.'
+      : sections.length
+        ? sections.length+' school section'+(sections.length===1?'':'s')+' available. Registered sections can receive an adviser before learners enroll; SPJ is supported.'
+        : 'No section in this grade yet. Use Add class section to register one.';
   }
 
   function renderAdviserAssignments() {
     const host = $('adviserAssignmentRows');
     if (!host) return;
-    const advisers = teachers.filter(item => Array.isArray(item.teacherDesignations) && item.teacherDesignations.includes('CLASS_ADVISER') && item.active);
-    const select = $('adviserTeacherSelect');
-    if (select) {
-      const previous = select.value;
-      select.innerHTML = '<option value="">Select teacher</option>' + advisers.map(item => `<option value="${esc(item.userId)}">${esc(item.displayName)}</option>`).join('');
-      if (advisers.some(item => String(item.userId) === previous)) select.value = previous;
+    const advisers = teachers.filter(item => Array.isArray(item.teacherDesignations) &&
+      item.teacherDesignations.includes('CLASS_ADVISER') && item.active &&
+      (user.role !== 'DEPARTMENT_HEAD' || String(item.departmentId) === String(user.departmentId)));
+    const teacherSelect = $('adviserTeacherSelect');
+    if (teacherSelect) {
+      const previous = teacherSelect.value;
+      const placeholder = advisers.length ? 'Choose an eligible teacher' : 'No eligible Class Advisers found';
+      teacherSelect.innerHTML = `<option value="">${placeholder}</option>` +
+        advisers.map(item => `<option value="${esc(item.userId)}">${esc(item.displayName)}</option>`).join('');
+      if (advisers.some(item => String(item.userId) === previous)) teacherSelect.value = previous;
     }
+
+    renderAdviserGradeChoices();
+
+    const addButton = $('addAdviserAssignmentButton');
+    const form = $('adviserAssignmentForm');
+    const retry = $('retryAdviserSections');
+    if(retry&&!retry.dataset.loadBound){
+      retry.addEventListener('click',()=>{void loadAdviserEligibleSections();});
+      retry.dataset.loadBound='1';
+    }
+    if (addButton && !addButton.dataset.formToggleBound) {
+      addButton.addEventListener('click', () => {
+        form.hidden = false;
+        $('adviserAssignmentFeedback').textContent = '';
+        addButton.hidden = true;
+        $('adviserTeacherSelect')?.focus();
+      });
+      addButton.dataset.formToggleBound = '1';
+    }
+    const showSection=$('showAdviserNewSection'),sectionPanel=$('adviserNewSectionPanel');
+    if(showSection){
+      showSection.hidden=user?.role!=='DEPARTMENT_HEAD';
+      if(!showSection.dataset.bound){
+        showSection.addEventListener('click',()=>{
+          sectionPanel.hidden=false;
+          $('adviserNewSectionGrade').value=$('adviserGradeInput')?.value||'';
+          $('adviserNewSectionName').value='';
+          $('adviserNewSectionFeedback').textContent='';
+          $('adviserNewSectionName').focus();
+        });
+        $('cancelAdviserNewSection')?.addEventListener('click',()=>{sectionPanel.hidden=true;});
+        $('createAdviserNewSection')?.addEventListener('click',async()=>{
+          if(user?.role!=='DEPARTMENT_HEAD')return;
+          const gradeLevel=$('adviserNewSectionGrade')?.value||'';
+          const section=$('adviserNewSectionName')?.value.trim()||'';
+          const status=$('adviserNewSectionFeedback'),button=$('createAdviserNewSection');
+          status.className='inline-feedback';
+          if(!gradeLevel||!/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,99}$/.test(section)){
+            status.className='inline-feedback error';
+            status.textContent='Choose a grade and enter a valid section name (up to 100 characters).';
+            return;
+          }
+          button.disabled=true;
+          try{
+            await api('/api/sections',{method:'POST',body:JSON.stringify({gradeLevel,section})});
+            // The API has committed the registration. A later list-refresh failure must
+            // not be misreported as a failed create or prompt the user to create a duplicate.
+            sectionPanel.hidden=true;
+            await loadAdviserEligibleSections();
+            if(adviserEligibilityError){
+              showToast('Class section '+section+' created successfully for '+gradeLevel+'. Section list could not refresh; choose Retry loading grades.');
+              return;
+            }
+            const grade=$('adviserGradeInput'),select=$('adviserSectionInput');
+            const found=adviserEligibleSections.some(item=>String(item.gradeLevel)===gradeLevel&&String(item.section)===section);
+            if(found){
+              grade.value=gradeLevel;
+              updateAdviserSections();
+              select.value=section;
+              showToast('Class section '+section+' created successfully for '+gradeLevel+'. Select an adviser and save the assignment.');
+            }else{
+              showToast('Class section '+section+' created successfully. Refresh the sections list before assigning its adviser.');
+            }
+          }catch(error){
+            status.className='inline-feedback error';
+            status.textContent=error.message;
+          }finally{button.disabled=false;}
+        });
+        showSection.dataset.bound='1';
+      }
+    }
+    if (form && !form.dataset.cancelBound) {
+      $('cancelAdviserAssignment')?.addEventListener('click', () => {
+        if(sectionPanel)sectionPanel.hidden=true;
+        form.reset();
+        form.hidden = true;
+        if (addButton) addButton.hidden = false;
+        updateAdviserSections();
+        const feedback = $('adviserAssignmentFeedback');
+        if (feedback) { feedback.textContent = ''; feedback.className = 'inline-feedback'; }
+      });
+      form.dataset.cancelBound = '1';
+    }
+
+    const count = $('adviserAssignmentCount');
+    if (count) count.textContent = adviserAssignments.length + ' assigned section' + (adviserAssignments.length === 1 ? '' : 's');
     host.innerHTML = adviserAssignments.length ? adviserAssignments.map(item => `
-      <tr><td>${esc(item.gradeLevel)}</td><td>${esc(item.section)}</td><td>${esc(item.adviserName || item.adviserUserId)}</td>
-      <td>${user.role === 'SCHOOL_ADMIN' ? `<button type="button" class="outline-button compact-button" data-remove-adviser="${esc(item.assignmentId)}">Remove</button>` : '<span class="muted-inline">Read only</span>'}</td></tr>`).join('')
-      : '<tr><td colspan="4" class="empty-cell">No class adviser assignments have been made.</td></tr>';
+      <tr><td><strong>${esc(item.gradeLevel)}</strong></td><td><span class="adviser-section-chip">${esc(item.section)}</span></td><td>${esc(item.adviserName || item.adviserUserId)}</td>
+      <td>${['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role)
+        ? '<div class="action-row"><button type="button" class="outline-button compact-button" data-edit-adviser="' + esc(item.assignmentId) + '">Edit</button><button type="button" class="outline-button compact-button danger-button" data-remove-adviser="' + esc(item.assignmentId) + '">Remove</button></div>'
+        : '<span class="muted-inline">View only</span>'}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty-cell">No Class Adviser assignments yet. Use “Assign Class Adviser” to assign the first section.</td></tr>';
   }
 
   async function loadSf2Options() {
@@ -1447,27 +5435,78 @@
     const modeSelect = $('sf2Mode');
     if (!modeSelect) return;
     const modes = item?.modes || [item?.mode || 'OFFICIAL'];
-    const labels = { OFFICIAL: 'Official Class Adviser SF2', PERSONAL: 'Subject Teacher personal copy' };
+    const labels = { OFFICIAL: 'SF2 Preparation & Reconciliation', PERSONAL: 'Subject Attendance Report' };
     const previous = modeSelect.value;
     modeSelect.innerHTML = modes.map(mode => `<option value="${mode}">${labels[mode] || mode}</option>`).join('');
     modeSelect.value = modes.includes(previous) ? previous : (modes[0] || 'OFFICIAL');
+    void refreshSf2Subjects();
+  }
+  let sf2SubjectRequest=0;
+  let sf2PreviewEpoch=0;
+  function invalidateSf2Preview(){
+    sf2PreviewEpoch++;
+    sf2PreviewData=null;
+    $('sf2Summary').hidden=true;
+    $('sf2TableWrap').hidden=true;
+    $('sf2ModeNote').hidden=true;
+    $('sf2ExportButton').disabled=true;
+    $('sf2SubmitButton').hidden=true;
+  }
+  async function refreshSf2Subjects(){
+    invalidateSf2Preview();
+    const generation=++sf2SubjectRequest;
+    const field=$('sf2Subject'),wrap=$('sf2SubjectWrap'),button=$('sf2PreviewButton');
+    if(!field||!wrap||!button)return;
+    const personal=$('sf2Mode').value==='PERSONAL';
+    const previous=field.value;
+    wrap.hidden=!personal;
+    field.disabled=true;
+    field.innerHTML='<option value="">Select subject</option>';
+    if(!personal){button.disabled=false;return;}
+    const month=$('sf2Month').value,gradeLevel=$('sf2Grade').value,section=$('sf2Section').value;
+    button.disabled=true;
+    if(!month||!gradeLevel||!section)return;
+    try{
+      const {subjects=[]}=await api('/api/sf2/subjects?'+new URLSearchParams({month,gradeLevel,section}));
+      if(generation!==sf2SubjectRequest)return;
+      field.innerHTML='<option value="">Select subject</option>'+subjects.map(x=>'<option value="'+esc(x.key)+'">'+esc(x.label)+'</option>').join('');
+      field.disabled=!subjects.length;
+      field.value=subjects.some(x=>x.key===previous)?previous:subjects.length===1?subjects[0].key:'';
+      button.disabled=!field.value;
+      $('sf2Feedback').textContent=subjects.length?(field.value?'Select Preview attendance to load the chosen subject.':'Select one assigned subject.'):'No assigned subject for this reporting month.';
+    }catch(error){
+      if(generation===sf2SubjectRequest)$('sf2Feedback').textContent=error.message;
+    }
   }
 
-  async function loadSf2Submissions() {
-    const data = await api('/api/sf2/submissions');
-    sf2Submissions = data.submissions || [];
-    renderSf2Submissions();
+  let sf2SubmissionsFlight;
+  function loadSf2Submissions() {
+    if (user?.role !== 'DEPARTMENT_HEAD' || schoolWorkspaceOffline()) return Promise.resolve();
+    if (!sf2SubmissionsFlight) {
+      sf2SubmissionsFlight = api('/api/sf2/submissions').then(({ submissions }) => {
+        if (!Array.isArray(submissions)) throw new Error('Unexpected SF2 submission data.');
+        sf2Submissions = submissions;
+        renderSf2Submissions();
+      }).catch(error => {
+        sf2Submissions = [];
+        $('sf2SubmissionRows').innerHTML = '<tr><td colspan="6" class="empty-cell">SF2 submissions are unavailable. Refresh to retry.</td></tr>';
+        throw error;
+      }).finally(() => { sf2SubmissionsFlight = null; });
+    }
+    return sf2SubmissionsFlight;
   }
 
   function renderSf2Submissions() {
     const host = $('sf2SubmissionRows');
     if (!host) return;
-    host.innerHTML = sf2Submissions.length ? sf2Submissions.map(item => `
+    const status = $('sf2SubmissionStatus')?.value;
+    const submissions = status ? sf2Submissions.filter(item => item.status === status) : sf2Submissions;
+    host.innerHTML = submissions.length ? submissions.map(item => `
       <tr><td>${esc(String(item.month || '').slice(0,10).slice(0,7))}</td><td>${esc(item.gradeLevel)} · ${esc(item.section)}</td>
       <td>${esc(item.submittedBy || '')}</td><td>${esc(item.revision)}</td><td><span class="status-tag ${item.status === 'COLLECTED' ? '' : 'neutral'}">${esc(item.status)}</span></td>
       <td><div class="action-row"><button type="button" class="outline-button compact-button" data-download-sf2="${esc(item.submissionId)}">Download</button>
-      ${item.status === 'SUBMITTED' && user?.role === 'SCHOOL_ADMIN' ? `<button type="button" class="primary-button compact-button" data-collect-sf2="${esc(item.submissionId)}">Mark collected</button>` : ''}</div></td></tr>`).join('')
-      : '<tr><td colspan="6" class="empty-cell">No official SF2 submissions have been received yet.</td></tr>';
+      ${item.status === 'SUBMITTED' && user?.role === 'DEPARTMENT_HEAD' ? `<button type="button" class="primary-button compact-button" data-collect-sf2="${esc(item.submissionId)}">Mark collected</button>` : ''}</div></td></tr>`).join('')
+      : '<tr><td colspan="6" class="empty-cell">No SF2 submissions match this view.</td></tr>';
   }
 
   function renderGateKeeperMonitoring() {
@@ -1507,32 +5546,1029 @@
     }
   }
 
+  async function loadGateArrivalSettings() {
+    const form = $('gateArrivalSettingsForm');
+    if (!form || user?.role !== 'SCHOOL_ADMIN') return;
+    form.hidden = false;
+    const feedback = $('gateArrivalSettingsFeedback');
+    const start = $('gateArrivalStart'), grace = $('gateArrivalGrace'), save = $('saveGateArrivalSettings'), refresh = $('refreshGateArrivalSettings');
+    start.disabled = grace.disabled = save.disabled = refresh.disabled = true;
+    feedback.textContent = 'Loading current gate rules…';
+    try {
+      const settings = await api('/api/settings');
+      start.value = settings.schoolStartTime || '';
+      grace.value = String(settings.schoolGraceMinutes ?? 0);
+      feedback.textContent = settings.schoolStartTime ? 'Current saved rules loaded.' : 'Not configured. Enter the approved school start time to enable the gate late rule.';
+      start.disabled = grace.disabled = save.disabled = false;
+    } catch (error) { feedback.textContent = error.message; }
+    finally { refresh.disabled = false; }
+  }
+  $('refreshGateArrivalSettings')?.addEventListener('click', loadGateArrivalSettings);
+  $('gateArrivalSettingsForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (user?.role !== 'SCHOOL_ADMIN') return;
+    const save = $('saveGateArrivalSettings'), refresh = $('refreshGateArrivalSettings'), feedback = $('gateArrivalSettingsFeedback');
+    if (save.disabled) return;
+    const schoolStartTime = $('gateArrivalStart').value;
+    const rawGrace = $('gateArrivalGrace').value;
+    const schoolGraceMinutes = Number(rawGrace);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(schoolStartTime) || rawGrace === '' || !Number.isInteger(schoolGraceMinutes) || schoolGraceMinutes < 0 || schoolGraceMinutes > 240) {
+      feedback.textContent = 'Enter a valid start time and grace period from 0 to 240 minutes.'; return;
+    }
+    save.disabled = refresh.disabled = true;
+    try {
+      await api('/api/settings', {method:'PUT',body:JSON.stringify({schoolStartTime,schoolGraceMinutes})});
+      feedback.textContent = 'Gate arrival rules saved. Existing attendance records are unchanged.';
+    } catch (error) { feedback.textContent = error.message; }
+    finally { save.disabled = refresh.disabled = false; }
+  });
+
+  async function loadSchedulingSettings() {
+    const canRead = ['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'].includes(user.role);
+    if (!canRead) return;
+    try {
+      const [daysResult, templatesResult, exceptionsResult] = await Promise.all([
+        api('/api/scheduling-config/operating-days'),
+        api('/api/scheduling-config/templates'),
+        api('/api/scheduling-config/calendar-exceptions?from=' + encodeURIComponent(schoolDateManila()) + '&to=' + encodeURIComponent(new Date(Date.now() + 365 * 86400000).toISOString().slice(0,10)))
+      ]);
+      schoolOperatingDays = daysResult.days || [];
+      timetableTemplates = templatesResult.templates || [];
+      renderCalendarExceptions(exceptionsResult.exceptions || []);
+      if(['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role))void loadLinkedPrincipalMemos();
+      const exceptionScheduleSelect = $('calendarExceptionSchedules');
+      if (exceptionScheduleSelect) exceptionScheduleSelect.innerHTML = periods.map(period => '<option value="' + esc(period.periodId) + '">' + esc(period.gradeLevel + ' · ' + (period.section || 'All sections') + ' · ' + (period.subjectName || period.periodName)) + '</option>').join('');
+      const dayMap = new Map(schoolOperatingDays.map(day => [Number(day.weekday), Boolean(day.isOperatingDay)]));
+      document.querySelectorAll('#operatingDayChoices input[type="checkbox"]').forEach(input => {
+        input.checked = dayMap.has(Number(input.value)) ? dayMap.get(Number(input.value)) : Number(input.value)>=1 && Number(input.value)<=5;
+      });
+      const configuredDays = schoolOperatingDays.filter(day=>day.isOperatingDay).map(day=>Number(day.weekday));
+      document.querySelectorAll('#scheduleWeekdayChoices input[type="checkbox"]').forEach(input => {
+        input.checked = configuredDays.length ? configuredDays.includes(Number(input.value)) : Number(input.value)>=1 && Number(input.value)<=5;
+      });
+      populateSavedTimetableChoices();
+      if ($('scheduleForm') && !$('scheduleForm').hidden) {
+        $('scheduleFormFeedback').textContent = 'Timetable options refreshed from the saved school settings.';
+      }
+      const list = $('timetableTemplateList');
+      const archiveList = $('timetableArchiveList');
+      const renderTemplate = (template, archived = false) =>
+        '<div class="timetable-saved-template"><strong>' + esc(template.name) + '</strong>' +
+        (archived ? '<span class="timetable-archive-status">Archived · can be restored</span>' : '') +
+        '<small>' + esc(template.shiftCode) + '</small>' +
+        '<ul>' + (template.periods || []).map(p => '<li>' + esc(p.label) + ' · ' + esc(p.startTime) + '–' + esc(p.endTime) + ' (' + esc(p.blockType) + ')</li>').join('') + '</ul>' +
+        (user.role === 'SCHOOL_ADMIN'
+          ? '<div class="form-actions timetable-template-actions">' +
+            (archived
+              ? '<button type="button" class="primary-button compact-button" data-template-restore="' + esc(template.templateId) + '">Restore</button>'
+              : '<button type="button" class="outline-button compact-button" data-template-edit="' + esc(template.templateId) + '">Edit</button>' +
+                '<button type="button" class="outline-button compact-button" data-template-duplicate="' + esc(template.templateId) + '">Duplicate</button>' +
+                '<button type="button" class="outline-button compact-button" data-template-archive="' + esc(template.templateId) + '">Archive</button>') +
+            '<button type="button" class="outline-button compact-button timetable-delete-action" data-template-delete="' + esc(template.templateId) + '">Delete permanently</button></div>'
+          : '') + '</div>';
+      const activeTemplates = timetableTemplates.filter(t => t.active);
+      const archivedTemplates = timetableTemplates.filter(t => !t.active);
+      if (list) list.innerHTML = '<div class="timetable-list-heading"><strong>Active timetable templates</strong><small>Available when creating new class schedules</small></div>' +
+        (activeTemplates.length
+          ? '<div class="timetable-template-chips">' + activeTemplates.map(t => renderTemplate(t)).join('') + '</div>'
+          : '<p>No active templates. Create one or restore a template from the archive.</p>');
+      if (archiveList) archiveList.innerHTML = '<div class="timetable-list-heading"><strong>Archived timetable templates</strong><small>Stored for future reuse. Archived templates are not offered for new schedules.</small></div>' +
+        (archivedTemplates.length
+          ? '<div class="timetable-template-chips">' + archivedTemplates.map(t => renderTemplate(t, true)).join('') + '</div>'
+          : '<p>No archived timetable templates.</p>');
+    } catch (error) {
+      console.warn('Scheduling settings could not be loaded:', error.message);
+      if ($('operatingDaysFeedback')) { $('operatingDaysFeedback').textContent = 'Unable to load settings. Check your connection and refresh before editing. ' + error.message; $('operatingDaysFeedback').classList.add('error'); }
+    }
+  }
+
+  let linkedPrincipalMemos=[];
+  function fillPrincipalMemoChoices(){
+    const calendar=$('calendarMemoId'),dated=$('adjustmentMemoId');
+    const date=$('calendarExceptionDate')?.value||'';
+    const from=$('adjustmentStartDate')?.value||'',to=$('adjustmentEndDate')?.value||from;
+    if(calendar){
+      const previous=calendar.value;
+      const eligible=linkedPrincipalMemos.filter(m=>m.category==='CLASS_SUSPENSION'&&m.audience==='ALL_USERS'&&
+        date&&m.effectiveDate&&m.effectiveDate<=date&&m.endDate>=date);
+      calendar.innerHTML='<option value="">Select the published class-suspension notice</option>'+
+        eligible.map(m=>'<option value="'+esc(m.memoId)+'">'+esc(m.title+' ('+m.effectiveDate+'–'+m.endDate+')')+'</option>').join('');
+      if(eligible.some(m=>m.memoId===previous))calendar.value=previous;
+    }
+    if(dated){
+      const previous=dated.value;
+      const eligible=linkedPrincipalMemos.filter(m=>from&&to&&m.effectiveDate&&m.effectiveDate<=from&&m.endDate>=to);
+      dated.innerHTML='<option value="">No memorandum link</option>'+
+        eligible.map(m=>'<option value="'+esc(m.memoId)+'">'+esc(m.title+' ('+m.effectiveDate+'–'+m.endDate+')')+'</option>').join('');
+      if(eligible.some(m=>m.memoId===previous))dated.value=previous;
+    }
+  }
+  async function loadLinkedPrincipalMemos(){
+    try{
+      const response=await api('/api/school-memos?limit=50');
+      linkedPrincipalMemos=(response.memoranda||[]).filter(m=>m.effectiveDate&&m.endDate);
+      fillPrincipalMemoChoices();
+    }catch(error){
+      linkedPrincipalMemos=[];fillPrincipalMemoChoices();
+      console.warn('Principal memorandum links unavailable:',error.message);
+    }
+  }
+  function renderCalendarExceptions(items) {
+    calendarExceptionItems = Array.isArray(items) ? items : [];
+    const host=$('calendarExceptionList'); if(!host)return;
+    const labels={CLOSED:'Closed',OPEN:'Additional operating day',SPECIAL_CLASS:'Special classes',SHORTENED_DAY:'Shortened day',CLASS_SUSPENSION:'Class suspension (learners only)'};
+    host.innerHTML='<strong>Saved calendar dates</strong>'+(items.length?'<div class="timetable-template-chips">'+items.map(item=>
+      '<span><b>'+esc(item.date)+' · '+esc(item.title)+'</b><small>'+esc(labels[item.type]||item.type)+(item.dismissalTime?' · Dismissal '+esc(item.dismissalTime):'')+
+      (item.suspensionTime?' · Begins '+esc(item.suspensionTime):item.type==='CLASS_SUSPENSION'?' · Full day':'')+
+      (item.memoTitle?' · Memo: '+esc(item.memoTitle):'')+
+      (item.schedules?.length?' · '+item.schedules.length+' selected schedule(s)':'')+'</small>'+
+      (user.role==='SCHOOL_ADMIN'?'<span class="calendar-exception-actions"><button type="button" class="secondary-button compact-button" data-edit-calendar-exception="'+esc(item.exceptionId)+'">Edit</button><button type="button" class="secondary-button compact-button" data-delete-calendar-exception="'+esc(item.exceptionId)+'">Delete</button></span>':'')+'</span>'
+    ).join('')+'</div>':'<p>No upcoming calendar exceptions have been saved.</p>');
+  }
+  async function refreshCalendarExceptions() {
+    const from=schoolDateManila(),to=new Date(Date.now()+365*86400000).toISOString().slice(0,10);
+    const result=await api('/api/scheduling-config/calendar-exceptions?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
+    renderCalendarExceptions(result.exceptions||[]);
+  }
+  function updateCalendarExceptionFields() {
+    const type=$('calendarExceptionType')?.value;
+    if($('calendarDismissalWrap'))$('calendarDismissalWrap').hidden=type!=='SHORTENED_DAY';
+    if($('calendarSuspensionWrap'))$('calendarSuspensionWrap').hidden=type!=='CLASS_SUSPENSION';
+    if($('calendarMemoWrap'))$('calendarMemoWrap').hidden=type!=='CLASS_SUSPENSION';
+    if($('calendarMemoId'))$('calendarMemoId').required=type==='CLASS_SUSPENSION';
+    if($('calendarSchedulesWrap'))$('calendarSchedulesWrap').hidden=!['OPEN','SPECIAL_CLASS'].includes(type);
+    if($('calendarDismissalTime'))$('calendarDismissalTime').required=type==='SHORTENED_DAY';
+    if($('calendarExceptionSchedules'))$('calendarExceptionSchedules').required=['OPEN','SPECIAL_CLASS'].includes(type);
+    fillPrincipalMemoChoices();
+  }
+
+  function formatScheduleDays(weekdays) {
+    const names=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    return Array.isArray(weekdays)&&weekdays.length ? weekdays.map(day=>names[Number(day)]).filter(Boolean).join(', ') : 'Mon–Fri';
+  }
+
+  function selectedScheduleWeekdays() {
+    return Array.from(document.querySelectorAll('#scheduleWeekdayChoices input[type="checkbox"]:checked'))
+      .map(input => Number(input.value)).filter(day => Number.isInteger(day) && day>=0 && day<=6);
+  }
+
+  function populateSavedTimetableChoices() {
+    const selector = $('scheduleTemplate');
+    if (!selector) return;
+    const previous = selector.value;
+    const wasCustom = !previous;
+    selector.innerHTML = (user.role==='DEPARTMENT_HEAD'?'<option value="">Select school timetable</option>':'<option value="">Custom time</option>') +
+      timetableTemplates.filter(item => item.active).map(item =>
+        '<option value="' + esc(item.templateId) + '">' + esc(item.name + ' (' + item.shiftCode + ')') + '</option>'
+      ).join('');
+    selector.value = Array.from(selector.options).some(option => option.value === previous) ? previous : '';
+    if(user.role==='DEPARTMENT_HEAD'&&!selector.value)selector.value=String(timetableTemplates.find(t=>t.active)?.templateId||'');
+    if (wasCustom && !selector.value) selector.dataset.lastTemplate = '';
+    populateSavedTemplateBlocks();
+  }
+
+  function suggestScheduleLabel(suggestion) {
+    const input=$('periodName');if(!input)return;
+    const previous=input.dataset.suggestedLabel||'';
+    if(!input.value.trim()||(previous&&input.value.trim()===previous))input.value=suggestion;
+    input.dataset.suggestedLabel=suggestion;
+  }
+  function scheduleClockLabel(v) {
+    const match=/^([01]\d|2[0-3]):([0-5]\d)/.exec(v||'');if(!match)return '—';
+    const hour=Number(match[1]);return (hour%12||12)+':'+match[2]+(hour>=12?' PM':' AM');
+  }
+  function updateScheduleReview() {
+    const start=$('startTime')?.value||'',end=$('endTime')?.value||'';
+    if($('schedulePreviewStart'))$('schedulePreviewStart').textContent=scheduleClockLabel(start);
+    if($('schedulePreviewEnd'))$('schedulePreviewEnd').textContent=scheduleClockLabel(end);
+    const duration=templateMinutes(end)-templateMinutes(start);
+    if($('schedulePreviewDuration'))$('schedulePreviewDuration').textContent=Number.isFinite(duration)&&duration>0?duration+' min':'—';
+    const review=$('scheduleReviewSummary');if(!review)return;
+    const days=selectedScheduleWeekdays();
+    const dept=user?.role==='DEPARTMENT_HEAD';
+    if($('scheduleDaysCount'))$('scheduleDaysCount').textContent=days.length+' '+(days.length===1?'day':'days')+' selected';
+    const grade=$('periodGrade')?.value||'',section=$('periodSection')?.value||'';
+    const subject=$('periodSubject')?.value||'',label=$('periodName')?.value?.trim()||'';
+    const subjectName=subject?$('periodSubject')?.selectedOptions[0]?.textContent?.trim()||'Subject':'Select subject';
+    const teacherId=$('periodTeacher')?.value||'';
+    const teacherName=teacherId?$('periodTeacher')?.selectedOptions[0]?.textContent?.trim()||'Teacher':'Teacher unassigned';
+    const room=$('periodClassroom')?.value?.trim()||'No room assigned';
+    const approved=Boolean($('scheduleTemplate')?.value&&$('scheduleTemplatePeriod')?.value&&
+      Number.isFinite(duration)&&duration>0);
+    if(dept){
+      const steps=[
+        {ready:Boolean(grade&&section),name:'a section'},
+        {ready:Boolean(subject),name:'a subject'},
+        {ready:approved,name:'an approved timetable period'},
+        {ready:Boolean(label),name:'a schedule label'},
+        {ready:days.length>0,name:'meeting days'}
+      ];
+      const complete=steps.filter(step=>step.ready).length;
+      if($('scheduleReadinessCount'))$('scheduleReadinessCount').textContent=complete+' of 5 ready';
+      if($('scheduleReadinessText'))$('scheduleReadinessText').textContent=complete===5?'Ready to save':'Complete your department class';
+      if($('scheduleReadinessBar'))$('scheduleReadinessBar').setAttribute('aria-valuenow',String(complete));
+      if($('scheduleReadinessFill'))$('scheduleReadinessFill').style.width=(complete*20)+'%';
+      if($('scheduleReadinessHint'))$('scheduleReadinessHint').textContent=complete===5
+        ? 'All required details are present. Conflicts are checked when saving.'
+        : 'Next: choose '+steps.find(step=>!step.ready)?.name+'.';
+      review.textContent=[
+        grade&&section?grade+' · '+section:'Choose grade and section',
+        subjectName,
+        label||'Schedule label missing',
+        approved?scheduleClockLabel(start)+' – '+scheduleClockLabel(end):'Select approved period',
+        days.length?formatScheduleDays(days):'Select meeting days',
+        room,
+        'Subject Teacher: '+teacherName,
+        'Class Adviser: '+($('scheduleClassAdviserName')?.dataset.adviserName||'Not assigned / not loaded')
+      ].join('  •  ');
+    } else {
+      review.textContent=[
+        label||'Choose schedule label',
+        (grade||'Grade')+' · '+(section||'Choose section'),
+        subjectName,
+        start&&end?scheduleClockLabel(start)+' – '+scheduleClockLabel(end):'Choose time block',
+        formatScheduleDays(days)
+      ].join(' • ');
+    }
+  }
+  function populateSavedTemplateBlocks() {
+    const selector=$('scheduleTemplate'),select=$('scheduleTemplatePeriod');
+    if(!selector||!select)return;
+    const template=timetableTemplates.find(t=>t.active&&String(t.templateId)===selector.value);
+    const templateChanged=(selector.dataset.lastTemplate||'')!==selector.value;
+    const previous=templateChanged?'':select.value;
+    const blocks=(template?.periods||[]).filter(p=>!['BREAK','LUNCH'].includes(p.blockType));
+    select.innerHTML=template?'<option value="">Choose a time block</option>'+blocks.map(p=>
+      '<option value="'+esc(template.templateId+'|'+p.templatePeriodId)+'">'+esc(p.label+' · '+p.startTime+'–'+p.endTime)+'</option>').join('')
+      :'<option value="">Custom start and end times</option>';
+    select.disabled=!template||!blocks.length;
+    if(previous&&Array.from(select.options).some(option=>option.value===previous))select.value=previous;
+    selector.dataset.lastTemplate=selector.value;
+    $('periodName').readOnly=false;
+    $('startTime').readOnly=Boolean(template)||user.role==='DEPARTMENT_HEAD';
+    $('endTime').readOnly=Boolean(template)||user.role==='DEPARTMENT_HEAD';
+    if(!template){
+      suggestScheduleLabel('');
+      $('startTime').value=user.role==='DEPARTMENT_HEAD'?'':($('startTime').value||'07:30');
+      $('endTime').value=user.role==='DEPARTMENT_HEAD'?'':($('endTime').value||'08:30');
+      $('scheduleFormFeedback').textContent=user.role==='DEPARTMENT_HEAD'?'Ask School Admin to publish an active school timetable.':'Custom time: enter your own label and start/end times.';
+    }else if(select.value){applyTemplatePeriodSelection();return;}
+    else{
+      suggestScheduleLabel('');$('startTime').value='';$('endTime').value='';
+      $('scheduleFormFeedback').textContent=blocks.length?'Choose a saved time block to fill the times.':'This template has no instructional blocks.';
+    }
+    updateScheduleReview();
+  }
+  function applyTemplatePeriodSelection() {
+    const raw=$('scheduleTemplatePeriod')?.value||'';
+    if(!raw){
+      if($('scheduleTemplate')?.value){suggestScheduleLabel('');$('startTime').value='';$('endTime').value='';}
+      updateScheduleReview();return;
+    }
+    const [templateId,periodId]=raw.split('|');
+    const template=timetableTemplates.find(t=>String(t.templateId)===templateId&&t.active);
+    const period=template?.periods?.find(p=>String(p.templatePeriodId)===periodId&&!['BREAK','LUNCH'].includes(p.blockType));
+    if(!period)return;
+    suggestScheduleLabel(period.label);
+    $('startTime').value=period.startTime;$('endTime').value=period.endTime;
+    const type=$('scheduleActivityType');
+    if(type&&['ADVISORY','HOMEROOM'].includes(period.blockType)&&type.value==='CLASS')type.value='ADVISORY';
+    $('scheduleFormFeedback').textContent='Using '+template.name+' · '+period.label+'. Your custom label will be preserved.';
+    updateScheduleReview();
+  }
+  function resetScheduleTimeSelection() {
+    if($('scheduleTemplate')){$('scheduleTemplate').value='';$('scheduleTemplate').dataset.lastTemplate='';}
+    if($('periodName')){$('periodName').value='';$('periodName').dataset.suggestedLabel='';}
+    if($('startTime'))$('startTime').value='07:30';
+    if($('endTime'))$('endTime').value='08:30';
+    if(user.role==='DEPARTMENT_HEAD')populateSavedTimetableChoices();
+    else populateSavedTemplateBlocks();
+  }
+
+  function templateMinutes(value) {
+    if (!/^\d{2}:\d{2}$/.test(value || '')) return NaN;
+    const parts = value.split(':').map(Number);
+    if (parts[0] > 23 || parts[1] > 59) return NaN;
+    return parts[0] * 60 + parts[1];
+  }
+
+  function templateClock(minutes) {
+    return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+  }
+
+  function updateTemplateBlockSummary() {
+    const host = $('templateBlockRows');
+    const status = $('templateBlockSummary');
+    if (!host || !status) return;
+    const rows = Array.from(host.children);
+    const blocks = rows.map((row, index) => {
+      const label = row.querySelector('[data-block-label]')?.value.trim() || '';
+      const start = templateMinutes(row.querySelector('[data-block-start]')?.value);
+      const end = templateMinutes(row.querySelector('[data-block-end]')?.value);
+      row.querySelector('[data-block-number]').textContent = String(index + 1).padStart(2, '0');
+      row.querySelector('[data-remove-block]').setAttribute('aria-label', 'Remove block ' + (index + 1) + (label ? ': ' + label : ''));
+      const valid = label && Number.isFinite(start) && Number.isFinite(end) && end > start;
+      row.classList.toggle('is-invalid', !valid);
+      row.querySelector('[data-block-duration]').textContent = valid ? (end - start) + ' min' : 'Check time';
+      return { row, start, end, valid };
+    });
+    const ordered = [...blocks].filter(block => block.valid).sort((a, b) => a.start - b.start);
+    let overlaps = 0;
+    for (let i = 1; i < ordered.length; i++) {
+      if (ordered[i].start < ordered[i - 1].end) {
+        ordered[i].row.classList.add('is-invalid');
+        ordered[i - 1].row.classList.add('is-invalid');
+        overlaps++;
+      }
+    }
+    rows.forEach(row => {
+      row.querySelectorAll('[data-block-start],[data-block-end]').forEach(field => {
+        field.setAttribute('aria-invalid', String(row.classList.contains('is-invalid')));
+      });
+    });
+    const outOfOrder = blocks.some((block, index) => index > 0 && Number.isFinite(block.start) && Number.isFinite(blocks[index - 1].start) && block.start < blocks[index - 1].start);
+    const validTimes = ordered.length;
+    const firstTime = validTimes ? templateClock(ordered[0].start) : '';
+    const lastTime = validTimes ? templateClock(Math.max(...ordered.map(block => block.end))) : '';
+    const invalid = blocks.some(block => !block.valid);
+    status.classList.toggle('has-warning', Boolean(invalid || overlaps || outOfOrder));
+    status.textContent = rows.length + (rows.length === 1 ? ' block' : ' blocks') +
+      (firstTime && lastTime ? ' · ' + firstTime + '–' + lastTime : '') +
+      (overlaps ? ' · Overlapping times' : invalid ? ' · Check highlighted blocks' : outOfOrder ? ' · Sort by time' : '');
+  }
+
+  function addTemplateBlock(type = 'CLASS') {
+    const host = $('templateBlockRows');
+    if (!host || host.children.length >= 100) return;
+    const previousEnd = host.lastElementChild?.querySelector('[data-block-end]')?.value || '07:30';
+    const duration = type === 'BREAK' ? 15 : type === 'LUNCH' ? 45 : 60;
+    const startMinutes = templateMinutes(previousEnd);
+    const validStart = Number.isFinite(startMinutes) && startMinutes + duration < 1440 ? startMinutes : 450;
+    const row = document.createElement('div');
+    row.className = 'template-block-row';
+    row.setAttribute('role', 'group');
+    row.innerHTML = '<span class="template-row-index" data-block-number></span>' +
+      '<label class="template-block-name"><span class="template-mobile-label">Period / activity</span><input data-block-label required maxlength="80" placeholder="e.g. Period 1"></label>' +
+      '<label class="template-block-kind"><span class="template-mobile-label">Type</span><select data-block-type><option value="CLASS">Class</option><option value="BREAK">Break</option><option value="LUNCH">Lunch</option><option value="HOMEROOM">Homeroom</option><option value="ADVISORY">Advisory</option><option value="OTHER">Other</option></select></label>' +
+      '<label class="template-block-start"><span class="template-mobile-label">Start</span><input data-block-start type="time" required step="60"></label>' +
+      '<label class="template-block-end"><span class="template-mobile-label">End</span><input data-block-end type="time" required step="60"><small class="template-row-duration" data-block-duration></small></label>' +
+      '<button type="button" class="template-remove-button" data-remove-block title="Remove block" aria-label="Remove block">×</button>';
+    row.querySelector('[data-block-type]').value = type;
+    row.querySelector('[data-block-label]').value = type === 'BREAK' ? 'Morning break' : type === 'LUNCH' ? 'Lunch' : 'Period ' + (host.children.length + 1);
+    row.querySelector('[data-block-start]').value = templateClock(validStart);
+    row.querySelector('[data-block-end]').value = templateClock(validStart + duration);
+    row.querySelector('[data-remove-block]').addEventListener('click', () => {
+      row.remove();
+      if (!host.children.length) addTemplateBlock();
+      updateTemplateBlockSummary();
+    });
+    host.append(row);
+    updateTemplateBlockSummary();
+  }
+
+  function wireSchedulingSettingsForms() {
+    addTemplateBlock();
+    $('addTemplateBlock')?.addEventListener('click', () => {
+      addTemplateBlock();
+      $('templateBlockRows').lastElementChild?.querySelector('[data-block-label]')?.focus();
+    });
+    document.querySelectorAll('#timetableTemplateForm [data-add-template-type]').forEach(button => {
+      button.addEventListener('click', () => {
+        addTemplateBlock(button.dataset.addTemplateType);
+        $('templateBlockRows').lastElementChild?.querySelector('[data-block-label]')?.focus();
+      });
+    });
+    $('sortTemplateBlocks')?.addEventListener('click', () => {
+      const host = $('templateBlockRows');
+      const sorted = [...host.children].sort((left, right) => 
+        (left.querySelector('[data-block-start]').value || '').localeCompare(right.querySelector('[data-block-start]').value || ''));
+      host.append(...sorted);
+      updateTemplateBlockSummary();
+      $('templateFeedback').textContent = 'Blocks sorted by start time.';
+    });
+    $('templateBlockRows')?.addEventListener('input', updateTemplateBlockSummary);
+    $('templateBlockRows')?.addEventListener('change', updateTemplateBlockSummary);
+    $('cancelTemplateEdit')?.addEventListener('click',()=>{
+      delete $('timetableTemplateForm').dataset.editingId;
+      $('timetableTemplateForm').reset();$('templateBlockRows').replaceChildren();addTemplateBlock();updateTemplateBlockSummary();
+      $('saveTemplateButton').textContent='Save template';$('cancelTemplateEdit').hidden=true;
+      $('templateFeedback').textContent='Edit cancelled.';
+    });
+    const handleTemplateAction = async event => {
+      const button=event.target.closest('button[data-template-edit],button[data-template-duplicate],button[data-template-archive],button[data-template-restore],button[data-template-delete]');
+      if(!button||user.role!=='SCHOOL_ADMIN')return;
+      const id=button.dataset.templateEdit||button.dataset.templateDuplicate||button.dataset.templateArchive||button.dataset.templateRestore||button.dataset.templateDelete;
+      const template=timetableTemplates.find(t=>String(t.templateId)===String(id));
+      if(!template)return;
+      if(button.dataset.templateArchive || button.dataset.templateRestore || button.dataset.templateDelete) {
+        const action = button.dataset.templateArchive ? 'archive' : button.dataset.templateRestore ? 'restore' : 'delete';
+        if(action === 'archive' && !await AppDialog.confirm('Archive "' + template.name + '"? It will be hidden from new schedules but kept for future restoration and historical records.', { title: 'Archive timetable template', confirmText: 'Archive' })) return;
+        if(action === 'delete') {
+          if(!await AppDialog.confirm('Permanently delete "' + template.name + '"? This cannot be undone. Templates referenced by class schedules cannot be deleted.', { title: 'Delete timetable template', confirmText: 'Continue', variant: 'danger' })) return;
+          if(await AppDialog.prompt('Type DELETE to permanently remove this unused timetable template.', '', { title: 'Confirm template deletion', confirmText: 'Delete template', variant: 'danger' }) !== 'DELETE') return;
+        }
+        button.disabled=true;
+        try {
+          const endpoint='/api/scheduling-config/templates/'+encodeURIComponent(id);
+          const result=await api(endpoint+(action === 'delete' ? '' : '/'+action),{method:action === 'delete' ? 'DELETE' : 'PATCH'});
+          await loadSchedulingSettings();
+          showToast('Template '+result.action+'.');
+        }catch(error){button.disabled=false;showToast(error.message,true);}
+        return;
+      }
+      $('templateName').value=template.name+(button.dataset.templateDuplicate?' (copy)':'');
+      $('templateShift').value=template.shiftCode;
+      $('templateBlockRows').replaceChildren();
+      (template.periods||[]).forEach(p=>{
+        addTemplateBlock();
+        const row=$('templateBlockRows').lastElementChild;
+        row.querySelector('[data-block-label]').value=p.label;
+        row.querySelector('[data-block-type]').value=p.blockType;
+        row.querySelector('[data-block-start]').value=p.startTime;
+        row.querySelector('[data-block-end]').value=p.endTime;
+      });
+      updateTemplateBlockSummary();
+      if(button.dataset.templateEdit){
+        $('timetableTemplateForm').dataset.editingId=id;
+        $('saveTemplateButton').textContent='Save changes';
+        $('cancelTemplateEdit').hidden=false;
+      }else{
+        delete $('timetableTemplateForm').dataset.editingId;
+        $('saveTemplateButton').textContent='Save duplicate';
+        $('cancelTemplateEdit').hidden=false;
+      }
+      $('timetableTemplateForm').scrollIntoView({behavior:'smooth',block:'start'});
+      $('templateName').focus({preventScroll:true});
+    };
+    $('timetableTemplateList')?.addEventListener('click',handleTemplateAction);
+    $('timetableArchiveList')?.addEventListener('click',handleTemplateAction);
+    $('operatingDaysForm')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
+      const feedback = $('operatingDaysFeedback');
+      const days = Array.from({length:7},(_,weekday)=>({weekday,isOperatingDay:Boolean(document.querySelector('#operatingDayChoices input[value="' + weekday + '"]')?.checked)}));
+      if (!days.some(day=>day.isOperatingDay)) { feedback.textContent='Select at least one operating day.'; return; }
+      if (submitBtn) submitBtn.disabled = true;
+      feedback.textContent='Saving…';
+      try { await api('/api/scheduling-config/operating-days',{method:'PUT',body:JSON.stringify({days})}); schoolOperatingDays=days;
+        document.querySelectorAll('#scheduleWeekdayChoices input[type="checkbox"]').forEach(input=>{input.checked=days.some(day=>day.isOperatingDay&&Number(day.weekday)===Number(input.value));});
+        renderWeeklyTimetable();
+        feedback.textContent='Operating days saved.'; }
+      catch(error){feedback.textContent=error.message;}
+      finally { if (submitBtn) submitBtn.disabled = false; }
+    });
+    $('timetableTemplateForm')?.addEventListener('submit', async event => {
+      event.preventDefault();
+      const submitBtn = $('saveTemplateButton') || event.currentTarget.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
+      const feedback=$('templateFeedback');
+      const periods = [...$('templateBlockRows').children].map((row,index) => ({
+        order:index+1, label:row.querySelector('[data-block-label]').value.trim(),
+        startTime:row.querySelector('[data-block-start]').value,
+        endTime:row.querySelector('[data-block-end]').value,
+        blockType:row.querySelector('[data-block-type]').value
+      })).sort((a,b) => a.startTime.localeCompare(b.startTime));
+      for (let i=0;i<periods.length;i++) {
+        const block=periods[i]; block.order=i+1;
+        if (!block.label || !block.startTime || !block.endTime || block.endTime<=block.startTime) {
+          feedback.textContent='Each block needs a label and an end time later than its start.'; return;
+        }
+        if (i && block.startTime<periods[i-1].endTime) {
+          feedback.textContent=block.label+' overlaps '+periods[i-1].label+'. Adjust their times.'; return;
+        }
+      }
+      if (submitBtn) submitBtn.disabled = true;
+      feedback.textContent='Saving template…';
+      try {
+        const editingId = $('timetableTemplateForm').dataset.editingId;
+        await api('/api/scheduling-config/templates' + (editingId ? '/' + encodeURIComponent(editingId) : ''),{method:editingId?'PUT':'POST',body:JSON.stringify({name:$('templateName').value.trim(),shiftCode:$('templateShift').value,periods})});
+        delete $('timetableTemplateForm').dataset.editingId;
+        $('saveTemplateButton').textContent = 'Save template';
+        $('cancelTemplateEdit').hidden = true;
+        $('timetableTemplateForm').reset(); $('templateBlockRows').replaceChildren(); addTemplateBlock(); await loadSchedulingSettings(); feedback.textContent='Template saved.';
+      } catch(error){feedback.textContent=error.message;}
+      finally { if (submitBtn) submitBtn.disabled = false; }
+    });
+    $('cancelCalendarExceptionEdit')?.addEventListener('click',()=>{
+      $('calendarExceptionForm').reset();
+      $('calendarExceptionForm').dataset.editing='false';
+      delete $('calendarExceptionForm').dataset.exceptionId;
+      const saveButton=$('calendarExceptionForm').querySelector('button[type="submit"]');
+      if(saveButton)saveButton.textContent='Save calendar date';
+      $('cancelCalendarExceptionEdit').hidden=true;
+      $('calendarExceptionFeedback').textContent='Edit cancelled.';
+      updateCalendarExceptionFields();
+    });
+    $('calendarExceptionType')?.addEventListener('change',updateCalendarExceptionFields);
+    $('calendarExceptionDate')?.addEventListener('change',fillPrincipalMemoChoices);
+    updateCalendarExceptionFields();
+    $('calendarExceptionForm')?.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const saveButton=event.currentTarget.querySelector('button[type="submit"]');
+      if(saveButton?.disabled)return;
+      if(saveButton)saveButton.disabled=true;
+      const feedback=$('calendarExceptionFeedback');feedback.textContent='Saving…';
+      try{
+        const type=$('calendarExceptionType').value;
+        const periodIds=Array.from($('calendarExceptionSchedules')?.selectedOptions||[]).map(option=>option.value);
+        await api('/api/scheduling-config/calendar-exceptions',{method:'POST',body:JSON.stringify({
+          date:$('calendarExceptionDate').value,title:$('calendarExceptionTitle').value.trim(),type,
+          exceptionId:$('calendarExceptionForm').dataset.exceptionId||null,
+          dismissalTime:type==='SHORTENED_DAY'?$('calendarDismissalTime').value:null,
+          suspensionTime:type==='CLASS_SUSPENSION'?$('calendarSuspensionTime').value||null:null,
+          memoId:type==='CLASS_SUSPENSION'?$('calendarMemoId').value||null:null,
+          periodIds,notes:$('calendarExceptionNotes').value.trim()||null
+        })});
+        $('calendarExceptionForm').reset();
+        $('calendarExceptionForm').dataset.editing='false';
+        delete $('calendarExceptionForm').dataset.exceptionId;
+        if(saveButton)saveButton.textContent='Save calendar date';
+        $('cancelCalendarExceptionEdit')?.setAttribute('hidden','');
+        updateCalendarExceptionFields();
+        feedback.textContent='Calendar date saved.';
+        const refreshed = await Promise.allSettled([refreshCalendarExceptions(),loadScheduleAdjustments()]);
+        if (refreshed[0].status === 'rejected') feedback.textContent='Calendar date saved. Reload to refresh the calendar list.';
+      }catch(error){feedback.textContent=error.message;}
+      finally{if(saveButton)saveButton.disabled=false;}
+    });
+    $('calendarExceptionList')?.addEventListener('click',async event=>{
+      const editButton=event.target.closest('[data-edit-calendar-exception]');
+      if(editButton){
+        const item=calendarExceptionItems.find(entry=>String(entry.exceptionId)===editButton.dataset.editCalendarException);
+        if(!item)return;
+        $('calendarExceptionDate').value=item.date;
+        $('calendarExceptionTitle').value=item.title||'';
+        $('calendarExceptionType').value=item.type;
+        $('calendarDismissalTime').value=item.dismissalTime||'';
+        $('calendarSuspensionTime').value=item.suspensionTime||'';
+        fillPrincipalMemoChoices();
+        $('calendarMemoId').value=item.memoId||'';
+        $('calendarExceptionNotes').value=item.notes||'';
+        const selected=new Set(item.periodIds||[]);
+        Array.from($('calendarExceptionSchedules')?.options||[]).forEach(option=>{option.selected=selected.has(option.value);});
+        $('calendarExceptionForm').dataset.editing='true';
+        $('calendarExceptionForm').dataset.exceptionId=item.exceptionId;
+        const saveButton=$('calendarExceptionForm').querySelector('button[type="submit"]');
+        if(saveButton)saveButton.textContent='Update calendar date';
+        $('cancelCalendarExceptionEdit')?.removeAttribute('hidden');
+        updateCalendarExceptionFields();
+        $('calendarExceptionFeedback').textContent='Editing saved date. Saving will update this date, not create a duplicate.';
+        $('calendarExceptionForm').scrollIntoView({behavior:'smooth',block:'start'});
+        return;
+      }
+      const button=event.target.closest('[data-delete-calendar-exception]');if(!button)return;
+      if(!await AppDialog.confirm('Delete this calendar exception? Attendance records will be preserved.', { title: 'Delete calendar exception', confirmText: 'Delete exception', variant: 'danger' }))return;
+      button.disabled=true;
+      try{await api('/api/scheduling-config/calendar-exceptions/'+encodeURIComponent(button.dataset.deleteCalendarException),{method:'DELETE'});
+        await Promise.all([refreshCalendarExceptions(),loadScheduleAdjustments()]);}
+      catch(error){button.disabled=false;showToast(error.message,true);}
+    });
+    $('scheduleTemplate')?.addEventListener('change',populateSavedTemplateBlocks);
+    $('scheduleTemplatePeriod')?.addEventListener('change',applyTemplatePeriodSelection);
+    $('scheduleApplySchoolDays')?.addEventListener('click',()=>{
+      if(user?.role!=='DEPARTMENT_HEAD')return;
+      const allowed=new Set(schoolOperatingDays.filter(day=>day.isOperatingDay).map(day=>Number(day.weekday)));
+      document.querySelectorAll('#scheduleWeekdayChoices input[type="checkbox"]').forEach(input=>{
+        input.checked=allowed.has(Number(input.value))&&!input.disabled;
+      });
+      updateScheduleReview();
+    });
+    $('scheduleForm')?.addEventListener('input',updateScheduleReview);
+    $('scheduleForm')?.addEventListener('change',updateScheduleReview);
+  }
+
+  wireSchedulingSettingsForms();
+
+  function availableAdjustmentPeriods() {
+    return periods.filter(p=>user.role==='SCHOOL_ADMIN' ||
+      (user.role==='DEPARTMENT_HEAD'&&String(p.scheduleDepartmentId)===String(user.departmentId)));
+  }
+
+  function populateAdjustmentPeriodOptions() {
+    const select=$('adjustmentPeriodId');
+    if(!select)return;
+    const previous=select.value;
+    const options=availableAdjustmentPeriods();
+    select.innerHTML='<option value="">Choose a class schedule</option>'+
+      options.map(p=>'<option value="'+esc(p.periodId)+'">'+
+        esc(p.gradeLevel+' · '+p.section+' · '+p.subjectName+' · '+p.startTime+'–'+p.endTime)+'</option>').join('');
+    if(options.some(p=>String(p.periodId)===previous))select.value=previous;
+    if($('toggleScheduleAdjustmentForm'))$('toggleScheduleAdjustmentForm').hidden=
+      !['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+  }
+
+  function setAdjustmentFields() {
+    const type=$('adjustmentType')?.value;
+    const chosen=periods.find(p=>String(p.periodId)===$('adjustmentPeriodId')?.value);
+    if(!chosen)return;
+    $('adjustmentTeacherWrap').hidden=!['SUBSTITUTE','REPLACE'].includes(type);
+    $('adjustmentSubjectWrap').hidden=type!=='REPLACE';
+    $('adjustmentDepartmentWrap').hidden=type!=='REPLACE'||user.role!=='SCHOOL_ADMIN';
+    $('adjustmentStartWrap').hidden=!['RESCHEDULE','REPLACE'].includes(type);
+    $('adjustmentEndWrap').hidden=!['RESCHEDULE','REPLACE'].includes(type);
+    $('adjustmentRoomWrap').hidden=!['RESCHEDULE','REPLACE'].includes(type);
+    const teacherDept=type==='REPLACE'&&user.role==='SCHOOL_ADMIN'
+      ?$('adjustmentDepartment').value:String(chosen.scheduleDepartmentId||chosen.departmentId||'');
+    const select=$('adjustmentTeacher');
+    const previous=select.value;
+    const eligible=teachers.filter(t=>t.active&&(t.teacherDesignations||[]).includes('SUBJECT_TEACHER')&&
+      String(t.departmentId)===String(teacherDept));
+    select.innerHTML='<option value="">'+(type==='REPLACE'?'Keep existing teacher':'Choose covering teacher')+'</option>'+
+      eligible.map(t=>'<option value="'+esc(t.userId)+'">'+esc(t.displayName)+'</option>').join('');
+    if(eligible.some(t=>t.userId===previous))select.value=previous;
+    if(type==='RESCHEDULE'){
+      if(!$('adjustmentStartTime').value)$('adjustmentStartTime').value=chosen.startTime||'';
+      if(!$('adjustmentEndTime').value)$('adjustmentEndTime').value=chosen.endTime||'';
+    }
+    const descriptions={
+      SUBSTITUTE:'The selected Subject Teacher covers this class on the specified date(s). The permanent teacher returns automatically afterward.',
+      REPLACE:'This class meets as a different subject on the specified date(s). Choose a replacement department, subject and teacher as needed. The original timetable returns afterward.',
+      RESCHEDULE:'Change this class time and/or room for the selected date(s). The normal weekday timetable is untouched.',
+      CANCEL:'This class does not meet on the specified date(s). The following scheduled class days are unaffected.'
+    };
+    $('adjustmentFormDescription').textContent=descriptions[type]||'';
+  }
+
+  async function loadAdjustmentSubjects() {
+    const chosen=periods.find(p=>String(p.periodId)===$('adjustmentPeriodId')?.value);
+    const selector=$('adjustmentDepartment');
+    if(!chosen||!selector)return;
+    const departmentId=user.role==='SCHOOL_ADMIN'
+      ?selector.value:String(chosen.scheduleDepartmentId||chosen.departmentId||'');
+    const subject=$('adjustmentSubject'),previous=subject.value;
+    subject.innerHTML='<option value="">Choose replacement subject</option>';
+    if(!departmentId)return;
+    try{
+      const response=await api('/api/subjects?departmentId='+encodeURIComponent(departmentId));
+      subject.innerHTML='<option value="">Choose replacement subject</option>'+
+        (response.subjects||[]).map(item=>'<option value="'+esc(item.subjectId)+'">'+esc(item.subjectName)+'</option>').join('');
+      if((response.subjects||[]).some(item=>item.subjectId===previous))subject.value=previous;
+    }catch(error){$('scheduleAdjustmentFeedback').textContent=error.message;}
+  }
+
+  function openScheduleAdjustment(periodId,date) {
+    if (!['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user?.role)) return;
+    if (user.role === 'SCHOOL_ADMIN' && $('schedulesView').dataset.scheduleTab !== 'changes') {
+      window.ScheduleWorkspaceUI?.setTab('changes');
+      $('scheduleTabchanges')?.focus({preventScroll:true});
+    }
+    const today=dataSchoolDate(),form=$('scheduleAdjustmentForm');
+    if(!form)return;
+    form.reset();
+    populateAdjustmentPeriodOptions();
+    if(periodId&&[...$('adjustmentPeriodId').options].some(option=>option.value===periodId))
+      $('adjustmentPeriodId').value=periodId;
+    const period=periods.find(p=>String(p.periodId)===$('adjustmentPeriodId').value);
+    const departmentsToShow=departments.filter(d=>d.active!==false);
+    $('adjustmentDepartment').innerHTML='<option value="">Choose department</option>'+
+      departmentsToShow.map(d=>'<option value="'+esc(d.departmentId)+'">'+esc(d.name||d.departmentName)+'</option>').join('');
+    const existing=periodId&&date?scheduleDateOverride(periodId,date):null;
+    if(period)$('adjustmentDepartment').value=existing?.subjectDepartmentId||
+      period.scheduleDepartmentId||period.departmentId||'';
+    $('adjustmentStartDate').min=today;
+    $('adjustmentEndDate').min=today;
+    $('adjustmentStartDate').value=date&&date>=today?date:today;
+    $('adjustmentEndDate').value=$('adjustmentStartDate').value;
+    if(existing) {
+      $('adjustmentType').value=existing.type;
+      $('adjustmentReason').value=existing.reason;
+      $('adjustmentNotes').value=existing.notes||'';
+      fillPrincipalMemoChoices();
+      $('adjustmentMemoId').value=existing.memoId||'';
+      $('adjustmentStartTime').value=existing.startTime||'';
+      $('adjustmentEndTime').value=existing.endTime||'';
+      $('adjustmentRoom').value=existing.classroom||'';
+    }
+    if(!existing)fillPrincipalMemoChoices();
+    $('scheduleAdjustmentFeedback').textContent=existing
+      ?'Editing the saved change for '+existing.date+'. This will replace only that date’s adjustment.'
+      :'Choose a date when the selected class normally meets. Unscheduled days are skipped automatically.';
+    form.hidden=false;
+    setAdjustmentFields();
+    if(existing?.teacherUserId&&[...$('adjustmentTeacher').options].some(o=>o.value===existing.teacherUserId))
+      $('adjustmentTeacher').value=existing.teacherUserId;
+    loadAdjustmentSubjects().then(()=>{
+      if(existing?.subjectId&&[...$('adjustmentSubject').options].some(o=>o.value===existing.subjectId))
+        $('adjustmentSubject').value=existing.subjectId;
+    }).catch(error=>showToast(error.message,true));
+    form.scrollIntoView({behavior:'smooth',block:'start'});
+  }
+
+  function wireScheduleAdjustments() {
+    $('toggleScheduleAdjustmentForm')?.addEventListener('click',()=>openScheduleAdjustment());
+    $('cancelScheduleAdjustment')?.addEventListener('click',()=>{$('scheduleAdjustmentForm').hidden=true;});
+    $('adjustmentPeriodId')?.addEventListener('change',()=>{
+      const p=periods.find(p=>String(p.periodId)===$('adjustmentPeriodId').value);
+      if(p)$('adjustmentDepartment').value=p.scheduleDepartmentId||p.departmentId||'';
+      $('adjustmentStartTime').value='';$('adjustmentEndTime').value='';
+      setAdjustmentFields();loadAdjustmentSubjects().catch(e=>showToast(e.message,true));
+    });
+    $('adjustmentType')?.addEventListener('change',()=>{setAdjustmentFields();});
+    $('adjustmentDepartment')?.addEventListener('change',()=>{
+      setAdjustmentFields();loadAdjustmentSubjects().catch(e=>showToast(e.message,true));
+    });
+    $('adjustmentStartDate')?.addEventListener('change',()=>{
+      $('adjustmentEndDate').min=$('adjustmentStartDate').value||dataSchoolDate();
+      if($('adjustmentEndDate').value<$('adjustmentStartDate').value)
+        $('adjustmentEndDate').value=$('adjustmentStartDate').value;
+      fillPrincipalMemoChoices();
+    });
+    $('adjustmentEndDate')?.addEventListener('change',fillPrincipalMemoChoices);
+    $('scheduleAdjustmentForm')?.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const type=$('adjustmentType').value,periodId=$('adjustmentPeriodId').value;
+      const period=periods.find(p=>String(p.periodId)===periodId);
+      const payload={
+        periodId,type,startDate:$('adjustmentStartDate').value,endDate:$('adjustmentEndDate').value,
+        reason:$('adjustmentReason').value,notes:$('adjustmentNotes').value.trim(),
+        memoId:$('adjustmentMemoId')?.value||null
+      };
+      if(['SUBSTITUTE','REPLACE'].includes(type))payload.teacherUserId=$('adjustmentTeacher').value||null;
+      if(type==='REPLACE')payload.subjectId=$('adjustmentSubject').value||null;
+      if(['RESCHEDULE','REPLACE'].includes(type)){
+        payload.startTime=$('adjustmentStartTime').value||null;
+        payload.endTime=$('adjustmentEndTime').value||null;
+        payload.classroom=$('adjustmentRoom').value.trim()||null;
+      }
+      if(!period||!payload.startDate||!payload.endDate||payload.startDate>payload.endDate||
+        (type==='SUBSTITUTE'&&!payload.teacherUserId)||(type==='REPLACE'&&!payload.subjectId)||
+        (type==='RESCHEDULE'&&(!payload.startTime||!payload.endTime))){
+        $('scheduleAdjustmentFeedback').textContent='Complete the required class, date, subject, teacher and time details.';
+        return;
+      }
+      const summary=(type==='CANCEL'?'Cancel':type==='SUBSTITUTE'?'Arrange coverage for':
+        type==='REPLACE'?'Replace subject for':'Change time for')+' '+
+        period.subjectName+' · '+period.gradeLevel+' · '+period.section+' from '+
+        payload.startDate+' through '+payload.endDate+'. The recurring schedule will not change.';
+      if(!await AppDialog.confirm(summary,{title:'Confirm temporary timetable change',confirmText:'Save dated change'}))return;
+      const button=$('saveScheduleAdjustment');
+      button.disabled=true;$('scheduleAdjustmentFeedback').textContent='Checking daily conflicts and saving…';
+      try{
+        const result=await api('/api/schedule-adjustments',{method:'POST',body:JSON.stringify(payload)});
+        $('scheduleAdjustmentForm').hidden=true;
+        await loadScheduleAdjustments();
+        showToast(result.updated+' class date(s) updated'+(result.skipped?' · '+result.skipped+' non-class date(s) skipped':'')+'. The regular timetable remains intact.');
+      }catch(error){$('scheduleAdjustmentFeedback').textContent=error.message;showToast(error.message,true);}
+      finally{button.disabled=false;}
+    });
+    $('datedScheduleList')?.addEventListener('click',async e=>{
+      const button=e.target.closest('[data-remove-adjustment]');
+      if(!button)return;
+      if(!await AppDialog.confirm('Restore the regular timetable on this date? Previously recorded attendance will not be deleted.',{
+        title:'Restore regular schedule',confirmText:'Restore schedule'}))return;
+      button.disabled=true;
+      try{
+        await api('/api/schedule-adjustments/'+encodeURIComponent(button.dataset.removeAdjustment),{method:'DELETE'});
+        await loadScheduleAdjustments();showToast('Regular schedule restored for the selected date.');
+      }catch(error){button.disabled=false;showToast(error.message,true);}
+    });
+  }
+  wireScheduleAdjustments();
+
+  let gateActivityRequest = 0;
+  async function refreshGateShift() {
+    if (user?.role !== 'GATE_KEEPER') return;
+    const request = ++gateActivityRequest;
+    $('gateShiftSummary').hidden = false;
+    if (schoolWorkspaceOffline()) {
+      $('gateShiftStatus').textContent = 'Offline · review device sync for captures awaiting verification.';
+      window.AttendigoInsights?.draw('gateActivityInsight', {state: 'offline'});
+      return;
+    }
+    try {
+      const data = await api('/api/gate/my-activity');
+      if (request !== gateActivityRequest || schoolWorkspaceOffline()) return;
+      if (!Number.isSafeInteger(data.learnerMovements) || !Number.isSafeInteger(data.staffMovements)) throw Error('Invalid gate totals');
+      const count = data.learnerMovements + data.staffMovements;
+      window.AttendigoInsights?.draw('gateActivityInsight', {
+        state: count ? 'ready' : 'empty',
+        rows: [
+          { label: 'Learner movements', value: data.learnerMovements, tone: 'positive' },
+          { label: 'Staff movements', value: data.staffMovements }
+        ]
+      });
+      $('gateShiftStatus').textContent = data.schoolDate + ' · Philippine time · ' + (count
+        ? data.learnerMovements + ' learner movements and ' + data.staffMovements + ' staff movements accepted'
+        : 'No accepted movements recorded by your account today');
+    } catch {
+      if (request === gateActivityRequest) {
+        $('gateShiftStatus').textContent = 'Your verified gate activity is unavailable.';
+        window.AttendigoInsights?.draw('gateActivityInsight', {state: 'error'});
+      }
+    }
+  }
+  $('gateShiftQueue')?.addEventListener('click', () => $('connectionStatus')?.click());
+  window.addEventListener('offline', () => void refreshGateShift());
+
+  function configureScannerScopeForRole({reset = false} = {}) {
+    const scope = $('scanSetupScope');
+    if (!scope || !user) return;
+    const role = user.role;
+    const gate = role === 'GATE_KEEPER';
+    const subject = role === 'TEACHER' && teacherHas('SUBJECT_TEACHER');
+    const advisory = role === 'TEACHER' && teacherHas('CLASS_ADVISER');
+    const allowed = gate ? ['SCHOOL'] : subject
+      ? advisory ? ['CLASS','ADVISORY'] : ['CLASS']
+      : advisory ? ['ADVISORY'] : [];
+    for (const option of scope.options) {
+      const valid = allowed.includes(option.value);
+      // iPad Safari may retain a hidden <option> as the selected value.
+      // Disable it as well, and assign a valid value explicitly.
+      option.hidden = !valid;
+      option.disabled = !valid;
+    }
+    if (reset || !allowed.includes(scope.value)) scope.value = allowed[0] || '';
+    scope.disabled = allowed.length <= 1;
+    $('scanSetupPeriodWrap').hidden = scope.value !== 'CLASS';
+    const title = $('scanSetupTitle');
+    const description = document.querySelector('#studentScanSetupModal .scan-setup-description');
+    if (gate) {
+      if (title) title.textContent = 'Gate attendance scanner';
+      if (description) description.textContent = 'Verify the registered photo before recording a school-gate arrival or departure.';
+    } else if (subject) {
+      if (title) title.textContent = 'Prepare subject-class attendance scanner';
+      if (description) description.textContent = advisory
+        ? 'Choose your assigned subject class to record learner attendance. Advisory / homeroom attendance remains available as a separate option.'
+        : 'Choose your assigned subject class. QR check-ins are saved to class attendance, not school-gate time-in or time-out.';
+    } else if (advisory) {
+      if (title) title.textContent = 'Prepare advisory attendance scanner';
+      if (description) description.textContent = 'Record attendance for your assigned advisory section, not school-gate time-in or time-out.';
+    }
+  }
+
+  // Get today's server-scoped timetable independently of the selected week in
+  // the Weekly Timetable page. No guesses from a stale iPad dropdown value.
+  const scannerMatcher=()=>window.AttendigoTeacherScannerSchedule;
+  function scannerStatus(message,kind='info'){
+    const node=$('scanScheduleDetection');
+    if(node){node.textContent=message;node.dataset.kind=kind;}
+  }
+  function scannerUpdateStart(){
+    if(user?.role==='TEACHER')$('scanSetupStart').disabled=
+      $('scanSetupScope').value==='CLASS'&&!$('scanSetupPeriod').value;
+  }
+  function scannerSetPeriodChoices(items){
+    const select=$('scanSetupPeriod');
+    select.innerHTML='<option value="">Choose an assigned subject class</option>'+
+      items.map(p=>'<option value="'+esc(p.periodId)+'">'+
+        esc((p.subjectName||p.periodName||'Subject')+' · '+(p.gradeLevel||'')+
+          ' · '+(p.section||'All sections')+' · '+p.startTime+'–'+p.endTime)+
+        '</option>').join('');
+    select.value='';
+    scannerUpdateStart();
+  }
+  async function detectCurrentScannerSchedule(){
+    const lookup=++scannerLookupId;
+    scannerScheduleSnapshot=null;
+    scannerAutoDetected=false;
+    scannerTodayPeriods=null;
+    scannerStatus('Checking the Philippine school clock and your current assigned class…');
+    $('scanSetupStart').disabled=true;
+    const fallback=()=>periods.filter(p=>
+      String(p.assignedTeacherUserId||'')===String(user?.userId||'')&&
+      !['ADVISORY','HOMEROOM','BREAK','LUNCH'].includes(String(p.scheduleType||'').toUpperCase()));
+    try{
+      const matcher=scannerMatcher();
+      if(!matcher)throw new Error('Class timetable detection is unavailable; refresh the page.');
+      const stamp=matcher.schoolNow();
+      if(!stamp)throw new Error('The Philippine school date and time could not be determined.');
+      const date=stamp.date;
+      const [scheduled,dated,calendar,settings]=await Promise.all([
+        api('/api/periods?weekDate='+encodeURIComponent(date)),
+        api('/api/schedule-adjustments?from='+encodeURIComponent(date)+'&to='+encodeURIComponent(date)),
+        api('/api/scheduling-config/calendar-exceptions?from='+encodeURIComponent(date)+'&to='+encodeURIComponent(date)),
+        api('/api/scheduling-config/operating-days')
+      ]);
+      if(lookup!==scannerLookupId||$('studentScanSetupModal').hidden)return;
+      const input={
+        periods:scheduled.periods,adjustments:dated.adjustments,
+        exceptions:calendar.exceptions,operatingDays:settings.days,
+        teacherUserId:user.userId
+      };
+      const result=matcher.resolve(input);
+      scannerScheduleSnapshot=input;
+      scannerTodayPeriods=result.today;
+      scannerSetPeriodChoices(result.today||[]);
+      const now=result.stamp?.time||stamp.time;
+      // Do not override an explicit advisory choice made during the async fetch.
+      if($('scanSetupScope').value!=='CLASS'){
+        scannerAutoDetected=false;
+        scannerStatus('Advisory mode selected. Only your assigned advisory section can be recorded.');
+        scannerUpdateStart();
+        return;
+      }
+      if(result.status==='MATCH'&&result.active.length===1){
+        const current=result.active[0];
+        $('scanSetupPeriod').value=String(current.periodId);
+        scannerAutoDetected=true;
+        scannerStatus('Current subject detected: '+(current.subjectName||current.periodName||'Subject')+
+          ' · '+current.gradeLevel+' · '+(current.section||'All sections')+
+          ' · '+current.startTime+'–'+current.endTime+
+          ' (Philippine time '+now+').','success');
+      }else if(result.status==='AMBIGUOUS'){
+        scannerStatus('More than one assigned class overlaps at '+now+
+          ' Philippine time. Choose the correct class manually.','warning');
+      }else if(result.status==='NO_ACTIVE'){
+        scannerStatus('No class is in progress at '+now+
+          ' Philippine time. Select an assigned class scheduled today if scanning earlier or later.','warning');
+      }else if(['CLOSED','NON_OPERATING','DISMISSED'].includes(result.status)){
+        scannerStatus('School calendar indicates no regular subject class now ('+
+          now+' Philippine time). No subject was selected.','warning');
+      }else{
+        scannerStatus('No subject class is scheduled today ('+now+
+          ' Philippine time). Check the timetable or use authorized advisory attendance.','warning');
+      }
+    }catch(error){
+      if(lookup!==scannerLookupId||$('studentScanSetupModal').hidden)return;
+      // Preserve an explicit manual fallback, but never infer a current class
+      // when any school calendar/timetable endpoint could not be verified.
+      scannerScheduleSnapshot=null;
+      scannerTodayPeriods=null;
+      scannerAutoDetected=false;
+      scannerSetPeriodChoices(fallback());
+      scannerStatus('Current timetable could not be verified: '+error.message+
+        '. Select an assigned subject class manually; none has been auto-detected.','warning');
+    }
+    if(lookup===scannerLookupId&&!$('studentScanSetupModal').hidden)scannerUpdateStart();
+  }
+  function scannerAutoClassStillCurrent(){
+    if(!scannerAutoDetected||!scannerScheduleSnapshot||activeScanScope!=='CLASS')return true;
+    const resolved=scannerMatcher()?.resolve(scannerScheduleSnapshot);
+    return resolved?.status==='MATCH'&&
+      String(resolved.active[0]?.periodId)===String(activeScanPeriodId);
+  }
+
   async function loadSchoolData() {
     const role = user.role;
+    const toolkitRosterOwner = classroomToolkitOwner();
+    classroomToolkitStatus = { loading: true, error: '', offline: false };
+    syncClassroomToolkit();
     if (role === 'GATE_KEEPER') {
       // Gate accounts receive a one-student QR lookup only; no full roster is downloaded.
       students = [];
       periods = [];
       dashboardData = null;
-      if ($('scanSetupScope')) { $('scanSetupScope').value = 'SCHOOL'; $('scanSetupScope').disabled = true; }
-      if ($('scanSetupPeriodWrap')) $('scanSetupPeriodWrap').hidden = true;
+      configureScannerScopeForRole({reset:true});
       if ($('studentRosterPanel')) $('studentRosterPanel').hidden = true;
+      void refreshGateShift();
       return;
     }
 
+    const isSchoolAdmin = role === 'SCHOOL_ADMIN';
     const isDepartmentHead = role === 'DEPARTMENT_HEAD';
-    const base = await Promise.all([
-      api('/api/admin/dashboard'),
-      isDepartmentHead ? Promise.resolve({ students: [] }) : api('/api/students'),
-      role === 'TEACHER' && !teacherHas('SUBJECT_TEACHER') ? Promise.resolve({ periods: [] }) : api('/api/periods')
+    const isSchoolManager = isSchoolAdmin || isDepartmentHead;
+    const canViewClassSchedules = isSchoolManager ||
+      (role === 'TEACHER' && (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')));
+    $('teacherCoverageCard').hidden = !isDepartmentHead;
+    if ($('departmentHeadOverview')) $('departmentHeadOverview').hidden = !isDepartmentHead;
+
+    // Student records are independent of timetable, department, and dashboard APIs.
+    // A failure in any secondary API must not prevent the roster from rendering.
+    let rosterError = null;
+    try {
+      const roster = await api(isSchoolAdmin ? '/api/students?includeInactive=true' : '/api/students');
+      if (!Array.isArray(roster?.students)) throw new Error('The student service returned an invalid roster.');
+      students = roster.students;
+      rosterPhotoCache.clear();
+      // Show real student records immediately, before the slower secondary panels load.
+      renderStudents().catch(error => showToast('Could not render students: ' + error.message, true));
+    } catch (error) {
+      rosterError = error;
+      ++rosterRenderRevision;
+      rosterPhotoObserver?.disconnect();
+      rosterPhotoCache.clear();
+      students = [];
+      const table = $('studentRows');
+      if (table) table.innerHTML = '<tr><td colspan="12" class="empty-cell">Student records could not be loaded: ' +
+        esc(error.message) + '. Use Refresh to retry. No records have been deleted.</td></tr>';
+      showToast('Student roster unavailable: ' + error.message, true);
+    }
+    classroomToolkitRosterOwner = toolkitRosterOwner;
+    classroomToolkitStatus = {
+      loading: false,
+      error: rosterError ? 'Your class list could not be loaded. Use Refresh to try again.' : '',
+      offline: false
+    };
+    syncClassroomToolkit();
+    const secondary = await Promise.allSettled([
+      isSchoolAdmin ? Promise.resolve({}) : api('/api/admin/dashboard'),
+      canViewClassSchedules ? api('/api/periods?weekDate='+encodeURIComponent($('weeklyScheduleAsOf')?.value||dataSchoolDate())) : Promise.resolve({ periods: [] }),
+      isSchoolManager ? api('/api/departments') : Promise.resolve({ departments: [] })
     ]);
-    dashboardData = base[0];
-    students = base[1].students || [];
-    periods = base[2].periods || [];
-    const scopeSelect = $('scanSetupScope');
-    if (role === 'TEACHER') { scopeSelect.value = 'CLASS'; scopeSelect.disabled = true; }
-    $('scanSetupPeriod').innerHTML = '<option value="">Select assigned schedule</option>' + periods.map(p => `<option value="${esc(p.periodId)}">${esc(p.periodName)} · ${esc(p.gradeLevel)} · ${esc(p.section || 'All sections')}</option>`).join('');
-    $('scanSetupPeriodWrap').hidden = scopeSelect.value !== 'CLASS';
+    const valueOr = (item, fallback, name) => {
+      if (item.status === 'fulfilled') return item.value;
+      console.warn('Attendigo ' + name + ' could not load:', item.reason);
+      return fallback;
+    };
+    dashboardData = valueOr(secondary[0], {}, 'dashboard');
+    if (secondary[0].status === 'rejected') dashboardData.recentLoadFailed = true;
+    periods = valueOr(secondary[1], { periods: [] }, 'timetable').periods || [];
+    departments = valueOr(secondary[2], { departments: [] }, 'departments').departments || [];
+    renderDepartments();
+    // Populate the teacher's server-scoped timetable first; choose scanner
+    // mode after adviser assignments have also loaded.
+    $('scanSetupPeriod').innerHTML = '<option value="">Select assigned subject class</option>' + periods.map(p => `<option value="${esc(p.periodId)}">${esc(p.subjectName || p.periodName)} · ${esc(p.gradeLevel)} · ${esc(p.section || 'All sections')}</option>`).join('');
     $('scanSetupPeriod').value = periods.length === 1 ? String(periods[0].periodId) : '';
 
     teachers = [];
@@ -1543,126 +6579,616 @@
       teachers = teacherData.teachers || [];
     }
     if (role === 'SCHOOL_ADMIN') {
-      const [staffData, adviserData] = await Promise.all([api('/api/school-users'), api('/api/class-adviser-assignments')]);
-      schoolUsers = staffData.users || [];
-      adviserAssignments = adviserData.assignments || [];
+      const staffData = await api('/api/school-users');
+      schoolUsers = (staffData.users || []).filter(account => ['PRINCIPAL','DEPARTMENT_HEAD', 'GATE_KEEPER'].includes(account.role));
       renderStaffUsers();
+    }
+    if (role === 'DEPARTMENT_HEAD') {
+      const adviserData = await api('/api/class-adviser-assignments');
+      adviserAssignments = adviserData.assignments || [];
+      // An independent, school-scoped lookup keeps grade options available even if
+      // the students roster API is empty, restricted, or temporarily unavailable.
+      await loadAdviserEligibleSections();
       renderAdviserAssignments();
     } else if (role === 'TEACHER' && (user.teacherDesignations || []).includes('CLASS_ADVISER')) {
       const adviserData = await api('/api/class-adviser-assignments');
       adviserAssignments = adviserData.assignments || [];
     }
 
+    configureScannerScopeForRole({reset:true});
+    await loadSchedulingSettings();
+    if (isSchoolAdmin) await loadGateArrivalSettings();
+    populateAdjustmentPeriodOptions();
+    await loadScheduleAdjustments({refreshPeriods:isSchoolAdmin && secondary[1].status === 'rejected'});
     renderStats(dashboardData);
-    if (!isDepartmentHead) renderStudents();
+    if (!rosterError) await renderStudents();
     renderPeriods();
-    if (['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(role)) renderTeachers();
+    if (isSchoolManager) renderTeachers();
     if (isDepartmentHead) renderDepartmentHeadOverview();
-    if (['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(role)) await loadGateMonitoring();
-    if (['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER'].includes(role)) {
+    if (isDepartmentHead) {
+      await loadTeacherCoverage(false);
+    }
+    // SF2 options are for Department Heads and teachers only.
+    // School Administrators do not use the academic reporting workflow.
+    if (['DEPARTMENT_HEAD', 'TEACHER'].includes(role)) {
       await loadSf2Options();
-      if (['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(role)) {
-        $('sf2SubmissionsCard').hidden = false;
-        await loadSf2Submissions();
-      }
+    }
+    if (role === 'DEPARTMENT_HEAD') {
+      $('sf2SubmissionsCard').hidden = false;
+      await loadSf2Submissions();
     }
     if (role === 'TEACHER' && (user.teacherDesignations || []).includes('CLASS_ADVISER')) {
       renderAdviserAssignments();
+    }
+    if (role === 'SCHOOL_ADMIN') {
+      const currentTab = $('adminManagementTabs')?.querySelector('.is-active')?.dataset.adminManagementTab || 'accounts';
+      setAdminManagementTab(currentTab);
+    }
+  }
+
+  // One read-only daily view; physical gate events never become DTR punches.
+  const myGateTime = timestamp => timestamp
+    ? new Date(timestamp).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })
+    : '—';
+  const myStaffDtrSlots = [['AM_IN','AM In'],['AM_OUT','AM Out'],['PM_IN','PM In'],['PM_OUT','PM Out']];
+  const myGateReviewReasons = {
+    SCHEDULE_UNAVAILABLE:'Your official working hours are not available yet. Attendigo cannot suggest AM/PM matches until they are set.',
+    CALENDAR_UNAVAILABLE:'The school calendar could not be checked. Attendigo has not guessed a DTR time.',
+    CALENDAR_EXCEPTION_REQUIRES_REVIEW:'The school calendar includes a closure or shortened day. Confirm the applicable hours.',
+    GATE_HISTORY_AMBIGUOUS:'Some entry or exit scans are missing, repeated, or out of order. Ask the School Admin to check the scan history.',
+    OB_INTERVAL_AMBIGUOUS:'The approved OB crosses a reporting-day boundary or needs a time review.',
+    OB_BOUNDARY_GATE_MOVEMENT:'A gate movement overlaps approved OB and should not be treated as a normal DTR time.',
+    OB_RETURN_AFTER_APPROVED_END_REVIEW:'You returned through the gate after the approved Official Business (OB) ended. Ask the School Admin to verify the reason.',
+    POST_OB_RETURN_MOVEMENT_REVIEW:'A later movement after the late OB return requires separate verification.',
+    OB_COVERAGE_REQUIRES_REVIEW:'Approved OB documents permission, not an automatic DTR punch.',
+    OUTSIDE_SCHEDULE_WINDOW:'This scan is too far from your official working hours to suggest an AM/PM DTR time.',
+    AMBIGUOUS_SCHEDULE_SLOT:'The scan is too close to multiple scheduled AM/PM boundaries to classify safely.',
+    DUPLICATE_SLOT_CANDIDATES:'More than one scan could match the same DTR time. A School Admin needs to check which is correct.',
+    SLOT_ALREADY_VERIFIED:'The official DTR slot is already verified and cannot be replaced by a gate suggestion.',
+    NOT_SCHEDULED_WORKDAY:'This date is not one of your scheduled workdays. Any gate scans remain in your history, but Attendigo cannot suggest a regular DTR time for this date.'
+  };
+  let myGateRequestRevision=0;
+  async function loadMyGateAttendance() {
+    if (!['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user?.role)) return;
+    const fromField=$('myGateFrom'),toField=$('myGateTo');
+    if (!fromField||!toField) return;
+    const today=schoolDateManila();
+    if (!toField.value) toField.value=today;
+    if (!fromField.value) {
+      const start=new Date(today+'T00:00:00+08:00');
+      start.setDate(start.getDate()-6);
+      fromField.value=schoolDateManila(start);
+    }
+    const from=fromField.value,to=toField.value,feedback=$('myGateFeedback');
+    if (!from||!to||from>to||Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z')>31*86400000) {
+      feedback.textContent='Choose a valid date range of up to 31 days.';
+      feedback.className='inline-feedback error';
+      return;
+    }
+    const requestRevision=++myGateRequestRevision;
+    const params=new URLSearchParams({from,to});
+    feedback.textContent='Loading verified staff attendance…';
+    feedback.className='inline-feedback';
+    for (const id of ['myGateApply','myGateRefresh']) $(id).disabled=true;
+    try {
+      const [gateResult,dtrResult]=await Promise.allSettled([
+        api('/api/teacher/my-gate-attendance?'+params),
+        api('/api/staff-attendance/my/dtr-history?'+params)
+      ]);
+      // Do not show earlier dates if the user changed filters while loading.
+      if (requestRevision!==myGateRequestRevision||fromField.value!==from||toField.value!==to) return;
+      if (gateResult.status==='rejected'&&dtrResult.status==='rejected')
+        throw new Error('Unable to load your attendance history. Please refresh.');
+      const gateAvailable=gateResult.status==='fulfilled',dtrAvailable=dtrResult.status==='fulfilled';
+      const daily=new Map(),dayFor=date=>{
+        if(!daily.has(date))daily.set(date,{
+          date,gateIn:null,gateOut:null,gateCount:0,gateVerified:true,gateEvents:[],obRemarks:[],dtr:new Map(),insight:null
+        });
+        return daily.get(date);
+      };
+      if(gateAvailable)(gateResult.value.events||[]).forEach(item=>{
+        const day=dayFor(item.schoolDate);
+        if(item.eventType==='TIME_IN'&&!day.gateIn)day.gateIn=item.occurredAt;
+        if(item.eventType==='TIME_OUT')day.gateOut=item.occurredAt;
+        day.gateCount++;
+        day.gateEvents.push(item);
+        day.gateVerified=day.gateVerified&&item.photoVerified===true;
+      });
+      if(dtrAvailable)(dtrResult.value.events||[]).forEach(item=>{
+        if(!myStaffDtrSlots.some(([slot])=>slot===item.slot))return;
+        const day=dayFor(item.schoolDate);
+        if(!day.dtr.has(item.slot))day.dtr.set(item.slot,item.occurredAt);
+      });
+      if(dtrAvailable)(dtrResult.value.obRemarks||[]).forEach(item=>{
+        dayFor(item.date).obRemarks.push(...(item.remarks||[]));
+      });
+      if(from<=today&&to>=today)dayFor(today);
+      // Only attach evidence to days already shown. Do not invent absences or
+      // create blank attendance days from calendar-only exceptions.
+      if(dtrAvailable)(dtrResult.value.intelligence||[]).forEach(item=>{
+        const day=daily.get(item.date);
+        if(day&&item.safeToApply===false)day.insight=item;
+      });
+      const rows=[...daily.values()].sort((a,b)=>b.date.localeCompare(a.date));
+      $('myGateRows').innerHTML=rows.length?rows.map(day=>{
+        const count=day.dtr.size;
+        const dtrSummary=dtrAvailable
+          ? `<span class="my-gate-verified-count ${count===4?'is-complete':''}">${count===4?'Official DTR complete (4 of 4)':count===0?'Official DTR: no times recorded':`Official DTR: ${count} of 4 times recorded`}</span>`
+          : '<span class="my-gate-unavailable">DTR unavailable</span>';
+        const dtrGrid=dtrAvailable?`<div class="my-gate-dtr-grid">${myStaffDtrSlots.map(([slot,label])=>
+          `<div class="my-gate-dtr-slot"><span>${label}</span><strong>${esc(day.dtr.has(slot)?myGateTime(day.dtr.get(slot)):'Not recorded')}</strong></div>`
+        ).join('')}</div>`:'<p class="my-gate-empty">Verified DTR entries could not be loaded.</p>';
+        const gateTimeline=day.gateEvents.length
+          ?'<div class="my-gate-timeline" aria-label="All verified gate movements">'+
+            [...day.gateEvents].sort((a,b)=>new Date(a.occurredAt)-new Date(b.occurredAt)).map(item=>
+             '<span class="my-gate-movement">'+esc(item.eventType==='TIME_IN'?'Entry':'Exit')+
+             ' '+esc(myGateTime(item.occurredAt))+'</span>').join(' · ')+'</div>'
+          :'';
+        const gateGrid=gateAvailable?`<div class="my-gate-gate-grid">
+          <div><span>First entry</span><strong>${esc(myGateTime(day.gateIn))}</strong></div>
+          <div><span>Latest exit</span><strong>${esc(myGateTime(day.gateOut))}</strong></div>
+        </div>`+gateTimeline:'<p class="my-gate-empty">Gate records unavailable.</p>';
+        const obSummary=day.obRemarks.length?'<div class="my-gate-ob-remarks">'+day.obRemarks.map(ob=>
+          '<p><strong>OB:</strong> '+esc(ob.remark)+
+          (ob.exception?'<span class="status-tag neutral">Review needed</span> '+esc(ob.exceptionRemark||''):'')+
+          '</p>').join('')+'</div>':'';
+        const candidates=day.insight?.suggestions||{};
+        const reviewCodes=Array.isArray(day.insight?.review)?day.insight.review:[];
+        const suggested=Object.entries(candidates).filter(([slot,item])=>
+          myStaffDtrSlots.some(([key])=>key===slot)&&item?.requiresApproval===true&&item.time);
+        const needsSchedule=reviewCodes.includes('SCHEDULE_UNAVAILABLE');
+        const notWorkday=reviewCodes.includes('NOT_SCHEDULED_WORKDAY');
+        const insightTitle=needsSchedule?'Work hours need setup':notWorkday?'Not a scheduled workday':
+          reviewCodes.length?reviewCodes.length+' attendance item(s) to check':
+          suggested.length+' possible AM/PM time(s) to review';
+        const scanConfirmation=day.gateCount>0&&gateAvailable
+          ?day.gateVerified?'Your gate scan was saved and photo-verified. ':
+            'Your gate scan appears in the history, but its photo verification needs checking. '
+          :'';
+        const scheduleHelp=needsSchedule
+          ?'<div class="my-gate-insight-help"><strong>Work schedule not available</strong>'+
+            '<p>'+esc(scanConfirmation)+
+            'Attendigo needs your official working hours to suggest whether a scan matches AM or PM attendance.</p>'+
+            (user.role==='SCHOOL_ADMIN'
+              ?'<p><strong>What to do:</strong> Open <a href="/portal.html?view=form48Reports">Form 48 DTR Reports</a>, select the employee, and save the official working days and hours.</p>'
+              :'<p><strong>What to do:</strong> Ask your School Admin to set your official working days and hours in Form 48 DTR Reports.</p>')+
+            '<p>Saving the schedule will not fill missing official DTR times. Those still need separate verification.</p></div>'
+          :'';
+        const displayReasons=reviewCodes.filter(code=>code!=='SCHEDULE_UNAVAILABLE');
+        const insightMarkup=day.insight&&(suggested.length||reviewCodes.length)
+          ?'<details class="my-gate-insight"><summary>Attendance check: '+esc(insightTitle)+'</summary>'+
+            '<div class="my-gate-insight-body">'+scheduleHelp+
+            (suggested.length?'<p><strong>Possible DTR matches (not recorded yet):</strong></p><ul>'+suggested.map(([slot,item])=>
+              '<li>'+esc(myStaffDtrSlots.find(([key])=>key===slot)[1])+': '+
+              esc(item.time)+' — gate scan only; this is not an official DTR time.</li>').join('')+'</ul>':'')+
+            (displayReasons.length?'<ul>'+displayReasons.map(reason=>
+              '<li>'+esc(myGateReviewReasons[reason]||'Attendance evidence needs School Admin review.')+'</li>'
+            ).join('')+'</ul>':'')+
+            (!needsSchedule?'<p>These are suggestions only. Your official DTR and OB records have not been changed.</p>':'')+
+            '</div></details>'
+          :'';
+        const gateStatus=gateAvailable?(day.gateCount
+          ?`<span class="status-tag ${day.gateVerified?'':'neutral'}">${day.gateVerified?'Photo verified':'Check record'}</span>`
+          :'<span class="my-gate-empty">No gate scan</span>'):'';
+        return `<tr class="my-gate-day-row">
+          <td data-label="Date"><strong class="my-gate-day">${esc(formatSchoolDate(day.date))}</strong></td>
+          <td data-label="Official Form 48 DTR"><div class="my-gate-dtr-summary">${dtrSummary}</div>${dtrGrid}${obSummary}${insightMarkup}</td>
+          <td data-label="Physical gate scans">${gateGrid}<div class="my-gate-gate-status">${gateStatus}</div></td>
+        </tr>`;
+      }).join(''):'<tr><td colspan="3" class="empty-cell">No attendance entries for the selected dates.</td></tr>';
+      if(!gateAvailable||!dtrAvailable){
+        feedback.textContent='Showing partial history: '+(!dtrAvailable?'official DTR unavailable':'gate scans unavailable')+'. Try Refresh.';
+        feedback.className='inline-feedback error';
+      }else{
+        feedback.textContent=rows.length
+          ?`Showing ${rows.length} day(s) of your personal staff attendance.`
+          :'No verified attendance entries for the selected dates.';
+        feedback.className='inline-feedback';
+      }
+    } catch(error) {
+      if(requestRevision!==myGateRequestRevision)return;
+      $('myGateRows').innerHTML='<tr><td colspan="3" class="empty-cell">Unable to load your attendance history.</td></tr>';
+      feedback.textContent=error.message;
+      feedback.className='inline-feedback error';
+    } finally {
+      if(requestRevision===myGateRequestRevision)
+        for(const id of ['myGateApply','myGateRefresh'])$(id).disabled=false;
+    }
+  }
+
+  let teacherHistoryData = [];
+  let teacherHistoryPage = 0;
+  function renderTeacherClassAttendance(records, requestedPage = 0) {
+    teacherHistoryData = records;
+    const pages = Math.max(1, Math.ceil(records.length / 10));
+    teacherHistoryPage = Math.max(0, Math.min(pages - 1, requestedPage));
+    const visibleRecords = records.slice(teacherHistoryPage * 10, teacherHistoryPage * 10 + 10);
+    if ($('mfQrPageNum')) $('mfQrPageNum').textContent = 'Page ' + (teacherHistoryPage + 1) + ' of ' + pages;
+    if ($('mfQrPrev')) $('mfQrPrev').disabled = teacherHistoryPage === 0;
+    if ($('mfQrNext')) $('mfQrNext').disabled = teacherHistoryPage >= pages - 1;
+    const host = $('teacherAttendanceRows');
+    if (!host) return;
+    $('teacherAttendanceCount').textContent = String(records.length);
+    host.innerHTML = visibleRecords.length ? visibleRecords.map(item => {
+      const time = item.occurredAt
+        ? new Date(item.occurredAt).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })
+        : '—';
+      const date = formatSchoolDate(item.schoolDate);
+      const className = item.scope === 'ADVISORY'
+        ? 'Advisory / homeroom'
+        : [item.periodName, item.subjectName].filter(Boolean).join(' · ') || 'Assigned subject class';
+      const eventLabel = item.eventType === 'TIME_IN' ? 'Time-in' : 'Time-out';
+      return `<tr>
+        <td>${esc(date)}</td><td>${esc(time)}</td>
+        <td><strong>${esc(item.fullName)}</strong><small class="table-subtext">${esc(item.studentId)}</small></td>
+        <td>${esc(item.gradeLevel)} · ${esc(item.section)}</td>
+        <td>${esc(className)}</td>
+        <td><span class="status-tag ${item.eventType === 'TIME_IN' ? '' : 'neutral'}">${eventLabel}</span></td>
+        <td>${item.late ? '<span class="status-tag late">Late</span>' : '<span class="status-tag neutral">On time / not late</span>'}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="7" class="empty-cell">No class attendance records match this date range and your assignments.</td></tr>';
+  }
+
+  async function loadTeacherClassAttendance() {
+    if (user?.role !== 'TEACHER') return;
+    const fromInput = $('teacherAttendanceFrom');
+    const toInput = $('teacherAttendanceTo');
+    const select = $('teacherAttendanceViewSelect');
+    if (!fromInput || !toInput || !select) return;
+    const today = schoolDateManila();
+    if (!toInput.value) toInput.value = today;
+    if (!fromInput.value) {
+      const start = new Date(`${today}T00:00:00+08:00`);
+      start.setDate(start.getDate() - 6);
+      fromInput.value = schoolDateManila(start);
+    }
+    const from = fromInput.value;
+    const to = toInput.value;
+    if (!from || !to || from > to) {
+      $('teacherAttendanceFeedback').textContent = 'Choose a valid date range. The start date must not be after the end date.';
+      $('teacherAttendanceFeedback').className = 'inline-feedback error';
+      return;
+    }
+    const view = select.value || 'ALL';
+    $('teacherAttendanceFeedback').textContent = 'Loading assigned class attendance…';
+    $('teacherAttendanceFeedback').className = 'inline-feedback';
+    $('teacherAttendanceApply').disabled = true;
+    $('teacherAttendanceRefresh').disabled = true;
+    try {
+      const query = new URLSearchParams({ view, from, to });
+      const data = await api(`/api/teacher/class-attendance?${query.toString()}`);
+      renderTeacherClassAttendance(data.records || []);
+      $('teacherAttendanceFeedback').textContent = data.records?.length
+        ? `Showing ${data.records.length} accepted record(s) from ${formatSchoolDate(from)} to ${formatSchoolDate(to)}.`
+        : 'No accepted attendance records were found for this date range and your assigned classes.';
+      $('teacherAttendanceFeedback').className = 'inline-feedback';
+    } catch (error) {
+      $('teacherAttendanceCount').textContent = '—';
+      $('teacherAttendanceRows').innerHTML = '<tr><td colspan="7" class="empty-cell">Attendance records could not be loaded.</td></tr>';
+      $('teacherAttendanceFeedback').textContent = error.message;
+      $('teacherAttendanceFeedback').className = 'inline-feedback error';
+    } finally {
+      $('teacherAttendanceApply').disabled = false;
+      $('teacherAttendanceRefresh').disabled = false;
     }
   }
 
   async function refresh() {
     const button = $('refreshButton');
+    if(button.disabled)return;
+    const tasks=[];
+    document.dispatchEvent(new CustomEvent('attendigo:dashboard-refresh',{detail:{tasks}}));
+    document.dispatchEvent(new Event('attendigo:requests-changed'));
     button.disabled = true;
     button.textContent = 'Refreshing…';
     try {
-      await loadSchoolData();
-      showToast('Dashboard and school records refreshed.');
+      await Promise.all([loadSchoolData(),...tasks]);
+      $('dashboardLoadWarning').hidden = true;
+      if(user.role==='SCHOOL_ADMIN')await refreshOfflineReviewBadge(true);
+      if(!$('myGateAttendanceView')?.hidden&&['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'].includes(user.role))await loadMyGateAttendance();
+      if(!$('classAttendanceView')?.hidden&&user.role==='TEACHER')await loadTeacherClassAttendance();
+      showToast(user.role==='GATE_KEEPER'?'Gate scanner ready.':'Dashboard and school records refreshed.');
     } catch (error) {
       showToast(error.message, true);
     } finally {
       button.disabled = false;
-      button.textContent = '↻ Refresh';
+      button.textContent = 'Refresh';
     }
   }
 
+  function applySchoolBranding(data) {
+    schoolBranding = data;
+    const name = data.schoolName || user.schoolName || 'School workspace';
+    // Avoid unnecessary text-node updates: a repeated refresh must not repaint the header.
+    if ($('schoolTitle').textContent !== name) $('schoolTitle').textContent = name;
+    if (user?.role === 'SCHOOL_ADMIN' && $('adminHeroSchool')) $('adminHeroSchool').textContent = name;
+    const schoolCode = data.schoolCode || user.schoolCode || 'SCHOOL WORKSPACE';
+    if ($('schoolCodeLabel').textContent !== schoolCode) $('schoolCodeLabel').textContent = schoolCode;
+    if ($('sidebarSchoolName').textContent !== name) $('sidebarSchoolName').textContent = name;
+    const color = /^#[0-9a-f]{6}$/i.test(data.brandColor || '') ? data.brandColor : '#2463a5';
+    if (user?.role === 'SCHOOL_ADMIN') {
+      document.querySelector('.portal-layout').dataset.schoolAdminBrand =
+        color.toLowerCase() === '#2463a5' ? 'default' : 'custom';
+    }
+    document.documentElement.style.setProperty('--brand', color);
+    const rgb = color.match(/[0-9a-f]{2}/gi).map(part => parseInt(part, 16));
+    const darker = '#' + rgb.map(value => Math.round(value * 0.76).toString(16).padStart(2, '0')).join('');
+    document.documentElement.style.setProperty('--brand-strong', darker);
+    document.documentElement.style.setProperty('--sidebar', '#' + rgb.map(value => Math.round(value * 0.32).toString(16).padStart(2, '0')).join(''));
+    document.documentElement.style.setProperty('--nav-active', darker);
+    const emblem = $('schoolEmblem');
+    const sidebarMark = $('sidebarSchoolMark');
+    // Keep the existing image visible until loadSchoolBranding fetches the new binary.
+    if (!data.logoUrl) {
+      if (emblem) emblem.textContent = name.trim().charAt(0).toUpperCase();
+      if (sidebarMark) sidebarMark.textContent = name.trim().charAt(0).toUpperCase();
+    }
+    if ($('schoolBrandingName')) $('schoolBrandingName').value = name;
+    if ($('schoolBrandColor')) $('schoolBrandColor').value = color;
+    const preview = $('schoolLogoPreview');
+    if (preview && !data.logoUrl) preview.textContent = name.trim().charAt(0).toUpperCase();
+    if ($('matchSchoolLogoColor')) $('matchSchoolLogoColor').disabled = !data.logoUrl || !preview?.querySelector('img');
+  }
+
+  async function loadSchoolBranding() {
+    try {
+      const data = await api('/api/school/branding');
+      applySchoolBranding(data.branding);
+      if (data.branding.logoUrl) {
+        const response = await fetch(data.branding.logoUrl, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+        if (response.ok) {
+          const blob = await response.blob();
+          const nextLogoUrl = URL.createObjectURL(blob);
+          // Decode before replacing the current logo to prevent a blank-frame flash.
+          const preparedImage = new Image();
+          preparedImage.src = nextLogoUrl;
+          try {
+            if (typeof preparedImage.decode === 'function') await preparedImage.decode();
+            else if (!preparedImage.complete) await new Promise((resolve, reject) => {
+              preparedImage.onload = resolve;
+              preparedImage.onerror = reject;
+            });
+            const previousLogoUrl = brandingLogoObjectUrl;
+            brandingLogoObjectUrl = nextLogoUrl;
+            for (const node of [$('schoolEmblem'), $('sidebarSchoolMark'), $('schoolLogoPreview')]) {
+              if (!node) continue;
+              const image = preparedImage.cloneNode();
+              image.alt = `${data.branding.schoolName} logo`;
+              node.replaceChildren(image);
+            }
+            $('matchSchoolLogoColor').disabled = false;
+            if (previousLogoUrl) URL.revokeObjectURL(previousLogoUrl);
+          } catch (error) {
+            URL.revokeObjectURL(nextLogoUrl);
+            console.warn('School logo could not be decoded:', error.message);
+          }
+        } else {
+          $('schoolBrandingFeedback').textContent = 'The previous logo file is unavailable. Please upload it again to store it permanently.';
+        }
+      }
+    } catch (error) {
+      $('schoolBrandingFeedback').textContent = error.message;
+    }
+  }
+
+  $('matchSchoolLogoColor')?.addEventListener('click', () => {
+    if (user?.role !== 'SCHOOL_ADMIN' || !allowedViewsForUser().includes('schoolBranding')) return;
+    let candidate;
+    try {
+      candidate = window.AttendigoPalette?.colorFromLogo($('schoolLogoPreview')?.querySelector('img'));
+    } catch {}
+    const feedback = $('schoolBrandingFeedback');
+    if (candidate) $('schoolBrandColor').value = candidate;
+    feedback.textContent = candidate ? 'Logo color selected. Save school identity to apply it.' : 'No distinct logo color found. Choose a navigation color.';
+  });
+
+  $('schoolBrandingForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const feedback = $('schoolBrandingFeedback'); feedback.textContent = 'Saving school identity…'; feedback.className = 'inline-feedback';
+    try {
+      const data = await api('/api/school/branding', { method: 'PUT', body: JSON.stringify({
+        schoolName: $('schoolBrandingName').value.trim(), brandColor: $('schoolBrandColor').value
+      }) });
+      user.schoolName = data.branding.schoolName; sessionStorage.setItem(userKey, JSON.stringify(user));
+      applySchoolBranding({ ...data.branding, logoUrl: schoolBranding?.logoUrl || null });
+      feedback.textContent = 'School identity saved.'; showToast('School identity saved.');
+    } catch (error) { feedback.textContent = error.message; feedback.className = 'inline-feedback error'; }
+  });
+
+  $('uploadSchoolLogo')?.addEventListener('click', async () => {
+    const file = $('schoolLogoFile').files?.[0];
+    const feedback = $('schoolBrandingFeedback');
+    if (!file) { feedback.textContent = 'Choose a logo image first.'; return; }
+    if (!window.ProfilePhotos?.edit) { feedback.textContent = 'Photo editor not available. Refresh the page and try again.'; return; }
+    const button = $('uploadSchoolLogo'); button.disabled = true;
+    try {
+      // Allow zoom and repositioning for every school logo. The editor keeps
+      // transparent pixels intact and exports PNG without a painted background.
+      const edited = await window.ProfilePhotos.edit(file, { purpose: 'school-logo' });
+      if (!edited) return;
+      const binary = atob(edited.cropped);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const mime = 'image/png';
+      if (bytes.length > 2 * 1024 * 1024) throw new Error('Logo exceeds 2 MB. Choose a smaller image.');
+      const response = await fetch('/api/school/branding/logo', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': mime },
+        body: bytes, cache: 'no-store'
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Could not upload logo.');
+      $('schoolLogoFile').value = '';
+      await loadSchoolBranding();
+      feedback.textContent = 'School logo saved permanently.';
+      feedback.className = 'inline-feedback';
+      showToast('School logo updated.');
+    } catch (error) { feedback.textContent = error.message; feedback.className = 'inline-feedback error'; }
+    finally { button.disabled = false; }
+  });
+
+  $('removeSchoolLogo')?.addEventListener('click', async () => {
+    try { await api('/api/school/branding/logo', { method: 'DELETE' }); await loadSchoolBranding(); $('schoolBrandingFeedback').textContent = 'School logo removed.'; }
+    catch (error) { $('schoolBrandingFeedback').textContent = error.message; $('schoolBrandingFeedback').className = 'inline-feedback error'; }
+  });
 
   let sf2PreviewData = null;
-  async function loadSf2Preview() {
+  async function loadSf2Preview(reviewTarget = null) {
     const month = $('sf2Month').value;
     const gradeLevel = $('sf2Grade').value;
     const section = $('sf2Section').value;
     const mode = $('sf2Mode')?.value || '';
+    const subject = $('sf2Subject')?.value || '';
+    if (mode==='PERSONAL'&&!subject){$('sf2Feedback').textContent='Select an assigned subject.';return;}
     if (!month || !gradeLevel || !section) { $('sf2Feedback').textContent = 'Select month, grade level, and section.'; return; }
+    invalidateSf2Preview();
+    const epoch=sf2PreviewEpoch;
     $('sf2Feedback').textContent = 'Loading attendance preview…';
     $('sf2ExportButton').disabled = true;
     $('sf2SubmitButton').hidden = true;
     try {
       const query = new URLSearchParams({ month, gradeLevel, section });
       if (mode) query.set('mode', mode);
+      if(mode==='PERSONAL')query.set('subject',subject);
       const data = await api(`/api/sf2/preview?${query}`);
+      if(epoch!==sf2PreviewEpoch)return;
       sf2PreviewData = data;
       $('sf2Summary').hidden = false;
       $('sf2TableWrap').hidden = false;
       const metrics = [
         ['Present learner-days', data.summary.present],
         ['Confirmed absent', data.summary.absent],
-        [data.mode === 'PERSONAL' ? 'No record (this teacher)' : 'Pending review', data.mode === 'PERSONAL' ? data.summary.noRecord : data.summary.pending],
+        ['Manual presence days', data.summary.manualPresentDays || 0],
+        ['QR presence days', data.summary.qrPresentDays || 0],
+        ['Conflicts to resolve', data.summary.conflicts || 0],
+        [data.mode === 'PERSONAL' ? 'No record (selected subject)' : 'Pending review', data.mode === 'PERSONAL' ? data.summary.noRecord : data.summary.pending],
+        ...(data.mode==='PERSONAL'?[['Excused',data.summary.excused||0],['Late',data.summary.late||0]]:[]),
         ['Missing sex', data.summary.missingSex]
       ];
       $('sf2Summary').innerHTML = metrics.map(([label, value]) => `<article class="learner-metric"><span>${esc(label)}</span><strong>${esc(value)}</strong></article>`).join('');
       $('sf2ModeNote').hidden = false;
       $('sf2ModeNote').textContent = `${data.note} ${data.calendarNote || ''}`;
+      const sf2Head = $('sf2Rows').closest('table').querySelector('thead');
+      sf2Head.innerHTML = '<tr><th scope="col">Learner</th><th scope="col">Sex</th>'+data.dates.map(date=>'<th scope="col" title="'+esc(date)+'">'+esc(new Date(date+'T12:00:00').toLocaleDateString('en-PH',{day:'numeric',month:'short'}))+'</th>').join('')+'</tr>';
+      $('sf2TableWrap').classList.add('sf2-matrix-wrap');
+      const sourceLabel = (status,sources) => {
+        if(status==='CONFLICT')return ['conflict','!','Conflict'];
+        if(status==='ABSENT'||status==='SUBJECT_ABSENT')return ['absent','X','Confirmed absent'];
+        if(status==='EXCUSED')return ['missing','E','Excused subject absence'];
+        if(status==='NO_CLASS')return ['missing','—','No scheduled subject class'];
+        if(status==='FUTURE')return ['missing','—','Future date'];
+        if(status==='LATE')return ['late','L','Recorded late'];
+        if(status==='PENDING')return ['pending','?','Needs review'];
+        if(status==='NO_RECORD')return ['missing','—','No record'];
+        if(sources.includes('QR') && sources.some(v=>v.startsWith('MANUAL_')))return ['both','Q+M','QR and manual presence'];
+        if(sources.includes('QR'))return ['qr','QR','QR check-in'];
+        if(sources.includes('MANUAL_LATE'))return ['late','L','Manual late'];
+        if(sources.includes('MANUAL_PRESENT'))return ['manual','M','Manual present'];
+        return ['present','P','Present'];
+      };
       $('sf2Rows').innerHTML = data.students.map(student => {
-        const sexControl = data.canEditSex
-          ? `<select data-sf2-sex="${esc(student.id)}"><option value="">Select</option><option value="MALE" ${String(student.sex).toUpperCase()==='MALE'?'selected':''}>Male</option><option value="FEMALE" ${String(student.sex).toUpperCase()==='FEMALE'?'selected':''}>Female</option></select>`
-          : esc(student.sex || '—');
-        const attendance = student.days.map((status, index) => {
-          const date = data.dates[index];
-          if (status === 'PENDING' && data.canConfirmAbsence) return `<button type="button" class="secondary-button" data-sf2-absent="${esc(student.id)}" data-date="${date}">Review ${date}</button>`;
-          if (status === 'ABSENT' && data.canConfirmAbsence) return `<button type="button" class="status-tag late" data-sf2-remove-absent="${esc(student.id)}" data-date="${date}">${date} · X</button>`;
-          const label = status === 'PRESENT' ? 'P' : status === 'NO_RECORD' ? 'NR' : status;
-          return `<span class="status-tag ${status === 'ABSENT' ? 'late' : status === 'PENDING' ? 'neutral' : ''}">${date} · ${label}</span>`;
-        }).join(' ');
-        return `<tr><td><strong>${esc(student.name)}</strong><small>${esc(student.gradeLevel)} · ${esc(student.section)}</small></td><td>${sexControl}</td><td>${attendance || 'No weekdays'}</td></tr>`;
-      }).join('') || '<tr><td colspan="3" class="empty-cell">No learners are enrolled in this section.</td></tr>';
+        const reportDays=data.mode==='PERSONAL'?(student.subjectDays||student.days):student.days;
+        const cells = reportDays.map((status,index) => {
+          const date=data.dates[index], sources=student.sources?.[index]||[];
+          const [tone,label,meaning]=sourceLabel(status,sources);
+          const title=esc(date+' · '+meaning+' · '+(sources.join(', ')||'No evidence source'));
+          if(status==='PENDING'&&data.canConfirmAbsence)return '<td class="sf2-cell"><button type="button" class="sf2-mark pending" data-sf2-absent="'+esc(student.id)+'" data-date="'+esc(date)+'" title="'+title+'" aria-label="Review '+esc(student.name)+' on '+esc(date)+'">Review</button></td>';
+          if(status==='ABSENT'&&data.canConfirmAbsence)return '<td class="sf2-cell"><button type="button" class="sf2-mark absent" data-sf2-remove-absent="'+esc(student.id)+'" data-date="'+esc(date)+'" title="'+title+'" aria-label="Remove confirmed absence for '+esc(student.name)+' on '+esc(date)+'">X</button></td>';
+          return '<td class="sf2-cell"><span class="sf2-mark '+tone+'" title="'+title+'" aria-label="'+title+'">'+label+'</span></td>';
+        }).join('');
+        return '<tr data-sf2-row><th scope="row"><strong>'+esc(student.name)+'</strong><small>'+esc(student.gradeLevel)+' · '+esc(student.section)+'</small></th><td>'+esc(student.sex||'—')+'</td>'+cells+'</tr>';
+      }).join('') || '<tr><td colspan="'+(data.dates.length+2)+'" class="empty-cell">No learners are enrolled in this section.</td></tr>';
+      const wrap=$('sf2TableWrap');
+      wrap.scrollTop=0;
+      wrap.scrollLeft=0;
+      let tools=wrap.previousElementSibling;
+      if(!tools||!tools.classList.contains('sf2-review-tools')){
+        tools=document.createElement('div');tools.className='sf2-review-tools';wrap.before(tools);
+        tools.innerHTML='<div class="sf2-legend"><span class="sf2-mark qr">QR</span> QR present <span class="sf2-mark manual">M</span> Manual present <span class="sf2-mark both">Q+M</span> Both <span class="sf2-mark late">L</span> Late <span class="sf2-mark absent">X</span> Absent <span class="sf2-mark conflict">!</span> Conflict <span class="sf2-mark pending">?</span> Review</div><div class="sf2-navigation"><button type="button" class="outline-button compact-button" data-sf2-scroll="-1">← Earlier</button><button type="button" class="outline-button compact-button" data-sf2-scroll="1">Later →</button><button type="button" class="outline-button compact-button" data-sf2-conflicts>Show conflicts only</button></div>';
+        tools.addEventListener('click',event=>{
+          const scroll=event.target.closest('[data-sf2-scroll]');
+          if(scroll)wrap.scrollBy({left:Number(scroll.dataset.sf2Scroll)*Math.max(320,wrap.clientWidth*.7),behavior:'smooth'});
+          const conflicts=event.target.closest('[data-sf2-conflicts]');
+          if(conflicts){const active=conflicts.dataset.active!=='true';conflicts.dataset.active=String(active);conflicts.textContent=active?'Show all learners':'Show conflicts only';wrap.querySelectorAll('[data-sf2-row]').forEach(row=>{row.hidden=active&&!row.querySelector('.sf2-mark.conflict')});}
+        });
+      } else {
+        const button=tools.querySelector('[data-sf2-conflicts]');
+        if(button){button.dataset.active='false';button.textContent='Show conflicts only';}
+      }
       const personal = data.mode === 'PERSONAL';
-      const canExport = personal || (data.summary.pending === 0 && data.summary.missingSex === 0);
+      const canExport = personal || (data.summary.pending === 0 && data.summary.conflicts === 0 && data.summary.missingSex === 0);
       const canDownload = !data.readOnly || personal;
       $('sf2ExportButton').hidden = !canDownload;
-      $('sf2ExportButton').textContent = personal ? 'Generate personal copy' : 'Generate official SF2 Excel';
+      $('sf2ExportButton').textContent = personal ? 'Download subject report' : 'Download SF2 preparation Excel';
       $('sf2ExportButton').disabled = !canExport || !canDownload;
       $('sf2SubmitButton').hidden = !data.canSubmit || personal;
       $('sf2SubmitButton').disabled = !canExport || personal;
       $('sf2Feedback').textContent = personal
-        ? 'Personal copy ready. NR means no accepted subject time-in by this teacher; it does not mean absent.'
+        ? `Subject report ready: ${data.subject?.label||'selected subject'}. X means confirmed subject absence; gray means unrecorded, not absent.`
         : data.summary.pending
           ? `${data.summary.pending} learner-day(s) need review. Only the assigned Class Adviser may confirm full-day absences after checking all scheduled subjects.`
           : data.summary.missingSex
-            ? `${data.summary.missingSex} learner(s) need Male/Female classification before official generation.`
-            : data.canSubmit ? 'Official preview ready. The assigned Class Adviser may submit the consolidated monthly SF2.' : 'Read-only or administrative preview ready.';
+            ? `${data.summary.missingSex} learner(s) need Male/Female set in Student Management before official generation.`
+            : data.canSubmit ? 'Daily preparation ready. Verify against the LIS-issued SF2; the assigned Class Adviser may submit the supporting worksheet for school review.' : 'Read-only or administrative preview ready.';
+      if (reviewTarget?.studentId) {
+        const learnerIndex = data.students.findIndex(student => String(student.id) === reviewTarget.studentId);
+        const row = $('sf2Rows').querySelectorAll('[data-sf2-row]')[learnerIndex];
+        const dayIndex = data.dates.indexOf(reviewTarget.date);
+        const target = dayIndex >= 0 ? row?.cells[dayIndex + 2] : row?.querySelector('th');
+        if (target) {
+          target.tabIndex = -1;
+          target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          target.focus({ preventScroll: true });
+          $('sf2Feedback').textContent = 'SARDO attendance review is open for ' + data.students[learnerIndex].name + '. The assigned Class Adviser can review corrections.';
+        } else {
+          $('sf2Feedback').textContent = 'The learner is no longer in the current attendance report. Review their enrollment and SARDO case.';
+        }
+      }
     } catch (error) {
+      if(epoch!==sf2PreviewEpoch)return;
       $('sf2Feedback').textContent = error.message;
       $('sf2Summary').hidden = true;
       $('sf2TableWrap').hidden = true;
     }
   }
 
+  document.addEventListener('attendigo:sardo-review-sf2', event => {
+    if (user?.role !== 'DEPARTMENT_HEAD' || schoolWorkspaceOffline() || $('sf2View').hidden) return;
+    const { studentId, gradeLevel, section, date } = event.detail || {};
+    if (!studentId || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return;
+    const sectionOption = sf2Options.find(row =>
+      String(row.gradeLevel) === String(gradeLevel) && row.section === section);
+    if (!sectionOption) {
+      invalidateSf2Preview();
+      $('sf2Feedback').textContent = 'This section is unavailable in your assigned department. Refresh the SARDO case.';
+      return;
+    }
+    $('sf2Month').value = date.slice(0, 7);
+    $('sf2Grade').value = String(sectionOption.gradeLevel);
+    updateSf2SectionOptions();
+    $('sf2Section').value = sectionOption.section;
+    updateSf2ModeOptions();
+    void loadSf2Preview({ studentId: String(studentId), date });
+  });
+
   async function downloadSf2Workbook() {
     if (!sf2PreviewData) return;
     const button = $('sf2ExportButton');
     const previousLabel = button.textContent;
     const wasDisabled = button.disabled;
+    const epoch=sf2PreviewEpoch;
     const query = new URLSearchParams({
       month: $('sf2Month').value, gradeLevel: $('sf2Grade').value,
       section: $('sf2Section').value, mode: $('sf2Mode')?.value || ''
     });
+    if(query.get('mode')==='PERSONAL')query.set('subject',$('sf2Subject').value);
     button.disabled = true;
     button.textContent = 'Preparing Excel…';
     $('sf2Feedback').textContent = 'Generating your workbook. Please keep this page open.';
     let objectUrl = null;
     try {
-      const response = await fetch(`/api/sf2/export?${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      const response = await fetch(`/api/sf2/export?${query}`, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || `SF2 export failed (${response.status}).`);
@@ -1694,49 +7220,47 @@
       $('sf2Feedback').textContent = error.message || 'SF2 export failed.';
       showToast($('sf2Feedback').textContent, true);
     } finally {
-      button.textContent = previousLabel;
-      button.disabled = wasDisabled;
+      if(epoch===sf2PreviewEpoch){button.textContent = previousLabel;button.disabled = wasDisabled;}
     }
   }
 
   async function submitOfficialSf2() {
     if (!sf2PreviewData?.canSubmit) return;
     const payload = { month: $('sf2Month').value, gradeLevel: $('sf2Grade').value, section: $('sf2Section').value };
-    if (!window.confirm(`Submit the official monthly SF2 for ${payload.gradeLevel} – ${payload.section}, ${payload.month}?`)) return;
+    if (!await AppDialog.confirm(`Submit the reconciled monthly attendance preparation for ${payload.gradeLevel} – ${payload.section}, ${payload.month}? This supports, but does not replace, the LIS-issued SF2.`, { title: 'Submit SF2 preparation', confirmText: 'Submit for review' })) return;
     $('sf2SubmitButton').disabled = true;
     try {
       const response = await api('/api/sf2/submissions', { method: 'POST', body: JSON.stringify(payload) });
-      $('sf2Feedback').textContent = `Official SF2 submitted successfully (revision ${response.submission.revision}).`;
-      showToast('Official SF2 submitted to the School Administrator.');
+      $('sf2Feedback').textContent = `SF2 preparation submitted successfully (revision ${response.submission.revision}).`;
+      showToast('SF2 preparation submitted to the school for review.');
     } catch (error) {
       $('sf2Feedback').textContent = error.message;
       $('sf2SubmitButton').disabled = false;
     }
   }
 
+  $('sf2SubmissionStatus')?.addEventListener('change', renderSf2Submissions);
   if ($('sf2Month')) {
     $('sf2Month').value = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).slice(0, 7);
     $('sf2PreviewButton').addEventListener('click', loadSf2Preview);
     $('sf2Grade').addEventListener('change', updateSf2SectionOptions);
     $('sf2Section').addEventListener('change', updateSf2ModeOptions);
-    $('sf2Mode')?.addEventListener('change', () => { sf2PreviewData = null; $('sf2Summary').hidden = true; $('sf2TableWrap').hidden = true; });
-    $('sf2Rows').addEventListener('change', async event => {
-      const studentId = event.target.dataset.sf2Sex;
-      if (!studentId) return;
-      try { await api(`/api/sf2/students/${encodeURIComponent(studentId)}/sex`, { method: 'PATCH', body: JSON.stringify({ sex: event.target.value }) }); await loadSf2Preview(); }
-      catch (error) { showToast(error.message, true); }
-    });
+    $('sf2Mode')?.addEventListener('change', refreshSf2Subjects);
+    $('sf2Month').addEventListener('change',refreshSf2Subjects);
+    $('sf2Subject')?.addEventListener('change',()=>{invalidateSf2Preview();$('sf2PreviewButton').disabled=!$('sf2Subject').value;});
     $('sf2Rows').addEventListener('click', async event => {
       const absent = event.target.closest('[data-sf2-absent]');
       const remove = event.target.closest('[data-sf2-remove-absent]');
       try {
         if (absent) {
-          const type = window.prompt('Type EXCUSED or UNEXCUSED for this confirmed full-day absence:', 'UNEXCUSED');
+          const type = await AppDialog.prompt('Classify this confirmed full-day absence.', 'UNEXCUSED', { title: 'Confirm absence type', label: 'Absence classification', helpText: 'Choose EXCUSED or UNEXCUSED.', selectOptions: ['EXCUSED', 'UNEXCUSED'], required: true, validate: value => ['EXCUSED', 'UNEXCUSED'].includes(String(value).trim().toUpperCase()) ? true : 'Enter EXCUSED or UNEXCUSED.' });
           if (!type) return;
-          await api('/api/sf2/absence', { method: 'PUT', body: JSON.stringify({ studentId: absent.dataset.sf2Absent, date: absent.dataset.date, absenceType: type.toUpperCase() }) });
+          const note=await AppDialog.prompt('Confirm the learner was absent for the entire school day based on verified evidence. Do not treat a single subject absence or missing scan as whole-day absence.', '', {title:'Document daily absence review',label:'Evidence reviewed',placeholder:'Briefly describe the evidence and checks performed',required:true,validate:value=>String(value).trim().length>=12?true:'Enter at least 12 characters describing the evidence.'});
+          if(!note)return;
+          await api('/api/sf2/absence', { method: 'PUT', body: JSON.stringify({ studentId: absent.dataset.sf2Absent, date: absent.dataset.date, absenceType: String(type).trim().toUpperCase(),note:String(note).trim() }) });
           await loadSf2Preview();
         } else if (remove) {
-          if (!window.confirm('Remove this absence confirmation?')) return;
+          if (!await AppDialog.confirm('Remove this absence confirmation?', { title: 'Remove absence confirmation', confirmText: 'Remove', variant: 'danger' })) return;
           await api('/api/sf2/absence', { method: 'DELETE', body: JSON.stringify({ studentId: remove.dataset.sf2RemoveAbsent, date: remove.dataset.date }) });
           await loadSf2Preview();
         }
@@ -1750,13 +7274,32 @@
       const collect = event.target.closest('[data-collect-sf2]');
       if (download) {
         try {
-          const response = await fetch(`/api/sf2/submissions/${encodeURIComponent(download.dataset.downloadSf2)}/download`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+          const response = await fetch(`/api/sf2/submissions/${encodeURIComponent(download.dataset.downloadSf2)}/download`, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
           if (!response.ok) { const d = await response.json().catch(() => ({})); throw new Error(d.error || 'Download failed.'); }
-          const blob = await response.blob(), url = URL.createObjectURL(blob), anchor = document.createElement('a');
-          anchor.href = url; anchor.download = 'Submitted-SF2.xlsx'; anchor.click(); URL.revokeObjectURL(url);
+          const contentType = response.headers.get('Content-Type') || '';
+          if (!contentType.includes('spreadsheetml.sheet') && !contentType.includes('application/octet-stream')) throw new Error('The server did not return an Excel workbook.');
+          const blob = await response.blob();
+          if (!blob.size) throw new Error('The submitted SF2 workbook is empty.');
+          const disposition = response.headers.get('Content-Disposition') || '';
+          const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+          const basicMatch = disposition.match(/filename="?([^";]+)"?/i);
+          let filename = utf8Match?.[1] || basicMatch?.[1] || '';
+          if (utf8Match) { try { filename = decodeURIComponent(filename); } catch {} }
+          filename = filename.trim().replace(/[\\/\x00-\x1f\x7f]/g, '_');
+          const url = URL.createObjectURL(blob), anchor = document.createElement('a');
+          try {
+            anchor.href = url;
+            anchor.download = filename || 'Submitted-SF2.xlsx';
+            anchor.style.display = 'none';
+            document.body.appendChild(anchor);
+            anchor.click();
+          } finally {
+            anchor.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+          }
         } catch (error) { showToast(error.message, true); }
-      } else if (collect) {
-        if (!window.confirm('Mark this submitted SF2 as collected?')) return;
+      } else if (collect && user?.role === 'DEPARTMENT_HEAD') {
+        if (!await AppDialog.confirm('Mark this submitted SF2 as collected?', { title: 'Confirm SF2 collection', confirmText: 'Mark as collected' })) return;
         collect.disabled = true;
         try { await api(`/api/sf2/submissions/${encodeURIComponent(collect.dataset.collectSf2)}/collect`, { method: 'PATCH' }); await loadSf2Submissions(); showToast('SF2 marked as collected.'); }
         catch (error) { showToast(error.message, true); collect.disabled = false; }
@@ -1764,47 +7307,432 @@
     });
   }
 
+  function showPortalStartupFailure(message, error) {
+    console.error('Attendigo portal initialization failed:', error || message);
+    const existing = document.getElementById('portalStartupFailure');
+    if (existing) existing.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'portalStartupFailure';
+    overlay.setAttribute('role', 'alert');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#101e35e8;display:flex;align-items:center;justify-content:center;padding:20px';
+    const card = document.createElement('section');
+    card.style.cssText = 'width:min(100%,430px);background:#fff;color:#1a304d;border-radius:20px;padding:26px;box-shadow:0 20px 70px #0005;font:16px/1.5 system-ui,sans-serif';
+    const heading = document.createElement('h2');
+    heading.textContent = 'Unable to load your account';
+    heading.style.cssText = 'font-size:23px;margin:0 0 12px';
+    const details = document.createElement('p');
+    details.textContent = message;
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;margin-top:20px';
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.textContent = 'Retry';
+    retry.style.cssText = 'background:#2466ac;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:700';
+    retry.onclick = () => window.location.reload();
+    const signIn = document.createElement('button');
+    signIn.type = 'button'; signIn.textContent = 'Sign in again';
+    signIn.style.cssText = 'background:#e8eef6;color:#193451;border:0;border-radius:10px;padding:12px 18px;font-weight:700';
+    signIn.onclick = () => { clearSession(); window.location.replace('/portal-login.html'); };
+    actions.append(retry,signIn);card.append(heading,details,actions);overlay.append(card);document.body.append(overlay);
+    document.dispatchEvent(new Event('attendigo:portal-ready'));
+  }
+
+  let staffIdentityResolved = false;
+  let portalConnectivityListenersBound = false;
+  let portalQuickActionsBound = false;
+  let portalHydratedOffline = false;
+
+  function resolveStaffIdentityOnce(nextUser) {
+    if (staffIdentityResolved) return;
+    staffIdentityResolved = true;
+    syncClassroomToolkit();
+    resolveStaffIdentity(nextUser);
+  }
+
+  function applyOfflineOnlineOnlyGuards(isOffline) {
+    const selectors = [
+      '#studentForm button[type="submit"]',
+      '#studentEditForm button[type="submit"]',
+      '#studentAccountForm button[type="submit"]',
+      '#studentBatchForm button[type="submit"]',
+      '#teacherForm button[type="submit"]',
+      '#departmentForm button[type="submit"]',
+      '#scheduleForm button[type="submit"]',
+      '#adviserAssignmentForm button[type="submit"]',
+      '#schoolBrandingForm button[type="submit"]',
+      '#cloudSyncForm button[type="submit"]',
+      '#academicYearForm button[type="submit"]',
+      '#academicProgramForm button[type="submit"]',
+      '#academicEnrollmentForm button[type="submit"]',
+      '#overrideForm button[type="submit"]',
+      '#confirmStudentBatch',
+      '[data-approve-ob]',
+      '[data-reject-ob]',
+      '[data-approve-leave]',
+      '[data-reject-leave]',
+      '[data-collect-sf2]'
+    ];
+    document.querySelectorAll(selectors.join(',')).forEach(btn => {
+      if (isOffline) {
+        if (!btn.disabled) {
+          btn.dataset.offlineDisabled = '1';
+          btn.disabled = true;
+          btn.title = 'Unavailable offline — reconnect to submit changes';
+        }
+      } else if (btn.dataset.offlineDisabled === '1') {
+        btn.disabled = false;
+        delete btn.dataset.offlineDisabled;
+        if (btn.title === 'Unavailable offline — reconnect to submit changes') btn.title = '';
+      }
+    });
+    if (user?.role === 'SCHOOL_ADMIN') {
+      if (isOffline) resetAdminOperations('Offline');
+      for (const link of document.querySelectorAll('#sidebar [data-view], #academicAdminNav, #requestsApprovalsNav, #principalSdoRequestsNav')) {
+        const view = link.dataset.view || (link.id === 'academicAdminNav' ? 'academic' : 'parents');
+        if (isOffline && !window.AttendigoWorkspacePolicy.allowedViews(user, { offline: true }).includes(view)) {
+          if (!link.hidden) {
+            link.hidden = true;
+            link.dataset.offlineHidden = '1';
+          }
+        } else if (!isOffline && link.dataset.offlineHidden) {
+          link.hidden = !allowedViewsForUser().includes(view);
+          delete link.dataset.offlineHidden;
+        }
+      }
+    }
+    if (user?.role === 'GATE_KEEPER') ensureNativeGateOfflineControls();
+  }
+
+  async function hydrateStaffPortalOffline(ctx) {
+    const claims = ctx?.claims;
+    const snap = ctx?.snapshot?.data || {};
+    if (!claims || !['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER'].includes(claims.role)) {
+      return false;
+    }
+    const teacherSnap = snap.teacher || {};
+    const schoolSnap = snap.school || {};
+    const cachedUser = ctx.user || {};
+    user = {
+      userId: claims.userId || cachedUser.userId,
+      schoolId: claims.schoolId || cachedUser.schoolId,
+      departmentId: claims.departmentId ?? cachedUser.departmentId ?? null,
+      role: claims.role,
+      username: cachedUser.username || claims.username || claims.displayName || claims.role,
+      displayName: claims.displayName || cachedUser.displayName || claims.username || claims.role,
+      schoolName: schoolSnap.schoolName || cachedUser.schoolName || 'School workspace',
+      schoolCode: schoolSnap.schoolCode || cachedUser.schoolCode || 'SCHOOL WORKSPACE',
+      teacherDesignations: claims.role === 'TEACHER' && Array.isArray(teacherSnap.teacherDesignations)
+        ? teacherSnap.teacherDesignations : []
+    };
+    window.__attendigoVerifiedSession = { user, expiresAt: claims.expiresAt ? new Date(claims.expiresAt).toISOString() : null, offline: true };
+    if ($('createScheduleSection')) $('createScheduleSection').hidden = !['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(user.role);
+    resolveStaffIdentityOnce(user);
+    if ($('userDisplay')) $('userDisplay').textContent = user.displayName || user.username;
+    if ($('userRole')) $('userRole').textContent = user.role.replaceAll('_', ' ');
+    if ($('accountMenuName')) $('accountMenuName').textContent = user.displayName || user.username;
+    if ($('accountMenuRole')) $('accountMenuRole').textContent = user.role.replaceAll('_', ' ');
+    if ($('userAvatar')) $('userAvatar').replaceChildren(Object.assign(document.createElement('img'), { src: defaultPhoto, alt: 'Attendigo default profile logo' }));
+    if ($('rolePill')) $('rolePill').textContent = user.role.replaceAll('_', ' ');
+    if ($('dateLabel')) {
+      $('dateLabel').textContent = new Date().toLocaleDateString('en-PH', {
+        timeZone: 'Asia/Manila', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+    }
+    applySchoolBranding({
+      schoolName: user.schoolName,
+      schoolCode: user.schoolCode,
+      brandColor: schoolSnap.brandColor || '#2463a5',
+      logoUrl: null
+    });
+    const cachedFeatures = snap.uiPreferences?.entitlementFeatures;
+    const cachedConfigured = snap.uiPreferences?.entitlementConfigured;
+    schoolEntitlements = cachedFeatures && typeof cachedFeatures === 'object'
+      ? { features: cachedFeatures, ...(typeof cachedConfigured === 'boolean' ? { configured: cachedConfigured } : {}) }
+      : { features: { planner: false, sms_notifications: false, advanced_analytics: false, custom_branding: false } };
+    applyRoleNavigation();
+    appliedNavigationFingerprint = navigationFingerprint(schoolEntitlements);
+
+    if (user.role === 'GATE_KEEPER') {
+      void refreshGateShift();
+      if ($('studentsNav')) $('studentsNav').hidden = false;
+      if ($('studentsNav')?.querySelector('.nav-label')) $('studentsNav').querySelector('.nav-label').textContent = 'Gate scanner';
+      document.querySelectorAll('.quick-action[data-go]').forEach(button => { button.hidden = true; });
+      setView('students');
+      students = [];
+      periods = [];
+      dashboardData = null;
+      configureScannerScopeForRole({ reset: true });
+      if ($('studentRosterPanel')) $('studentRosterPanel').hidden = true;
+      if ($('studentScannerPanel')) $('studentScannerPanel').hidden = false;
+      ensureNativeGateOfflineControls();
+      if ($('studentScanFeedback')) {
+        const cameraRunning = studentQrScanner?.isScanning === true;
+        $('scanModeSummary').textContent = cameraRunning ? 'Ready to scan' : 'Camera is off';
+        $('studentScannerStop').hidden = !cameraRunning;
+        $('studentScanFeedback').textContent = cameraRunning
+          ? 'Hold the QR badge inside the camera frame.'
+          : 'Select Open scanner, or enter a badge ID below.';
+        $('studentScanFeedback').className = 'scanner-feedback is-guidance';
+      }
+    } else {
+      if (!portalQuickActionsBound) {
+        portalQuickActionsBound = true;
+        document.querySelectorAll('.quick-action[data-go]').forEach(button => {
+          button.addEventListener('click', () => setView(button.dataset.go));
+        });
+      }
+      restoreDestination();
+
+      if (user.role === 'TEACHER') {
+        const seen = new Map();
+        for (const list of Object.values(teacherSnap.rosters || {})) {
+          if (!Array.isArray(list)) continue;
+          for (const learner of list) {
+            if (learner?.studentId && !seen.has(learner.studentId)) seen.set(learner.studentId, learner);
+          }
+        }
+        students = [...seen.values()];
+        classroomToolkitRosterOwner = classroomToolkitOwner();
+        classroomToolkitStatus = { loading: false, error: '', offline: true };
+        syncClassroomToolkit();
+        periods = Array.isArray(teacherSnap.periods) ? teacherSnap.periods : [];
+        adviserAssignments = Array.isArray(teacherSnap.adviserAssignments) ? teacherSnap.adviserAssignments : [];
+        const todayMarks = Array.isArray(teacherSnap.todayMarks) ? teacherSnap.todayMarks : (teacherSnap.todayAttendance?.manualMarks || []);
+        const qrCheckins = Array.isArray(teacherSnap.todayQrMarks) ? teacherSnap.todayQrMarks : (teacherSnap.todayAttendance?.qrCheckins || []);
+        const presentIds = new Set([
+          ...todayMarks.filter(m => m.status === 'PRESENT' || m.status === 'LATE').map(m => m.studentId),
+          ...qrCheckins.map(q => q.studentId)
+        ]);
+        dashboardData = {
+          students: { active: students.length },
+          today: { class_checkins: qrCheckins.length + todayMarks.length },
+          learnerAttendance: {
+            activeLearners: students.length,
+            confirmedPresentToday: presentIds.size,
+            pendingConfirmationToday: Math.max(0, students.length - presentIds.size)
+          },
+          recent: []
+        };
+        if ($('scanSetupPeriod')) {
+          $('scanSetupPeriod').innerHTML = '<option value="">Select assigned subject class</option>' + periods.map(p => `<option value="${esc(p.periodId)}">${esc(p.subjectName || p.periodName)} · ${esc(p.gradeLevel)} · ${esc(p.section || 'All sections')}</option>`).join('');
+          $('scanSetupPeriod').value = periods.length === 1 ? String(periods[0].periodId) : '';
+        }
+        configureScannerScopeForRole({ reset: true });
+        renderStats(dashboardData);
+        try { await renderStudents(); } catch {}
+        try { renderPeriods(); } catch {}
+        if (teacherHas('CLASS_ADVISER')) { try { renderAdviserAssignments(); } catch {} }
+      } else {
+        const sa = snap.schoolAdmin || {};
+        const dh = snap.departmentHead || {};
+        const counts = snap.counts || {};
+        const activeStudentsCount = sa.activeStudents ?? counts.activeStudents ?? counts.students ?? 0;
+        dashboardData = {
+          students: { active: activeStudentsCount },
+          today: {
+            school_arrivals: sa.learnersSeenToday ?? counts.todayGateArrivals ?? 0,
+            late_arrivals: counts.todayLateArrivals ?? 0,
+            class_checkins: sa.learnersSeenToday ?? counts.todayClassCheckins ?? 0
+          },
+          learnerAttendance: {
+            activeLearners: activeStudentsCount,
+            confirmedPresentToday: sa.learnersSeenToday ?? counts.todayPresent ?? '—',
+            pendingConfirmationToday: '—'
+          },
+          recent: []
+        };
+        departments = Array.isArray(snap.departments) ? snap.departments
+          : (dh.department ? [dh.department] : []);
+        teachers = Array.isArray(dh.staff) ? dh.staff.map(staff => ({...staff, departmentId:claims.departmentId}))
+          : (Array.isArray(snap.staff) ? snap.staff : []);
+        renderStats(dashboardData);
+
+        try { renderDepartments(); } catch {}
+        try { renderTeachers(); } catch {}
+        if (user.role === 'DEPARTMENT_HEAD') { try { renderDepartmentHeadOverview(); } catch {} }
+        const table = $('studentRows');
+        if (table && !students.length) {
+          table.innerHTML = '<tr><td colspan="12" class="empty-cell">Offline snapshot loaded. Reconnect to view full live roster or make administrative changes.</td></tr>';
+        }
+      }
+    }
+
+    portalHydratedOffline = true;
+    applyOfflineOnlineOnlyGuards(true);
+    document.dispatchEvent(new Event('attendigo:portal-ready'));
+    return true;
+  }
+
+  function bindPortalConnectivityHandlers() {
+    if (portalConnectivityListenersBound) return;
+    portalConnectivityListenersBound = true;
+    window.addEventListener('attendigo:offline-authorization-expired', () => {
+      clearClassroomToolkit();
+      if (user?.role === 'GATE_KEEPER') {
+        if ($('gateOfflineReadiness')) $('gateOfflineReadiness').textContent = 'Reconnect to renew access for offline scanning.';
+        void refreshNativeGateOfflineStatus();
+      }
+    });
+    window.addEventListener('attendigo:connectivity-change', event => {
+      const online = Boolean(event?.detail?.online);
+      applyOfflineOnlineOnlyGuards(!online);
+      if (!online) void refreshGateShift();
+    });
+    window.addEventListener('attendigo:connectivity-restored', async () => {
+      const savedScrollY = window.scrollY;
+      try {
+        const me = await api('/api/auth/me');
+        if (!me?.user) return;
+        if (['role', 'schoolId', 'userId', 'departmentId'].some(key =>
+          String(user?.[key] ?? '') !== String(me.user[key] ?? '')) ||
+          ['SUBJECT_TEACHER', 'CLASS_ADVISER'].some(designation =>
+            teacherHas(designation) !== (me.user.role === 'TEACHER' && (me.user.teacherDesignations || []).includes(designation)))) {
+          $('schoolWorkspace').hidden = true;
+          $('platformWorkspace').hidden = true;
+          document.querySelector('.sidebar')?.setAttribute('hidden', '');
+          location.replace(window.AttendigoWorkspacePolicy.destinationForRole(me.user.role) || '/portal-login.html');
+          return;
+        }
+        user = me.user;
+        classroomToolkitStatus = { loading: true, error: '', offline: false };
+        syncClassroomToolkit();
+        sessionStorage.setItem(userKey, JSON.stringify(user));
+        window.__attendigoVerifiedSession = { user, expiresAt: me.expiresAt };
+        window.AttendigoOfflineAccount?.record(user, me.expiresAt);
+        applyOfflineOnlineOnlyGuards(false);
+        if (user.role !== 'SUPER_ADMIN') {
+          try { schoolEntitlements = await api('/api/school/entitlements'); } catch {}
+          applyRoleNavigation();
+          void refreshAdminOperations();
+          if (user.role === 'SCHOOL_ADMIN') void refreshOfflineReviewBadge(true);
+          void window.AttendigoSardo?.refresh();
+          await loadSchoolBranding();
+          await loadSchoolData();
+          await loadCloudSyncStatus();
+          if (user.role === 'SCHOOL_ADMIN') await loadCloudSyncSettings();
+        }
+        portalHydratedOffline = false;
+        void window.AttendigoOfflineLifecycle?.provisionAndSnapshot?.(user);
+        if (Math.abs(window.scrollY - savedScrollY) > 4) {
+          window.scrollTo({ top: savedScrollY, behavior: 'instant' });
+        }
+      } catch {
+        // Stay gracefully on current native view; session-guard/api handles authoritative 401.
+      }
+    });
+  }
+
   async function init() {
+    bindPortalConnectivityHandlers();
     let me;
     try {
       me = await api('/api/auth/me');
     } catch (error) {
-      showToast(error.message, true);
+      const isTransportOrServerDown = Boolean(error?.isNetworkError || (error?.status >= 500) || navigator.onLine === false);
+      if (isTransportOrServerDown && window.AttendigoInlineOffline?.hydrateNative) {
+        const ctx = await window.AttendigoInlineOffline.hydrateNative();
+        if (ctx?.claims && await hydrateStaffPortalOffline(ctx)) return;
+      }
+      showPortalStartupFailure('Your account could not be verified. Please sign in again or retry.', error);
+      return;
+    }
+    if (!me?.user || !['SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','SUPER_ADMIN','PARENT','STUDENT'].includes(me.user.role)) {
+      showPortalStartupFailure('Your account role could not be verified. Please sign in again.');
       return;
     }
     user = me.user;
+    // Provision from the independently authenticated portal response as well as
+    // the session guard event, so initialization cannot miss the lifecycle.
+    window.__attendigoVerifiedSession = {user,expiresAt:me.expiresAt};
+    void window.AttendigoOfflineLifecycle?.provisionAndSnapshot(user);
+    window.AttendigoOfflineAccount?.record(user,me.expiresAt);
+    // Reveal section creation as soon as the authenticated role is known; do not wait for dashboard API loading.
+    if ($('createScheduleSection')) $('createScheduleSection').hidden = !['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+    if (user.mustChangePassword) { window.location.replace('/force-password-change.html'); return; }
+    const destination = window.AttendigoWorkspacePolicy.destinationForRole(user.role);
+    if (destination && destination !== '/portal.html') { location.replace(destination); return; }
     sessionStorage.setItem(userKey, JSON.stringify(user));
+    resolveStaffIdentityOnce(user);
     $('userDisplay').textContent = user.displayName || user.username;
     if ($('userRole')) $('userRole').textContent = user.role.replaceAll('_', ' ');
     $('accountMenuName').textContent = user.displayName || user.username;
     $('accountMenuRole').textContent = user.role.replaceAll('_', ' ');
-    $('userAvatar').textContent = (user.displayName || user.username || 'U').trim().charAt(0).toUpperCase();
+    const authenticatorLink = $('privilegedMfaLink');
+    if (authenticatorLink) authenticatorLink.hidden = !['SUPER_ADMIN','SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+    $('userAvatar').replaceChildren(Object.assign(document.createElement('img'), { src: defaultPhoto, alt: 'Attendigo default profile logo' }));
+    window.ProfilePhotos?.mountSelf({token,role:user.role,container:'#accountProfileDialog',displayName:user.displayName||user.username});
+    window.ProfilePhotos?.mountReviews({token,role:user.role,designations:user.teacherDesignations||[]});
     $('rolePill').textContent = user.role.replaceAll('_', ' ');
     $('dateLabel').textContent = new Date().toLocaleDateString('en-PH', {
       timeZone: 'Asia/Manila', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
     });
 
-    if (user.role === 'PARENT') {
-      window.location.replace('/parent-portal.html');
-      return;
-    }
-    if (user.role === 'STUDENT') {
-      window.location.replace('/student-portal.html');
-      return;
-    }
-
     if (user.role === 'SUPER_ADMIN') {
+      document.querySelector('.portal-layout').dataset.attendigoRole = user.role;
+      // The online-only platform diagnostics bundle is never loaded by any school role.
+      if (!document.querySelector('script[data-platform-reliability]')) {
+        const diagnostics = document.createElement('script');
+        diagnostics.src = '/platform-reliability.js?v=9';
+        diagnostics.async = true;
+        diagnostics.dataset.platformReliability = 'true';
+        document.head.append(diagnostics);
+      }
       $('schoolTitle').textContent = 'Platform workspace';
       $('schoolCodeLabel').textContent = 'PLATFORM ADMINISTRATION';
       $('schoolEmblem').textContent = 'P';
-      document.querySelector('.side-nav').innerHTML = '<button class="nav-item active" data-view="platform"><span class="nav-icon">▦</span><span class="nav-label">Platform overview</span></button>';
+      const platformMenu = [
+        ['platform', 'layout-dashboard', 'Platform overview'],
+        ['platformSchools', 'school', 'Schools'],
+        ['platformOnboard', 'school-plus', 'Onboard school'],
+        ['platformDocuments', 'file-text', 'Document Templates'],
+        ['platformPlans', 'credit-card', 'Plans & feature access'],
+        ['platformSecurity', 'shield-check', 'Account security'],
+        ['platformReliability', 'activity', 'System Health & Reliability']
+      ];
+      const navigation = document.querySelector('.side-nav');
+      navigation.replaceChildren();
+      for (const [view, icon, label] of platformMenu) {
+        const button = document.createElement('a');
+        button.href = '/portal.html?view=' + encodeURIComponent(view);
+        if (view === 'platformReliability') button.id = 'platformReliabilityNav';
+        if (view === 'platformSchools') button.id = 'platformSchoolsNav';
+        button.className = 'nav-item';
+        button.dataset.view = view;
+        button.title = label;
+        const symbol = document.createElement('span');
+        symbol.className = 'nav-icon';
+        symbol.dataset.uiIcon = icon;
+        const text = document.createElement('span');
+        text.className = 'nav-label';
+        text.textContent = label;
+        button.append(symbol, text);
+        navigation.append(button);
+      }
       $('refreshButton').hidden = true;
-      setView('platform');
+      setView(new URLSearchParams(location.search).get('view') || 'platform');
+      document.dispatchEvent(new Event('attendigo:portal-ready'));
+      try { await loadPlatformData(); }
+      catch (error) { $('platformSchoolRows').innerHTML = `<tr><td colspan="7" class="empty-cell">${esc(error.message)}</td></tr>`; }
     } else {
       $('schoolTitle').textContent = user.schoolName || 'School workspace';
+      if (user.role === 'SCHOOL_ADMIN' && $('adminHeroSchool')) $('adminHeroSchool').textContent = $('schoolTitle').textContent;
       $('schoolCodeLabel').textContent = user.schoolCode || 'SCHOOL WORKSPACE';
       $('schoolEmblem').textContent = (user.schoolName || 'S').trim().charAt(0).toUpperCase();
+      try {
+        schoolEntitlements = await api('/api/school/entitlements');
+        window.__attendigoSchoolEntitlements = schoolEntitlements;
+        void window.AttendigoOfflineLifecycle?.provisionAndSnapshot?.(user);
+      } catch (error) {
+        // Fail closed for optional modules when entitlement verification is unavailable.
+        schoolEntitlements = {features:{planner:false,sms_notifications:false,advanced_analytics:false,custom_branding:false}};
+        showToast('School feature access could not be verified. Optional modules are temporarily unavailable.',true);
+      }
       applyRoleNavigation();
+      if (user.role === 'SCHOOL_ADMIN') {
+        window.setInterval(() => {
+          if (!document.hidden && !schoolWorkspaceOffline()) void refreshAdminOperations();
+        }, 60_000);
+      }
+      appliedNavigationFingerprint = navigationFingerprint(schoolEntitlements);
       const gateKeeper = user.role === 'GATE_KEEPER';
       if (gateKeeper) {
         if ($('studentsNav')) $('studentsNav').hidden = false;
@@ -1812,18 +7740,542 @@
         document.querySelectorAll('.quick-action[data-go]').forEach(button => button.hidden = true);
         setView('students');
       } else {
-        document.querySelectorAll('.quick-action[data-go]').forEach(button => {
-          button.addEventListener('click', () => setView(button.dataset.go));
-        });
-        setView('dashboard');
+        if (!portalQuickActionsBound) {
+          portalQuickActionsBound = true;
+          document.querySelectorAll('.quick-action[data-go]').forEach(button => {
+            button.addEventListener('click', () => setView(button.dataset.go));
+          });
+        }
+        restoreDestination();
       }
-      await loadSchoolData();
+      // Show the correct role layout before optional, slower dashboard requests finish.
+      document.dispatchEvent(new Event('attendigo:portal-ready'));
+      await loadSchoolBranding();
+      try {
+        await loadSchoolData();
+      } catch (error) {
+        console.warn('School dashboard data could not load:', error);
+        $('dashboardLoadWarning').hidden = false;
+      }
+      await loadCloudSyncStatus();
+      if (user.role === 'SCHOOL_ADMIN') await loadCloudSyncSettings();
     }
   }
 
-  document.querySelectorAll('.nav-item[data-view]').forEach(button => {
-    button.addEventListener('click', () => setView(button.dataset.view));
+  async function loadCloudSyncStatus() {
+    // Per-account device sync is handled by Attendance Sync Center itself.
+    // Only School Admins may query school-wide cloud outbox diagnostics.
+    if (user.role !== 'SCHOOL_ADMIN') return;
+    const chip = $('connectionStatus');
+    if (!chip) return;
+    const label = chip.querySelector('.asc-header-label');
+    try {
+      const data = await api('/api/cloud-sync/status');
+      const needsReview = Number(data.needsReviewCount || 0);
+      // The unified component owns the visible header label and combines
+      // this cloud signal with the current user's encrypted device queue.
+      // School-wide cloud configuration must not appear to teachers.
+      if (window.AttendigoSyncCenter?.setCloudStatus) {
+        window.AttendigoSyncCenter.setCloudStatus(user.role === 'SCHOOL_ADMIN' ? data : null);
+      } else if (label) {
+        // Keep the header purpose consistent if the shared Sync Center script
+        // is not yet initialized; never use cloud configuration as its label.
+        label.textContent = 'Attendance sync';
+      }
+      if ($('cloudSyncPendingCount')) $('cloudSyncPendingCount').textContent = String(data.pendingCount || 0);
+      if ($('cloudSyncReviewCount')) $('cloudSyncReviewCount').textContent = String(needsReview);
+      if (user.role === 'SCHOOL_ADMIN' && $('cloudSyncReviewPanel')) {
+        $('cloudSyncReviewPanel').hidden = !needsReview;
+        if (needsReview) await loadCloudSyncReviews();
+      }
+      if ($('cloudSyncLastSuccess')) $('cloudSyncLastSuccess').textContent =
+        data.lastSuccessAt ? new Date(data.lastSuccessAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) : 'Not connected';
+    } catch (error) {
+      if (window.AttendigoSyncCenter?.setCloudStatus) {
+        window.AttendigoSyncCenter.setCloudStatus(null, error.message);
+      } else if (label) {
+        label.textContent = 'Attendance sync';
+      }
+    }
+  }
+
+  async function loadCloudSyncReviews() {
+    const target=$('cloudSyncReviewList');
+    if(!target || user.role!=='SCHOOL_ADMIN')return;
+    try {
+      const data=await api('/api/cloud-sync/review');
+      target.innerHTML=(data.records||[]).length ? data.records.map(item=>{
+        const type=item.type==='QR_SCAN'?'QR scan':item.type==='MANUAL_MARKS'?'Manual correction':'Register sign-off';
+        const when=new Date(item.createdAt).toLocaleString('en-PH',{timeZone:'Asia/Manila'});
+        return `<article class="cloud-review-item" style="padding:12px 0;border-bottom:1px solid var(--line,#a0aaba)">
+          <strong>${esc(type)}</strong> <small>${esc(when)}</small>
+          <p style="margin:7px 0">${esc(item.reason||'Server requested review.')}</p>
+          <button class="outline-button compact-button" type="button"
+            data-cloud-retry-type="${esc(item.type)}"
+            data-cloud-retry-id="${esc(item.operationId)}">Retry after resolving</button>
+        </article>`;
+      }).join(''):'<p class="inline-feedback">No cloud synchronization records currently need review.</p>';
+    }catch(error){
+      $('cloudSyncReviewFeedback').textContent=error.message;
+      $('cloudSyncReviewFeedback').className='inline-feedback error';
+    }
+  }
+
+  $('refreshCloudReviews')?.addEventListener('click',loadCloudSyncReviews);
+  $('cloudSyncReviewList')?.addEventListener('click',async event=>{
+    const button=event.target.closest('button[data-cloud-retry-id]');
+    if(!button || user.role!=='SCHOOL_ADMIN')return;
+    const confirmed=await window.AppDialog.confirm(
+      'Retry this cloud record only after you have fixed the learner, teacher, schedule, or attendance conflict. The original local record will not be discarded.',
+      {title:'Retry reviewed attendance',confirmText:'Retry synchronization'});
+    if(!confirmed)return;
+    button.disabled=true;
+    const feedback=$('cloudSyncReviewFeedback');
+    feedback.className='inline-feedback';
+    feedback.textContent='Requeuing reviewed operation…';
+    try{
+      await api('/api/cloud-sync/retry',{method:'POST',body:JSON.stringify({
+        type:button.dataset.cloudRetryType,operationId:button.dataset.cloudRetryId
+      })});
+      feedback.textContent='Operation requeued. It will be sent in attendance order.';
+      await loadCloudSyncStatus();
+    }catch(error){feedback.textContent=error.message;feedback.className='inline-feedback error';}
+    finally{button.disabled=false;}
   });
+
+  async function loadCloudSyncSettings() {
+    const input = $('cloudBaseUrl');
+    if (!input) return;
+    try {
+      const data = await api('/api/cloud-sync/settings');
+      input.value = data.cloudBaseUrl || '';
+      $('cloudSyncEnabled').checked = Boolean(data.enabled);
+      $('cloudSyncStatus').textContent = data.configured ? 'Saved · Not connected' : 'Not configured';
+      $('cloudSyncFeedback').textContent = data.secretConfigured ? 'Cloud settings loaded. Confirm the matching school code and per-school secret on the cloud.' : 'Set CLOUD_SYNC_SHARED_SECRET on the local school server before enabling forwarding.';
+    } catch (error) {
+      $('cloudSyncFeedback').textContent = error.message;
+      $('cloudSyncFeedback').className = 'inline-feedback error';
+    }
+  }
+
+  $('cloudSyncForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $('saveCloudDestination');
+    button.disabled = true;
+    $('cloudSyncFeedback').className = 'inline-feedback';
+    $('cloudSyncFeedback').textContent = 'Saving destination…';
+    try {
+      const data = await api('/api/cloud-sync/settings', {
+        method: 'PUT', body: JSON.stringify({ cloudBaseUrl: $('cloudBaseUrl').value.trim(), enabled: $('cloudSyncEnabled').checked })
+      });
+      $('cloudSyncStatus').textContent = data.configured ? 'Saved · Not connected' : 'Not configured';
+      $('cloudSyncFeedback').textContent = data.message;
+      await loadCloudSyncStatus();
+      showToast(data.enabled ? 'Cloud forwarding enabled.' : 'Cloud destination saved.');
+    } catch (error) {
+      $('cloudSyncFeedback').className = 'inline-feedback error';
+      $('cloudSyncFeedback').textContent = error.message;
+    } finally { button.disabled = false; }
+  });
+  $('refreshCloudDestination')?.addEventListener('click', loadCloudSyncSettings);
+  $('testCloudDestination')?.addEventListener('click', async () => {
+    const button=$('testCloudDestination');button.disabled=true;$('cloudSyncFeedback').textContent='Testing secure connection…';
+    try { const data=await api('/api/cloud-sync/test',{method:'POST'});$('cloudSyncFeedback').textContent=data.message;await loadCloudSyncStatus(); }
+    catch(error){$('cloudSyncFeedback').textContent=error.message;$('cloudSyncFeedback').className='inline-feedback error';}
+    finally{button.disabled=false;}
+  });
+  $('runCloudSync')?.addEventListener('click', async () => {
+    const button=$('runCloudSync');button.disabled=true;$('cloudSyncFeedback').textContent='Sending pending attendance…';
+    try { const data=await api('/api/cloud-sync/run',{method:'POST'});$('cloudSyncFeedback').textContent=`Sync checked. Sent ${data.sent||0}; retrying ${data.failed||0}; needs review ${data.review||0}.`;
+      await loadCloudSyncStatus(); }
+    catch(error){$('cloudSyncFeedback').textContent=error.message;$('cloudSyncFeedback').className='inline-feedback error';}
+    finally{button.disabled=false;}
+  });
+
+  const formatStorageBytes = value => {
+    if (!Number.isFinite(value) || value < 0) return 'Unavailable';
+    if (value < 1024) return value + ' B';
+    const units = ['KiB','MiB','GiB','TiB'];
+    let n = value, unit = -1;
+    do { n /= 1024; unit++; } while (n >= 1024 && unit < units.length - 1);
+    return n.toFixed(n < 10 ? 2 : 1) + ' ' + units[unit];
+  };
+  async function loadPlatformStorage() {
+    const card = $('platformStorageCard');
+    if (!card || user?.role !== 'SUPER_ADMIN') return;
+    const note = $('platformStorageNote');
+    try {
+      const response = await api('/api/platform/storage');
+      const data = response.storage;
+      const provider = ['Render','Supabase'].includes(data.provider) ? data.provider : 'Unverified PostgreSQL';
+      $('platformStorageProvider').textContent = 'Live database: ' + provider;
+      $('platformStorageMigration').textContent = provider === 'Render'
+        ? 'Supabase migration pending; the values below are from Render only.'
+        : provider === 'Supabase'
+        ? 'Live storage measurement from Supabase PostgreSQL.'
+        : 'Verify the database provider before interpreting these figures.';
+      $('platformStorageUsedExact').textContent = Number.isSafeInteger(data.usedBytes)
+        ? data.usedBytes.toLocaleString('en-PH') : '—';
+      $('platformStorageUsed').textContent = formatStorageBytes(data.usedBytes);
+      $('platformStorageLimit').textContent = data.limitBytes === null ? 'Not configured' : formatStorageBytes(data.limitBytes);
+      $('platformStorageRemaining').textContent = data.remainingBytes === null ? 'Unknown' : formatStorageBytes(data.remainingBytes);
+      $('platformStoragePercent').textContent = data.percentUsed === null ? '—' : data.percentUsed.toFixed(1) + '%';
+      const ring = $('platformStorageRing');
+      const progress = Math.min(100,Math.max(0,data.percentUsed || 0));
+      ring.style.setProperty('--storage-pct', progress + '%');
+      $('platformStorageProgress').style.width = progress + '%';
+      ring.style.setProperty('--storage-color', data.percentUsed >= 90 ? '#dc5260' : data.percentUsed >= 75 ? '#e4a23b' : '#2687c9');
+      ring.setAttribute('aria-label',data.percentUsed === null ? 'Database used: ' + formatStorageBytes(data.usedBytes) + '; capacity not configured' : data.percentUsed + '% of configured database capacity used');
+      note.textContent = data.limitBytes === null
+        ? 'Remaining space cannot be calculated until the verified plan capacity is configured on the server.'
+        : data.percentUsed >= 90 ? 'Critical: database is approaching its configured capacity.'
+        : data.percentUsed >= 75 ? 'Warning: database usage is above 75% of configured capacity.'
+        : 'Database usage is within the configured capacity.';
+      if (data.limitBytes !== null) note.textContent += ' Remaining space is calculated against the configured threshold, not a provider-verified plan quota.';
+      $('platformStorageUpdated').textContent = 'Updated ' + new Date(data.measuredAt).toLocaleString();
+    } catch (error) {
+      $('platformStorageProvider').textContent = 'Live database: unavailable';
+      $('platformStorageMigration').textContent = 'No current measurement; previously shown values may be stale.';
+      note.textContent = 'Unable to refresh database storage: ' + error.message;
+    }
+  }
+  $('platformStorageRefresh')?.addEventListener('click',loadPlatformStorage);
+
+  let platformDirectory;
+  $('platformDirectoryFilter')?.addEventListener('change', renderPlatformDirectory);
+  document.querySelectorAll('[data-platform-school-filter]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (user?.role !== 'SUPER_ADMIN') return;
+      setView('platformSchools');
+      $('platformDirectoryFilter').value = button.dataset.platformSchoolFilter;
+      renderPlatformDirectory();
+      $('platformDirectoryFilter').focus();
+    });
+  });
+  async function loadPlatformData() {
+    const [overviewResult, schoolsResult, recoveryResult] = await Promise.allSettled([
+      api('/api/platform/overview'), api('/api/platform/schools'), api('/api/platform/recovery/school-admins')
+    ]);
+    const overview = { overview: overviewResult.value?.overview || {} };
+    const selection=$('platformRecoveryAdmin');
+    if(selection){
+      const recovery = recoveryResult.value || { administrators:[] };
+      const previous=selection.value;
+      selection.replaceChildren(new Option('Select an active School Admin',''));
+      for(const entry of recovery.administrators){
+        const label=entry.schoolName+' · '+entry.displayName+' ('+entry.username+')';
+        selection.add(new Option(label,entry.schoolId+'|'+entry.userId));
+      }
+      if([...selection.options].some(option=>option.value===previous))selection.value=previous;
+    }
+    $('platformSchoolCount').textContent=String(overview.overview.schoolCount ?? 'Unavailable');
+    $('platformActiveSchools').textContent=String(overview.overview.activeSchoolCount ?? 'Unavailable');
+    $('platformActiveAccounts').textContent=String(overview.overview.activeAccountCount ?? 'Unavailable');
+    $('platformQueuedSync').textContent=String(overview.overview.queuedSyncCount ?? 'Unavailable');
+    renderPlatformInsight(overviewResult.value?.overview);
+    void loadPlatformStorage();
+    $('platformOverviewStatus').textContent = overviewResult.status === 'fulfilled'
+      ? 'Platform records checked at ' + new Date().toLocaleTimeString('en-PH', {timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'}) + ' Philippine time'
+      : 'Platform totals are unavailable.';
+    platformDirectory = schoolsResult.value?.schools;
+    renderPlatformDirectory();
+  }
+
+  async function loadPlatformInsight() {
+    const {overview} = await api('/api/platform/overview');
+    renderPlatformInsight(overview);
+  }
+
+  function renderPlatformInsight(overview) {
+    const {schoolCount, activeSchoolCount} = overview || {};
+    window.AttendigoInsights?.draw('platformSchoolsInsight', {
+      state: !overview ? 'error' : schoolCount === 0 ? 'empty' : 'ready',
+      rows: [
+        { label: 'Active schools', value: activeSchoolCount, tone: 'positive' },
+        { label: 'Inactive schools', value: schoolCount - activeSchoolCount }
+      ]
+    });
+  }
+
+  function renderPlatformDirectory() {
+    const rows = $('platformSchoolRows');
+    if (!Array.isArray(platformDirectory)) {
+      rows.innerHTML = '<tr><td colspan="7" class="empty-cell">School directory is unavailable.</td></tr>';
+      return;
+    }
+    const activeOnly = $('platformDirectoryFilter')?.value === 'active';
+    const schools = activeOnly ? platformDirectory.filter(school => school.active) : platformDirectory;
+    rows.innerHTML=schools.length?schools.map(s=>`<tr>
+      <td><strong>${esc(s.schoolName)}</strong></td><td>${esc(s.schoolCode)}</td>
+      <td>${esc(s.activeAccounts)}</td><td>${esc(s.activeLearners)}</td>
+      <td>${s.cloudSyncEnabled?'Enabled':'—'}${s.cloudSyncError?`<small class="table-subtext">${esc(s.cloudSyncError)}</small>`:''}</td>
+      <td><span class="status-tag ${s.active?'':'late'}">${s.active?'Active':'Inactive'}</span></td>
+      <td><div class="platform-school-actions"><button class="outline-button compact-button" type="button" data-platform-school="${esc(s.schoolId)}" data-next-active="${!s.active}">${s.active?'Deactivate':'Activate'}</button><button class="outline-button compact-button platform-delete-button" type="button" data-platform-school-delete="${esc(s.schoolId)}" aria-label="Delete ${esc(s.schoolName)}">Delete</button></div></td>
+    </tr>`).join(''):'<tr><td colspan="7" class="empty-cell">No schools match this view.</td></tr>';
+  }
+
+  $('platformRecoveryForm')?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=$('platformRecoveryIssueButton'),feedback=$('platformRecoveryFeedback');
+    $('platformRecoveryResult').hidden=true;
+    feedback.className='inline-feedback';
+    const [schoolId,userId]=($('platformRecoveryAdmin').value||'').split('|');
+    if(!schoolId||!userId){feedback.textContent='Select an active School Administrator.';return;}
+    button.disabled=true;feedback.textContent='Verifying Super Admin identity…';
+    try{
+      const result=await api('/api/platform/recovery/issue',{method:'POST',body:JSON.stringify({
+        schoolId,userId,superAdminPassword:$('platformRecoveryPassword').value
+      })});
+      $('platformRecoveryCode').textContent=result.recoveryCode;
+      $('platformRecoveryExpiry').textContent='Expires '+new Date(result.expiresAt).toLocaleString('en-PH',{
+        timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'
+      })+' (Philippine time).';
+      $('platformRecoveryResult').hidden=false;
+      feedback.textContent='Code issued to '+result.displayName+'. Share it privately.';
+      showToast('Recovery code issued successfully.');
+    }catch(error){feedback.textContent=error.message;feedback.className='inline-feedback error';}
+    finally{button.disabled=false;$('platformRecoveryPassword').value='';}
+  });
+  $('platformRecoveryCopy')?.addEventListener('click',async ()=>{
+    const value=$('platformRecoveryCode').textContent;
+    if(!value)return;
+    try{await navigator.clipboard.writeText(value);showToast('Recovery code copied.');}
+    catch{showToast('Clipboard unavailable. Select the code manually to copy it.',true);}
+  });
+
+  $('platformCreateSchoolForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form=event.currentTarget,button=$('platformCreateSchoolButton'),feedback=$('platformFeedback');
+    button.disabled=true;
+    feedback.textContent='Creating school and first administrator…';
+    feedback.className='inline-feedback';
+    try {
+      const result=await api('/api/platform/schools',{method:'POST',body:JSON.stringify({
+        schoolCode:$('platformSchoolCode').value.trim(),schoolName:$('platformSchoolName').value.trim(),
+        adminUsername:$('platformAdminUsername').value.trim(),adminDisplayName:$('platformAdminName').value.trim(),
+        adminPassword:$('platformAdminPassword').value
+      })});
+      if(!result?.school?.schoolId)throw new Error('The server did not confirm school creation. Refresh before trying again.');
+      form.reset();
+      const school=result.school;
+      feedback.textContent=school.schoolName+' ('+school.schoolCode+') and its first administrator were created successfully.';
+      try { await loadPlatformData(); }
+      catch(refreshError){showToast('School created, but the directory could not refresh: '+refreshError.message,true);}
+      showToast('School created successfully.');
+      await AppDialog.alert('School '+school.schoolName+' ('+school.schoolCode+') and its first School Administrator account were created successfully.',{
+        title:'School created successfully',eyebrow:'SUCCESS',confirmText:'OK'
+      });
+    } catch(error){
+      feedback.textContent='School creation failed: '+error.message;
+      feedback.className='inline-feedback error';
+      showToast(feedback.textContent,true);
+    } finally { button.disabled=false; }
+  });
+  $('platformSchoolRows')?.addEventListener('click', async event => {
+    const deleteButton=event.target.closest('[data-platform-school-delete]');
+    if(deleteButton){
+      const feedback=$('platformSchoolActionFeedback');
+      if(feedback){feedback.textContent='';feedback.className='inline-feedback';}
+      deleteButton.disabled=true;
+      try {
+        const schoolId=deleteButton.dataset.platformSchoolDelete;
+        const review=await api('/api/platform/schools/'+encodeURIComponent(schoolId)+'/deletion-preview');
+        const school=review.school, counts=school.impact;
+        const warning='Delete '+school.schoolName+' ('+school.schoolCode+')?\n\nThis will remove '+counts.students+' student records, '+counts.accounts+' school accounts, '+counts.attendanceEvents+' attendance events, '+counts.sf2Submissions+' SF2 submissions, '+counts.manualMarks+' manual marks, and '+counts.manualNotes+' notes.\n\n'+(counts.pendingSync?'WARNING: '+counts.pendingSync+' cloud sync items are still pending.\n\n':'')+'All associated school data and logins will be removed. A recovery snapshot must be saved and verified in the database before deletion can finish. This is not an off-site backup.';
+        if(!await AppDialog.confirm(warning,{title:'First confirmation · Delete school',confirmText:'Continue to final confirmation',variant:'danger'}))return;
+        const expected='DELETE '+school.schoolCode;
+        const confirmation=await AppDialog.form('Final confirmation for '+school.schoolName+'. Type the exact phrase below to permanently remove the school from the active system.\n\n'+expected,[
+          {name:'confirmationPhrase',label:'Confirmation phrase',required:true,validate:value=>value===expected?true:'Type exactly '+expected},
+          {name:'currentPassword',label:'Current Super Admin password',inputType:'password',required:true,maxLength:256}
+        ],{
+          title:'Final confirmation · Irreversible action',variant:'danger',confirmText:'Delete school'
+        });
+        if(confirmation?.confirmationPhrase!==expected)return;
+        if(feedback)feedback.textContent='Deleting school and saving recovery snapshot…';
+        const result=await api('/api/platform/schools/'+encodeURIComponent(schoolId),{
+          method:'DELETE',body:JSON.stringify({...confirmation,previewToken:review.previewToken})
+        });
+        if(result?.deleted!==true||result.schoolId!==schoolId)throw new Error('The server did not confirm deletion. Refresh the school directory before trying again.');
+        const message=school.schoolName+' ('+school.schoolCode+') was deleted successfully. A database recovery snapshot and audit record were saved.';
+        if(feedback){feedback.textContent=message;feedback.className='inline-feedback';}
+        try { await loadPlatformData(); }
+        catch(refreshError){showToast('School deleted, but the directory could not refresh: '+refreshError.message,true);}
+        showToast('School deleted successfully.');
+        await AppDialog.alert(message,{title:'School deleted successfully',eyebrow:'SUCCESS',confirmText:'OK'});
+      }catch(error){
+        const message='School was not deleted: '+error.message;
+        if(feedback){feedback.textContent=message;feedback.className='inline-feedback error';}
+        showToast(message,true);
+        await AppDialog.alert(message,{title:'School deletion failed',eyebrow:'ACTION NOT COMPLETED',confirmText:'OK',variant:'danger'});
+      }finally{deleteButton.disabled=false;}
+      return;
+    }
+    const button=event.target.closest('[data-platform-school]');if(!button)return;
+    const active=button.dataset.nextActive==='true';
+    if(active===false&&!await AppDialog.confirm('Deactivate this school? All current school and student sessions will be signed out.',{title:'Deactivate school',confirmText:'Deactivate',variant:'danger'}))return;
+    button.disabled=true;
+    try{await api(`/api/platform/schools/${encodeURIComponent(button.dataset.platformSchool)}/status`,{method:'PATCH',body:JSON.stringify({active})});await loadPlatformData();showToast(active?'School activated.':'School deactivated.');}
+    catch(error){showToast(error.message,true);button.disabled=false;}
+  });
+  $('platformRefreshButton')?.addEventListener('click',async()=>{const button=$('platformRefreshButton');if(button.disabled)return;button.disabled=true;document.dispatchEvent(new Event('attendigo:requests-changed'));try{await loadPlatformData();showToast('Platform overview refreshed.');}catch(error){showToast(error.message,true);}finally{button.disabled=false;}});
+
+  // Turn navigation buttons into native links for open-in-new-tab and keyboard support.
+  function linkifyStaffNavigation() {
+    document.querySelectorAll('.side-nav .nav-item[data-view]').forEach(button => {
+      if (button.tagName === 'A') return;
+      const anchor = document.createElement('a');
+      anchor.className = button.className;
+      anchor.id = button.id;
+      anchor.dataset.view = button.dataset.view;
+      anchor.title = button.title;
+      anchor.href = '/portal.html?view=' + encodeURIComponent(button.dataset.view);
+      anchor.hidden = button.hidden;
+      anchor.innerHTML = button.innerHTML;
+      button.replaceWith(anchor);
+    });
+  }
+  document.addEventListener('attendigo:portal-ready',linkifyStaffNavigation);
+  // Reapply if another role-specific navigation renderer inserts buttons later.
+  const staffNav=document.querySelector('.side-nav');
+  if(staffNav) {
+    let linking=false;
+    const observer=new MutationObserver(()=>{
+      if(linking)return;
+      linking=true;
+      try{linkifyStaffNavigation();}finally{linking=false;}
+    });
+    observer.observe(staffNav,{childList:true,subtree:true});
+    linkifyStaffNavigation();
+  }
+  window.addEventListener('popstate',() => {
+    if (!user) return;
+    restoringHistory = true;
+    try { restoreDestination(); }
+    finally { restoringHistory = false; }
+  });
+  document.addEventListener('click',event=>{
+    const link=event.target.closest?.('.side-nav a[data-staff-section]');
+    if(!link || event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
+    if(user?.role!=='SCHOOL_ADMIN')return;
+    event.preventDefault();
+    const section=link.dataset.staffSection;
+    setView('teachers');
+    setAdminManagementTab(section);
+    if(window.matchMedia('(max-width: 860px)').matches)closeMobileSidebar();
+  });
+  document.addEventListener('click',event=>{
+    const link=event.target.closest?.('.side-nav a.nav-item[data-view]');
+    if(!link || event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
+    event.preventDefault();
+    if (link.dataset.view === 'schedules' && user?.role === 'SCHOOL_ADMIN' && allowedViewsForUser().includes('schedules')) {
+      if (link.href !== location.href) history.pushState({}, '', link.href);
+      restoreDestination();
+    } else setView(link.dataset.view);
+    if(window.matchMedia('(max-width: 860px)').matches)closeMobileSidebar();
+  });
+  // Sidebar navigation uses delegated native links; do not bind legacy button handlers.
+  // Display the same self-issued, private QR image at full scanning size.
+  // Enlarging or dismissing it is local-only; no gate or DTR action is invoked.
+  let staffBadgeReturnFocus = null;
+  function closeStaffGateBadgePreview() {
+    const modal = $('staffGateBadgeModal'), large = $('staffGateBadgeLargeImage');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    large.hidden = true;
+    large.removeAttribute('src');
+    document.body.classList.remove('staff-gate-badge-modal-open');
+    const returnFocus = staffBadgeReturnFocus;
+    staffBadgeReturnFocus = null;
+    if (returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
+  }
+  function openStaffGateBadgePreview(trigger) {
+    if (!['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'].includes(user?.role)) return;
+    const img = $('adminStaffBadgeImage');
+    const modal = $('staffGateBadgeModal'), large = $('staffGateBadgeLargeImage');
+    if (!modal || !large || img?.hidden || !img?.getAttribute('src')) return;
+    staffBadgeReturnFocus = trigger || document.activeElement;
+    large.src = img.getAttribute('src');
+    large.hidden = false;
+    modal.hidden = false;
+    document.body.classList.add('staff-gate-badge-modal-open');
+    $('staffGateBadgeClose').focus({preventScroll:true});
+  }
+  $('adminStaffBadgeShow')?.addEventListener('click', async () => {
+    if (!['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'].includes(user?.role)) return;
+    const button = $('adminStaffBadgeShow'), status = $('adminStaffBadgeStatus');
+    const img = $('adminStaffBadgeImage'), expand = $('adminStaffBadgeExpand');
+    button.disabled = true;
+    status.textContent = 'Preparing your own staff QR badge…';
+    try {
+      const data = await api('/api/staff-attendance/my/badge', { method: 'POST' });
+      if (typeof data.qrCode !== 'string' || !data.qrCode.startsWith('data:image/')) {
+        throw new Error('Unable to display the private QR badge.');
+      }
+      img.src = data.qrCode;
+      img.hidden = false;
+      expand.hidden = false;
+      status.textContent = 'Tap the QR to enlarge it for Gatekeeper photo verification. Keep it private.';
+      openStaffGateBadgePreview(button);
+    } catch (error) {
+      closeStaffGateBadgePreview();
+      img.hidden = true;
+      img.removeAttribute('src');
+      expand.hidden = true;
+      status.textContent = error.message;
+    } finally { button.disabled = false; }
+  });
+  $('adminStaffBadgeExpand')?.addEventListener('click', event => openStaffGateBadgePreview(event.currentTarget));
+  $('staffGateBadgeClose')?.addEventListener('click', closeStaffGateBadgePreview);
+  $('staffGateBadgeModal')?.addEventListener('click', event => {
+    if (event.target === event.currentTarget) closeStaffGateBadgePreview();
+  });
+  $('staffGateBadgeModal')?.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeStaffGateBadgePreview();
+    } else if (event.key === 'Tab') {
+      // Only the Close button is interactive inside this private preview.
+      event.preventDefault();
+      $('staffGateBadgeClose').focus({preventScroll:true});
+    }
+  });
+  $('myGateApply')?.addEventListener('click', loadMyGateAttendance);
+  $('myGateRefresh')?.addEventListener('click', loadMyGateAttendance);
+  async function refreshSchoolAdmin(event) {
+    if (user?.role !== 'SCHOOL_ADMIN' || $('refreshButton').disabled) return;
+    const control = event.currentTarget;
+    control.disabled = true;
+    try {
+      if (control.id === 'adminModuleRefresh' && !$('academicAdminWorkspace').hidden) {
+        document.dispatchEvent(new Event('attendigo:open-academic'));
+      }
+      await refresh();
+    }
+    finally { control.disabled = false; }
+  }
+  $('adminOperationsRefresh')?.addEventListener('click', refreshSchoolAdmin);
+  $('adminModuleRefresh')?.addEventListener('click', refreshSchoolAdmin);
+
+  const reviewQueue = $('adminReviewQueue');
+  const reviewFilters = [...document.querySelectorAll('[data-admin-queue-filter]')];
+  function renderReviewQueue() {
+    const openOnly = reviewFilters.find(button => button.getAttribute('aria-pressed') === 'true').dataset.adminQueueFilter === 'open';
+    let visible = 0;
+    for (const row of reviewQueue.children) {
+      const count = row.querySelector('strong').textContent.trim();
+      const open = /^\d[\d,]*$/.test(count) && Number(count.replaceAll(',', '')) > 0;
+      row.dataset.hasOpenItems = String(open);
+      row.hidden = openOnly && !open;
+      if (!row.hidden) visible += 1;
+    }
+    $('adminReviewEmpty').hidden = visible > 0;
+  }
+  reviewFilters.forEach(button => button.addEventListener('click', () => {
+    reviewFilters.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    renderReviewQueue();
+  }));
+  const reviewObserver = new MutationObserver(renderReviewQueue);
+  reviewQueue?.querySelectorAll('strong').forEach(count => reviewObserver.observe(count, { childList: true }));
   $('refreshButton').addEventListener('click', refresh);
   $('refreshGateMonitoring')?.addEventListener('click', async () => {
     const button = $('refreshGateMonitoring');
@@ -1840,42 +8292,109 @@
     setView('students');
     $('studentForm').hidden = false;
     $('studentForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    $('newStudentId').focus({ preventScroll: true });
+    $('newFullName').focus({ preventScroll: true });
   });
 
-  if ($('parentsNav')) $('parentsNav').addEventListener('click', () => window.location.assign('/parent-admin.html'));
-  document.querySelectorAll('[data-nav-group]').forEach(button => {
+  document.querySelectorAll('.nav-group-toggle[data-nav-group]').forEach(button => {
     button.addEventListener('click', () => {
       const key = button.dataset.navGroup;
-      const submenu = document.querySelector(`[data-submenu="${key}"]`);
+      const submenu = document.querySelector('[data-submenu="' + key + '"]');
       const opening = button.getAttribute('aria-expanded') !== 'true';
       button.setAttribute('aria-expanded', String(opening));
       if (submenu) submenu.hidden = !opening;
       const layout = document.querySelector('.portal-layout');
-      if (layout.classList.contains('sidebar-collapsed') && !window.matchMedia('(max-width: 700px)').matches) {
-        layout.classList.remove('sidebar-collapsed');
+      if (layout.classList.contains('sidebar-collapsed') && !window.matchMedia('(max-width: 860px)').matches) {
+        setSidebarCollapsed(false);
       }
     });
   });
 
-  $('sidebarToggle').addEventListener('click', () => {
-    const sidebar = $('sidebar');
+  function setSidebarCollapsed(collapsed) {
     const layout = document.querySelector('.portal-layout');
-    if (window.matchMedia('(max-width: 700px)').matches) {
-      sidebar.classList.toggle('open');
-      const isOpen = sidebar.classList.contains('open');
-      $('sidebarToggle').setAttribute('aria-label', isOpen ? 'Close navigation' : 'Open navigation');
-      $('sidebarToggle').title = isOpen ? 'Close navigation' : 'Open navigation';
-      $('sidebarToggle').textContent = isOpen ? '×' : '☰';
-      $('sidebarToggle').setAttribute('aria-expanded', String(isOpen));
-      return;
+    const control = $('sidebarCollapseButton');
+    if (!layout) return;
+    const nextCollapsed = Boolean(collapsed);
+    layout.classList.toggle('sidebar-collapsed', nextCollapsed);
+    layout.dataset.sidebarCollapsed = String(nextCollapsed);
+    document.body.classList.toggle('portal-sidebar-collapsed', nextCollapsed);
+    if (control) {
+      control.setAttribute('aria-expanded', String(!nextCollapsed));
+      control.setAttribute('aria-pressed', String(nextCollapsed));
+      const action = nextCollapsed ? 'Expand menu' : 'Collapse menu';
+      control.setAttribute('aria-label', action);
+      control.title = action;
+      const arrow = control.querySelector('.sidebar-toggle-glyph');
+      if (arrow) {
+        const name = nextCollapsed ? 'panel-expand' : 'panel-collapse';
+        if (user?.role === 'SCHOOL_ADMIN') arrow.dataset.uiIcon = name;
+        else arrow.innerHTML = window.DashboardIcons?.html(name) || (nextCollapsed ? '›' : '‹');
+      }
+      const label = control.querySelector('.collapse-control-label');
+      if (label) label.textContent = action;
     }
-    layout.classList.toggle('sidebar-collapsed');
-    const collapsed = layout.classList.contains('sidebar-collapsed');
-    $('sidebarToggle').setAttribute('aria-label', collapsed ? 'Expand navigation' : 'Collapse navigation');
-    $('sidebarToggle').title = collapsed ? 'Expand navigation' : 'Collapse navigation';
-    $('sidebarToggle').textContent = collapsed ? '»' : '«';
+    // Collapse is an optional temporary view, not a sticky browser preference.
+  }
+  function closeMobileSidebar() {
+    $('sidebar').classList.remove('open');
+    $('sidebarBackdrop').classList.remove('visible');
+    document.body.classList.remove('sidebar-drawer-open');
+    $('sidebarToggle').setAttribute('aria-expanded', 'false');
+    $('sidebarToggle').setAttribute('aria-label', 'Open navigation');
+    $('sidebarToggle').title = 'Open navigation';
+    const icon = $('sidebarToggle').querySelector('[data-ui-icon]');
+    if (user?.role === 'SCHOOL_ADMIN' && icon) icon.dataset.uiIcon = 'menu';
+    else $('sidebarToggle').textContent = '☰';
+  }
+  function openMobileSidebar() {
+    $('sidebar').classList.add('open');
+    $('sidebarBackdrop').classList.add('visible');
+    document.body.classList.add('sidebar-drawer-open');
+    $('sidebarToggle').setAttribute('aria-expanded', 'true');
+    $('sidebarToggle').setAttribute('aria-label', 'Close navigation');
+    $('sidebarToggle').title = 'Close navigation';
+    const icon = $('sidebarToggle').querySelector('[data-ui-icon]');
+    if (user?.role === 'SCHOOL_ADMIN' && icon) icon.dataset.uiIcon = 'close';
+    else $('sidebarToggle').textContent = '×';
+  }
+  // All role-authorized menu groups start open on each fresh page load.
+  // Never unhide a role-restricted group or link. Users may still collapse
+  // individual sections, including in the mobile drawer.
+  function expandSidebarGroupsByDefault() {
+    document.querySelectorAll('#sidebar .nav-group-toggle[data-nav-group]').forEach(toggle => {
+      const wrapper = toggle.closest('.nav-group');
+      if (!wrapper || wrapper.hidden) return;
+      const submenu = wrapper.querySelector('.nav-submenu');
+      if (!submenu) return;
+      toggle.setAttribute('aria-expanded', 'true');
+      submenu.hidden = false;
+    });
+  }
+  setSidebarCollapsed(false);
+  expandSidebarGroupsByDefault();
+  document.addEventListener('click', event => {
+    const control = event.target.closest('#sidebarCollapseButton');
+    if (!control) return;
+    event.preventDefault();
+    const layout = document.querySelector('.portal-layout');
+    const currentlyCollapsed = layout?.dataset.sidebarCollapsed === 'true' ||
+      layout?.classList.contains('sidebar-collapsed');
+    setSidebarCollapsed(!currentlyCollapsed);
   });
+  $('sidebarToggle').addEventListener('click', () => {
+    if ($('sidebar').classList.contains('open')) closeMobileSidebar();
+    else openMobileSidebar();
+  });
+  $('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && $('sidebar').classList.contains('open')) {
+      closeMobileSidebar();
+      $('sidebarToggle').focus();
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (!window.matchMedia('(max-width: 860px)').matches) closeMobileSidebar();
+  });
+
   $('accountMenuButton').addEventListener('click', () => {
     const menu = $('accountDropdown');
     const opening = menu.hidden;
@@ -1888,53 +8407,927 @@
       $('accountMenuButton').setAttribute('aria-expanded', 'false');
     }
   });
-  $('profileMenuButton').addEventListener('click', () => showToast('Profile editing will be added in the next account-management update.'));
-  $('settingsMenuButton').addEventListener('click', () => showToast('Account settings will be added in the next account-management update.'));
+  async function openAccountProfile(focusPassword = false) {
+    const dialog = $('accountProfileDialog');
+    try {
+      const data = await api('/api/account/profile');
+      $('accountProfileUsername').value = data.profile.username || '';
+      $('accountProfileDisplayName').value = data.profile.displayName || '';
+      $('accountProfileMobile').value = data.profile.mobile || '';
+      $('accountProfileFeedback').textContent = '';
+      accountProfileSavedValues = { displayName: $('accountProfileDisplayName').value.trim(), mobile: $('accountProfileMobile').value.trim() };
+      $('accountCurrentPassword').value = '';
+      $('accountNewPassword').value = '';
+      dialog.showModal();
+      (focusPassword ? $('accountCurrentPassword') : $('accountProfileDisplayName')).focus();
+    } catch (error) { showToast(error.message, true); }
+  }
+  $('profileMenuButton').addEventListener('click', () => { $('accountDropdown').hidden = true; openAccountProfile(false); });
+  $('settingsMenuButton').addEventListener('click', () => { $('accountDropdown').hidden = true; openAccountProfile(true); });
+  $('closeAccountProfile')?.addEventListener('click', () => $('accountProfileDialog').close());
+  $('accountProfileDialog')?.addEventListener('click', event => { if (event.target === $('accountProfileDialog')) $('accountProfileDialog').close(); });
+  $('profileSavedConfirmationClose')?.addEventListener('click', () => $('profileSavedConfirmationDialog').close());
+  let accountProfileSavedValues = null;
+  $('accountProfileForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const feedback = $('accountProfileFeedback');
+    const saveButton = $('accountProfileForm').querySelector('button[type="submit"]');
+    const values = {
+      displayName: $('accountProfileDisplayName').value.trim(),
+      mobile: $('accountProfileMobile').value.trim()
+    };
+    if (accountProfileSavedValues && values.displayName === accountProfileSavedValues.displayName && values.mobile === accountProfileSavedValues.mobile) {
+      feedback.textContent = 'No profile changes to save.';
+      feedback.className = 'inline-feedback';
+      return;
+    }
+    saveButton.disabled = true;
+    feedback.textContent = 'Saving profile…';
+    feedback.className = 'inline-feedback';
+    try {
+      const data = await api('/api/account/profile', { method: 'PATCH', body: JSON.stringify(values) });
+      if (!data?.profile) throw new Error('Unable to confirm that your profile was saved.');
+      user.displayName = data.profile.displayName;
+      user.mobile = data.profile.mobile || '';
+      accountProfileSavedValues = { displayName: user.displayName.trim(), mobile: user.mobile.trim() };
+      sessionStorage.setItem(userKey, JSON.stringify(user));
+      $('accountProfileDisplayName').value = user.displayName;
+      $('accountProfileMobile').value = user.mobile;
+      $('userDisplay').textContent = user.displayName;
+      $('accountMenuName').textContent = user.displayName;
+      if (!$('userAvatar').querySelector('img')) $('userAvatar').textContent = user.displayName.trim().charAt(0).toUpperCase();
+      feedback.textContent = 'Profile changes saved successfully.';
+      $('profileSavedConfirmationDialog').showModal();
+      $('profileSavedConfirmationClose').focus();
+    } catch (error) {
+      feedback.textContent = error.message || 'Could not save your profile. Please try again.';
+      feedback.className = 'inline-feedback error';
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+  $('accountPasswordForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
+    const feedback = $('accountProfileFeedback'); feedback.textContent = 'Updating password…'; feedback.className = 'inline-feedback';
+    try {
+      const data = await api('/api/account/change-password', { method: 'POST', body: JSON.stringify({
+        currentPassword: $('accountCurrentPassword').value, newPassword: $('accountNewPassword').value
+      }) });
+      $('accountCurrentPassword').value = ''; $('accountNewPassword').value = '';
+      feedback.textContent = data.message || 'Password changed.'; showToast('Password changed.');
+    } catch (error) { feedback.textContent = error.message; feedback.className = 'inline-feedback error'; }
+    finally { if (submitBtn) submitBtn.disabled = false; }
+  });
   $('logoutButton').addEventListener('click', async () => {
+    const btn = $('logoutButton');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try { await window.AttendigoOfflineLifecycle?.signOut?.(); } catch {}
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* clear local session regardless */ }
     clearSession();
     window.location.replace('/portal-login.html');
   });
 
-  $('studentRosterSearch').addEventListener('input', () => { renderStudents(); updateStudentSelectionUi(); });
+  $('downloadStudentTemplate')?.addEventListener('click', () => {
+    const template = 'Student ID,Full Name,Sex,Grade Level,Section,LRN,Parent Name,Parent Mobile\r\n';
+    const blob = new Blob([String.fromCharCode(0xfeff), template], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'student-import-template.csv'; a.click(); URL.revokeObjectURL(url);
+  });
+  $('exportStudentsButton')?.addEventListener('click', () => {
+    exportCsv('student-roster.csv', ['Student ID','LRN','Full name','Sex','Grade level','Section','Status'],
+      students.map(s => [s.studentId,s.lrn,s.fullName,s.sex,s.gradeLevel,s.section,s.active === false ? 'Inactive' : 'Active']));
+  });
+  $('exportTeachersButton')?.addEventListener('click', () => {
+    exportCsv('teacher-list.csv', ['Username','Teacher name','Department','Status','Designations','Assigned classes'],
+      teachers.map(t => [t.username,t.displayName,t.departmentName,t.teacherStatus,(t.teacherDesignations || []).join('; '),
+        [...(t.adviserSections || []), ...(t.assignedPeriods || [])].map(x => String(x.gradeLevel || '') + ' ' + String(x.section || '')).join('; ')]));
+  });
+
+  function prepareStudentImportAdvisoryScope() {
+    const group = $('studentImportAdvisoryGroup');
+    const select = $('studentImportAdvisoryAssignment');
+    const isAdviser = user.role === 'TEACHER' && teacherHas('CLASS_ADVISER');
+    if (!group || !select) return;
+    group.hidden = !isAdviser || $('studentImportFormat')?.value === 'sf1';
+    if (!isAdviser) return;
+    const previous = select.value;
+    select.innerHTML = '<option value="">Use grade and section from file</option>' + adviserAssignments.map(item =>
+      '<option value="' + esc(item.assignmentId) + '">' + esc(item.gradeLevel) + ' · ' + esc(item.section) + '</option>'
+    ).join('');
+    select.value = adviserAssignments.some(item => String(item.assignmentId) === String(previous))
+      ? previous : adviserAssignments.length === 1 ? String(adviserAssignments[0].assignmentId) : '';
+  }
+
+  function studentImportRequestPayload() {
+    const payload = { ...(pendingStudentImport || {}) };
+    const select = $('studentImportAdvisoryAssignment');
+    payload.updateExisting = user.role === 'SCHOOL_ADMIN' && Boolean($('studentImportUpdateExisting')?.checked);
+    payload.recoverMissingLrn = $('studentImportFormat')?.value === 'sf1';
+    if (user.role === 'TEACHER' && teacherHas('CLASS_ADVISER') && select?.value) {
+      payload.advisoryAssignmentId = select.value;
+    }
+    return payload;
+  }
+
+  let sf1YearSetupInfo = null;
+  function resetStudentImport() {
+    pendingStudentImport = null; pendingStudentImportPreview = null; sf1YearSetupInfo = null;
+    if ($('studentImportDetectedGrade')) { $('studentImportDetectedGrade').hidden = true; $('studentImportDetectedGrade').textContent = ''; }
+    $('studentImportFile').value = ''; $('studentImportSummary').textContent = '';
+    $('studentImportSchoolYearSetup').hidden = true;
+    $('studentImportYearFeedback').textContent = '';
+    $('studentImportYearFields').hidden = true;
+    $('studentImportYearActivate').hidden = true;
+    if ($('studentImportUpdateExisting')) $('studentImportUpdateExisting').checked = false;
+
+    if ($('studentImportExistingList')) { $('studentImportExistingList').hidden = true; $('studentImportExistingList').replaceChildren(); }
+    $('studentImportPreviewRows').innerHTML = '<tr><td colspan="8" class="empty-cell">Choose a file to preview.</td></tr>';
+    $('confirmStudentImport').disabled = true;
+  }
+
+
+  function normalizedSf1SchoolYear(value) {
+    const match = String(value || '').replace(/[–—/]/g, '-').replace(/\s+/g, '')
+      .match(/^(20\d{2})-(20\d{2}|\d{2})$/);
+    if (!match) return '';
+    const first = Number(match[1]), last = Number(match[2].length===2 ? match[1].slice(0,2)+match[2] : match[2]);
+    return last===first+1 ? first+'-'+last : '';
+  }
+
+  async function offerSf1SchoolYearSetup(yearFromFile) {
+    const setup=$('studentImportSchoolYearSetup'), explanation=$('studentImportYearExplanation');
+    const fields=$('studentImportYearFields'), button=$('studentImportYearActivate');
+    const open=$('studentImportYearOpenAdmin'), label=normalizedSf1SchoolYear(yearFromFile);
+    sf1YearSetupInfo = null;
+    setup.hidden=false;
+    fields.hidden=true; button.hidden=true; open.hidden=true;
+    $('studentImportYearFeedback').textContent='';
+    if (user.role !== 'SCHOOL_ADMIN') {
+      explanation.textContent='This school has no active school year. Ask your School Administrator to activate '
+        +(label ? 'SY '+label : 'the school year on the LIS SF1')
+        +' in School Years & Programs, then reselect this file. Teachers cannot activate academic years.';
+      return;
+    }
+    open.hidden=false;
+    if(!label) {
+      explanation.textContent='The LIS workbook does not expose a reliable school-year label. Open School Years & Programs to configure the correct year, then preview the SF1 again.';
+      return;
+    }
+    $('studentImportYearLabel').value=label;
+    explanation.textContent='SF1 is readable, but this school has no active school year. Set up SY '+label
+      +' using its official start and end dates. No learners will be imported until you confirm the separate preview.';
+    let years;
+    try {years=(await api('/api/school-years')).schoolYears||[];}
+    catch(error) { $('studentImportYearFeedback').textContent='Could not check configured years: '+error.message; return; }
+    const existing=years.find(year=>year.label===label);
+    if(existing?.status==='CLOSED') {
+      explanation.textContent='SY '+label+' is closed. Review it under School Years & Programs before reopening; closed enrollment history must not be changed automatically.';
+      return;
+    }
+    if(existing?.status==='ACTIVE') {
+      explanation.textContent='SY '+label+' is already active. Choose the same SF1 again to refresh the import preview.';
+      return;
+    }
+    sf1YearSetupInfo={label,existingId:existing?.schoolYearId||null};
+    if(existing) {
+      explanation.textContent='SY '+label+' already exists ('+existing.startDate+' to '+existing.endDate+'). Activate it to continue importing.';
+      button.textContent='Activate existing SY '+label;
+    } else {
+      fields.hidden=false;
+      $('studentImportYearStart').value='';
+      $('studentImportYearEnd').value='';
+      button.textContent='Create and activate SY '+label;
+    }
+    button.hidden=false;
+  }
+
+  $('studentImportYearActivate')?.addEventListener('click',async()=>{
+    const state=sf1YearSetupInfo, feedback=$('studentImportYearFeedback'),button=$('studentImportYearActivate');
+    if(!state || user.role!=='SCHOOL_ADMIN' || !pendingStudentImport || $('studentImportFormat').value!=='sf1') return;
+    const start=$('studentImportYearStart').value,end=$('studentImportYearEnd').value;
+    if(!state.existingId && (!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<start||
+       !start.startsWith(state.label.slice(0,4))||!end.startsWith(state.label.slice(5)))) {
+      feedback.textContent='Enter the official first and last dates for SY '+state.label+' (start in '+state.label.slice(0,4)+', end in '+state.label.slice(5)+').';
+      return;
+    }
+    const description=state.existingId ? 'Activate existing SY '+state.label+'?'
+      : 'Create and activate SY '+state.label+' from '+start+' to '+end+'? Verify these dates against your official school calendar.';
+    if(!await AppDialog.confirm(description,{title:'Confirm school year',confirmText:'Activate school year'}))return;
+    button.disabled=true;feedback.textContent='Activating school year…';
+    try {
+      let yearId=state.existingId;
+      if(!yearId) {
+        const created=await api('/api/school-years',{method:'POST',body:JSON.stringify({label:state.label,startDate:start,endDate:end})});
+        yearId=created.schoolYear.schoolYearId;
+        state.existingId=yearId; // A second attempt can activate an already-created SETUP year.
+      }
+      await api('/api/school-years/'+encodeURIComponent(yearId)+'/status',{method:'PATCH',body:JSON.stringify({status:'ACTIVE'})});
+      $('studentImportSchoolYearSetup').hidden=true;
+      sf1YearSetupInfo=null;
+      await previewStudentImport();
+      showToast('School year '+state.label+' activated. Review your SF1 preview before importing.');
+    } catch(error) {
+      feedback.textContent='School year setup not completed: '+error.message;
+      if(state.existingId) {
+        $('studentImportYearFields').hidden=true;
+        button.textContent='Retry activation for SY '+state.label;
+      }
+    } finally {button.disabled=false;}
+  });
+
+  $('studentImportYearOpenAdmin')?.addEventListener('click',()=>{
+    if(user.role!=='SCHOOL_ADMIN')return;
+    $('studentImportModal').hidden=true;
+    document.dispatchEvent(new Event('attendigo:open-academic'));
+  });
+
+
+
+  async function previewStudentImport() {
+    if (!pendingStudentImport) return;
+    const summary = $('studentImportSummary');
+    const list = $('studentImportExistingList');
+    summary.textContent = 'Validating file and checking which students already exist…';
+    $('confirmStudentImport').disabled = true;
+    if (list) { list.hidden = true; list.replaceChildren(); }
+    try {
+      const sf1Mode = $('studentImportFormat')?.value === 'sf1';
+      const preview = await api(sf1Mode ? '/api/students/sf1/preview' : '/api/students/import/preview', { method:'POST', body:JSON.stringify(studentImportRequestPayload()) });
+      if (sf1Mode) {
+        $('studentImportSchoolYearSetup').hidden=true;
+        sf1YearSetupInfo=null;
+        pendingStudentImportPreview = preview;
+        const detectedGrade=$('studentImportDetectedGrade');
+        if (detectedGrade) {
+          detectedGrade.hidden=false;
+          detectedGrade.textContent='Auto-detected from SF1: '+preview.gradeLevel+' · '+Number(preview.autoAssignedGradeCount||0)+' new learner(s) will receive this grade automatically. Section stays Unassigned until you choose one. Existing grades are not overwritten.';
+        }
+        const counts=preview.summary||{create:0,update:0,skip:0,review:0};
+        const eligible=Number(counts.create||0)+Number(counts.update||0)+Number(counts.recover||0);
+        summary.textContent=preview.total+' learners · '+(counts.create||0)+' new · '+(counts.update||0)+
+          ' existing profile completions · '+(counts.recover||0)+' LRN recoveries · '+(counts.skip||0)+' unchanged · '+(counts.review||0)+
+          ' require review. Grade: '+preview.gradeLevel+' · New section: Unassigned.'+
+          (counts.review?' Resolve flagged records before saving.':'');
+        const labels={CREATE:'New learner',UPDATE:'Complete missing profile',RECOVER:'Recover LRN and missing fields',SKIP:'Already complete',REVIEW:'Needs manual review'};
+        const fieldLabels={lrn:'LRN',parentName:'Parent / primary guardian',parentMobile:'Parent / guardian contact',fatherName:"Father's name",motherMaidenName:"Mother's maiden name",sf1GuardianName:'Guardian (if not parent)',birthDate:'Birth date',sf1Address:'Home address',nameParts:'Official surname / first / middle name'};
+        const cards=$('studentImportSf1Cards');
+        $('studentImportTableWrap').hidden=true;
+        cards.hidden=false;
+        cards.innerHTML='<p class="sf1-review-help">Expand each learner to review the exact family information detected in SF1. Blank source fields are shown as not provided; parents are never automatically designated as legal guardians. Existing saved details remain unchanged.</p>'+
+          preview.rows.map((item,index)=>{
+            const match=item.existingStudent;
+            const fields=item.missingFields||[];
+            // For CREATE rows the "missing fields" count is always zero because
+            // there is no saved profile yet. Show every source family field,
+            // including blanks, rather than misleading users into thinking the
+            // import contains no parent/guardian information.
+            const sf1SourceKeys=['fatherName','motherMaidenName','sf1GuardianName',
+              'parentName','parentMobile','birthDate','sf1Address'];
+            const sourceFields=match?fields:sf1SourceKeys;
+            const detectedSourceCount=match?fields.length:
+              sf1SourceKeys.filter(key=>String(item[key]||'').trim()).length;
+            const proposed=sourceFields.map(key=>{
+              const before=!match?'New learner':key==='nameParts'
+                ? [match?.values?.lastName,match?.values?.firstName,match?.values?.middleName]
+                  .filter(Boolean).join(', ')||'Not recorded'
+                : match?.values?.[key]||'Not recorded';
+              const after=key==='nameParts'
+                ? [item.officialNameParts?.lastName,item.officialNameParts?.firstName,
+                   item.officialNameParts?.middleName].filter(Boolean).join(', ')||'Not provided'
+                : item[key]||(match?'Not provided':'Not provided in SF1');
+              return '<div class="sf1-review-field"><span>'+esc(fieldLabels[key]||key)+'</span><span class="sf1-review-before">'+esc(before)+'</span><strong>'+esc(after)+'</strong></div>';
+            }).join('');
+            const issues=(item.errors||[]).map(e=>'<p class="sf1-review-warning">'+esc(e)+'</p>').join('');
+            const info=match?'<small>Existing ID: '+esc(match.studentId)+'</small>':'<small>New learner — student ID generated on import</small>';
+            return '<details class="sf1-review-item sf1-review-'+esc(item.action.toLowerCase())+'"><summary><span class="sf1-review-index">'+(index+1)+'</span><span class="sf1-review-person"><strong>'+esc(item.fullName)+'</strong>'+info+'</span><span class="sf1-review-status">'+esc(labels[item.action]||item.action)+' · '+detectedSourceCount+(match?' field':' SF1 detail')+(detectedSourceCount===1?'':'s')+'</span><span class="sf1-review-chevron" aria-hidden="true">⌄</span></summary><div class="sf1-review-body"><p><strong>LRN:</strong> '+esc(item.lrn||'Not provided')+' · <strong>Grade:</strong> '+esc(item.gradeLevel)+' · <strong>Current section:</strong> '+esc(match?'Preserved':'Unassigned')+'</p>'+(sourceFields.length?'<div class="sf1-review-field sf1-review-field-head"><span>Field</span><span>Saved value</span><span>From SF1</span></div>'+proposed:'<p>No missing existing fields to complete.</p>')+issues+'</div></details>';
+          }).join('')||'<p>No learners found.</p>';
+        $('studentImportPreviewRows').innerHTML='';
+        $('confirmStudentImport').disabled=!!counts.review||!eligible;
+        $('confirmStudentImport').textContent=eligible?'Import / update '+eligible+' learners':'No safe changes';
+        return;
+      }
+      $('studentImportSf1Cards').hidden=true;
+      $('studentImportTableWrap').hidden=false;
+      pendingStudentImportPreview = preview;
+      const counts = preview.summary || { create:0, update:0, skip:0, error:0 };
+      const eligible = Number(counts.create || 0) + Number(counts.update || 0);
+      summary.textContent = preview.total + ' rows · ' + (counts.create || 0) + ' new · ' +
+        (counts.update || 0) + ' updates · ' + (counts.skip || 0) + ' already exist (skip) · ' +
+        (counts.error || 0) + ' errors.' +
+        (!eligible && !counts.error ? ' All students are already registered; nothing will be imported.' : '');
+      const labels = {CREATE:'Add new', UPDATE:'Update existing', SKIP:'Already exists — skip', ERROR:'Needs correction'};
+      $('studentImportPreviewRows').innerHTML = preview.rows.map(item => {
+        const match = item.existingStudent;
+        const description = match ? '<strong>' + esc(match.fullName) + '</strong><small class="table-subtext">' +
+          esc(match.gradeLevel + ' · ' + match.section) + '</small>' : '<span class="muted-inline">Not registered</span>';
+        return '<tr class="student-import-result-' + esc(String(item.action||'').toLowerCase()) + '"><td>' +
+          esc(item.rowNumber) + '</td><td>' + esc(item.lrn||'—') + '</td><td>' + esc(item.studentId) + '</td><td>' + esc(item.fullName) +
+          '</td><td>' + esc(item.gradeLevel) + '</td><td>' + esc(item.section) +
+          '</td><td>' + esc(item.parentName||'—') + '</td><td>' + esc(item.parentMobile||'—') +
+          '</td><td><span class="student-import-action-tag">' + esc(labels[item.action] || item.action) +
+          '</span></td><td>' + description + '</td><td>' + esc((item.errors||[]).join(' ')) + '</td></tr>';
+      }).join('') || '<tr><td colspan="11" class="empty-cell">No student rows were found.</td></tr>';
+      const existing = preview.rows.filter(item => item.existingStudent);
+      if (existing.length && list) {
+        list.hidden = false;
+        list.innerHTML = '<strong>' + existing.length + ' student' + (existing.length===1?'':'s') +
+          ' already registered</strong><p>These existing students are shown in the preview. They are skipped unless the School Admin selects Update matching students.</p><ul>' +
+          existing.map(item => '<li><b>' + esc(item.studentId) + '</b> · ' + esc(item.existingStudent.fullName) +
+            ' (' + esc(item.existingStudent.gradeLevel) + ' · ' + esc(item.existingStudent.section) + ')</li>').join('') +
+          '</ul>';
+      }
+      $('confirmStudentImport').disabled = Number(counts.error||0)>0 || !eligible;
+      $('confirmStudentImport').textContent = eligible ? 'Import ' + eligible + ' student' + (eligible===1?'':'s') : 'No new students';
+    } catch(error) {
+      pendingStudentImportPreview = null;
+      if ($('studentImportDetectedGrade')) $('studentImportDetectedGrade').hidden = true;
+      summary.textContent = error.message;
+      const failedRows=Array.isArray(error.details)?error.details:[];
+      $('studentImportPreviewRows').innerHTML=failedRows.length
+        ? failedRows.map(issue=>'<tr><td>'+esc(issue.rowNumber || '—')
+          +'</td><td colspan="9" class="empty-cell">Validation required — no students saved</td><td>'
+          +esc(issue.message || 'Invalid SF1 row')+'</td></tr>').join('')
+        : '<tr><td colspan="11" class="empty-cell">File could not be validated.</td></tr>';
+      if(error.code==='SF1_SCHOOL_YEAR_REQUIRED') {
+        await offerSf1SchoolYearSetup(error.schoolYear);
+      } else {
+        $('studentImportSchoolYearSetup').hidden=true;
+        sf1YearSetupInfo=null;
+      }
+    }
+  }
+
+  $('bulkImportStudentsButton')?.addEventListener('click', () => {
+    if (user.role === 'TEACHER' && !teacherHas('CLASS_ADVISER')) {
+      AppDialog.alert(
+        'Your account is currently authorized as a Subject Teacher, not a Class Adviser. To import students from DepEd LIS SF1, ask your School Administrator to give you the Class Adviser designation, assign an advisory grade and section, and activate the school year. Your existing subject schedules and attendance remain unchanged.',
+        { title: 'Student import access required', confirmText: 'OK' }
+      );
+      return;
+    }
+    if (user.role === 'TEACHER' && !adviserAssignments.length) {
+      AppDialog.alert(
+        'Your Class Adviser designation is present, but you do not yet have an assigned advisory class. Ask your School Administrator to assign your grade and section. An active school year is also required for SF1 enrollment.',
+        { title: 'Assign an advisory class first', confirmText: 'OK' }
+      );
+      return;
+    }
+    resetStudentImport();
+    if ($('studentImportFormat')) {
+      $('studentImportFormat').value = 'sf1'; // Default both Admin and Class Adviser to official SF1.
+      // Reuse the source switch to set file types and admin-only update controls.
+      $('studentImportFormat').dispatchEvent(new Event('change'));
+    }
+    prepareStudentImportAdvisoryScope();
+    $('studentImportModal').hidden = false;
+  });
+  $('closeStudentImport')?.addEventListener('click', () => { $('studentImportModal').hidden = true; });
+  $('cancelStudentImport')?.addEventListener('click', () => { $('studentImportModal').hidden = true; resetStudentImport(); });
+  $('studentImportFormat')?.addEventListener('change', () => {
+    resetStudentImport();
+    const sf1=$('studentImportFormat').value==='sf1';
+    $('studentImportFile').accept=sf1?'.xls,.xlsx,.pdf,application/vnd.ms-excel,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if($('studentImportFileLabel')) $('studentImportFileLabel').textContent=sf1?'Import LIS SF1 (.xls, .xlsx, or .pdf)':'Import Attendigo template (.csv or .xlsx)';
+    if($('studentImportSourceHint')) $('studentImportSourceHint').textContent=sf1
+      ? 'Upload the original DepEd LIS Excel export (.xls or .xlsx) without converting it, or a searchable PDF. LRN, name, sex, grade, and explicitly labeled parent/guardian and contact fields are imported. New learners remain Unassigned.'
+      : 'Use the Attendigo CSV or Excel student template. Matching records are skipped unless an administrator chooses to update them.';
+    if($('studentImportFileHint')) $('studentImportFileHint').textContent=sf1
+      ? 'Maximum 5 MB and 2,000 learners. LRN, learner name and sex are required. Labeled guardian and contact fields fill empty profile fields after review. Existing identities, section and attendance stay intact.'
+      : 'Maximum 5 MB and 2,000 rows. Student ID, Full Name, Sex, Grade Level, and Section are required. LRN and guardian fields are optional.';
+    if($('studentImportUpdateExistingWrap')) $('studentImportUpdateExistingWrap').hidden=sf1||user.role!=='SCHOOL_ADMIN';
+    if($('studentImportSmartHelp')) $('studentImportSmartHelp').hidden=!sf1;
+    prepareStudentImportAdvisoryScope();
+  });
+  $('studentImportAdvisoryAssignment')?.addEventListener('change', () => { previewStudentImport().catch(error => showToast(error.message, true)); });
+  $('studentImportUpdateExisting')?.addEventListener('change', () => { previewStudentImport().catch(error => showToast(error.message, true)); });
+  $('studentImportFile')?.addEventListener('change', async () => {
+    const file = $('studentImportFile').files?.[0]; if (!file) return;
+    pendingStudentImport = null; pendingStudentImportPreview = null;
+    if (file.size > 5 * 1024 * 1024) { showToast('Choose a file no larger than 5 MB.', true); return; }
+    const ext = file.name.toLowerCase().split('.').pop();
+    const sf1Mode=$('studentImportFormat')?.value==='sf1';
+    if (!(sf1Mode?['xls','xlsx','pdf']:['csv','xlsx']).includes(ext)) {
+      $('studentImportSummary').textContent=sf1Mode?'Choose an original LIS SF1 (.xls, .xlsx) or searchable PDF (.pdf).':'Choose an Attendigo CSV (.csv) or Excel (.xlsx) template.';
+      showToast($('studentImportSummary').textContent,true); return;
+    }
+    $('studentImportSummary').textContent = 'Reading and validating file…'; $('confirmStudentImport').disabled = true;
+    try {
+      if (ext === 'csv') pendingStudentImport = { csvText: await file.text() };
+      else pendingStudentImport = { fileBase64: await new Promise((resolve,reject) => {
+        const reader = new FileReader(); reader.onerror = () => reject(new Error('Could not read the SF1 or Excel file.'));
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.readAsDataURL(file);
+      }), ...(ext==='pdf'?{fileType:'pdf'}:ext==='xls'?{fileType:'xls'}:{fileType:'xlsx'}) };
+      await previewStudentImport();
+    } catch (error) {
+      $('studentImportSummary').textContent = error.message;
+      $('studentImportPreviewRows').innerHTML = '<tr><td colspan="8" class="empty-cell">File could not be validated.</td></tr>';
+    }
+  });
+  $('confirmStudentImport')?.addEventListener('click', async () => {
+    if (!pendingStudentImport || !pendingStudentImportPreview || pendingStudentImportPreview.summary.error) return;
+    const sf1Mode=$('studentImportFormat')?.value==='sf1';
+    if (!await AppDialog.confirm(sf1Mode
+      ? 'The official SF1 grade '+pendingStudentImportPreview.gradeLevel+' will be assigned automatically to new learners; their sections stay Unassigned. Review and save '+pendingStudentImportPreview.summary.create+' new learners, '+(pendingStudentImportPreview.summary.update||0)+' existing profiles with missing fields and '+(pendingStudentImportPreview.summary.recover||0)+' missing LRNs? Only blank fields are filled; existing student IDs, sections and attendance are preserved.'
+      : 'Import ' + (pendingStudentImportPreview.summary.create + pendingStudentImportPreview.summary.update) + ' student records? ' + (pendingStudentImportPreview.summary.skip || 0) + ' existing students will be skipped. Duplicate IDs will not be created.', { title: 'Import student records', confirmText: 'Import students' })) return;
+    $('confirmStudentImport').disabled = true; $('studentImportSummary').textContent = 'Saving records…';
+    try {
+      const result = await api(sf1Mode?'/api/students/sf1/commit':'/api/students/import/commit', { method:'POST', body:JSON.stringify(studentImportRequestPayload()) });
+      const summary = sf1Mode ? ('SF1 import: '+result.created+' new learners assigned '+result.gradeLevel+' automatically · '+(result.updated||0)+' completed profiles ('+(result.recovered||0)+' LRNs recovered) · '+result.skipped+' unchanged. Existing attendance preserved.') : 'Completed: ' + result.created + ' created, ' + result.updated + ' updated, ' + (result.skipped || 0) + ' already existing skipped.';
+      resetStudentImport(); $('studentImportModal').hidden = true; selectedStudentIds.clear(); await loadSchoolData();
+      if (sf1Mode && result.created && result.gradeLevel) {
+        // Filter the roster for section assignment; never auto-select existing learners.
+        const gradeFilter=$('bulkQrGrade');
+        if (gradeFilter && Array.from(gradeFilter.options).some(option=>option.value===result.gradeLevel)) {
+          gradeFilter.value=result.gradeLevel;
+          gradeFilter.dispatchEvent(new Event('change'));
+        }
+      }
+      showToast(summary+(sf1Mode&&result.created?' Select imported learners to batch-assign their section.':''));
+    } catch (error) { $('studentImportSummary').textContent = error.message; $('confirmStudentImport').disabled = false; }
+  });
+  function availableStudentBatchSections() {
+    const role = user.role;
+    let destinations;
+    if (role === 'TEACHER') {
+      destinations = [...adviserAssignments.map(a => ({ gradeLevel:a.gradeLevel, section:a.section })),
+        ...sf1AvailableSections.filter(s=>adviserAssignments.some(a=>a.gradeLevel===s.gradeLevel))];
+    } else if (role === 'DEPARTMENT_HEAD') {
+      destinations = periods.filter(p => p.active !== false &&
+        String(p.scheduleDepartmentId) === String(user.departmentId))
+        .map(p => ({ gradeLevel:p.gradeLevel, section:p.section }));
+    } else if (role === 'SCHOOL_ADMIN') {
+      destinations = [
+        ...students.filter(s => s.active !== false && !s.archivedAt)
+          .map(s => ({ gradeLevel:s.gradeLevel, section:s.section })),
+        ...periods.filter(p => p.active !== false)
+          .map(p => ({ gradeLevel:p.gradeLevel, section:p.section }))
+      ];
+    } else {
+      destinations = [];
+    }
+    const unique = new Map();
+    for (const section of destinations) {
+      const grade = String(section.gradeLevel || '').trim();
+      const name = String(section.section || '').trim();
+      if (grade && name) unique.set(grade + '|' + name, {gradeLevel:grade,section:name});
+    }
+    return [...unique.values()].sort((a,b) =>
+      a.gradeLevel.localeCompare(b.gradeLevel,undefined,{numeric:true}) ||
+      a.section.localeCompare(b.section,undefined,{numeric:true}));
+  }
+
+  function refreshStudentBatchDestinations() {
+    const gradeSelect = $('batchGrade');
+    const sectionSelect = $('batchSection');
+    const allowed = availableStudentBatchSections();
+    const previousGrade = gradeSelect.value, previousSection = sectionSelect.value;
+    const grades = [...new Set([...allowed.map(s => s.gradeLevel), ...(user.role==='TEACHER'?adviserAssignments.map(a=>a.gradeLevel):[])])];
+    gradeSelect.innerHTML = '<option value="">Choose grade</option>' +
+      grades.map(grade => '<option value="' + esc(grade) + '">' + esc(grade) + '</option>').join('');
+    gradeSelect.value = grades.includes(previousGrade) ? previousGrade : '';
+    const sections = allowed.filter(s => s.gradeLevel === gradeSelect.value).map(s => s.section);
+    sectionSelect.innerHTML = '<option value="">Choose existing section</option>' +
+      sections.map(section => '<option value="' + esc(section) + '">' + esc(section) + '</option>').join('');
+    sectionSelect.value = sections.includes(previousSection) ? previousSection : '';
+    sectionSelect.disabled = sections.length === 0;
+    gradeSelect.disabled = grades.length === 0;
+    if ($('batchSectionHint')) $('batchSectionHint').textContent = grades.length
+      ? 'Only registered or scheduled sections in your authorized scope can be selected.'
+      : 'No eligible sections are available. Ask the School Admin to create the section or check your assigned timetable.';
+  }
+
+  function closeStudentBatch() {
+    $('studentBatchModal').hidden = true;
+    $('studentBatchForm').reset();
+    $('studentBatchFeedback').textContent = '';
+  }
+
+  function openStudentBatch() {
+    if($('sf1CreateSectionGroup'))$('sf1CreateSectionGroup').hidden=!(user.role==='TEACHER'&&teacherHas('CLASS_ADVISER')&&$('studentBatchAction').value==='ASSIGN');
+    const action = $('studentBatchAction').value;
+    const selected = students.filter(s => selectedStudentIds.has(s.studentId) && canSelectLearnerForBatch(s));
+    if (!action || !selected.length) return;
+    if (selected.length !== selectedStudentIds.size || selected.length > (['ASSIGN_PROGRAM','REQUEST_PROGRAM'].includes(action)?200:500)) {
+      showToast('Some learners are outside your authorized selection, or exceed this action’s batch limit (200 for programs, 500 otherwise).',true);
+      return;
+    }
+    if (action === 'REQUEST_PROGRAM') {
+      const allowed = user.role === 'DEPARTMENT_HEAD' ||
+        (user.role === 'TEACHER' && teacherHas('CLASS_ADVISER'));
+      if (!allowed || selected.length > 200) {
+        showToast('Only Department Heads and Class Advisers can request program changes for up to 200 learners.',true);
+        return;
+      }
+      document.dispatchEvent(new CustomEvent('attendigo:program-batch-open', {
+        detail: { students: selected.map(s => ({
+          studentId: s.studentId, enrollmentId: s.enrollmentId,
+          fullName: s.fullName, gradeLevel: s.gradeLevel,
+          section: s.section, specialProgramCode: s.specialProgramCode
+        })) }
+      }));
+      return;
+    }
+    if (user.role !== 'SCHOOL_ADMIN' && !['SET_SEX','ASSIGN'].includes(action)) {
+      showToast('Only School Admin may manage student account status.',true);
+      return;
+    }
+    $('studentBatchForm').reset();
+    $('studentBatchFeedback').textContent = '';
+    const labels = {
+      SET_SEX:'Set sex', ASSIGN:'Move grade / section', ASSIGN_PROGRAM:'Assign special program', ACTIVATE:'Activate',
+      DEACTIVATE:'Deactivate', ARCHIVE:'Archive'
+    };
+    const descriptions = {
+      SET_SEX:'Choose one sex for the entire selected group. Do not use this when the learners have different sex classifications.',
+      ASSIGN:'Move selected learners to an existing school-year section. This does not assign their special program. Student identity and past attendance are preserved.',
+      ASSIGN_PROGRAM:'Assign one active special program to selected learners in the active school year. Their grade, section, LRN, student ID, and history remain unchanged.',
+      ACTIVATE:'Restore access for selected inactive or archived learners. Their historical attendance is preserved.',
+      DEACTIVATE:'Disable selected learners and their student logins without deleting past attendance.',
+      ARCHIVE:'Archive selected learners and disable their logins. Records and attendance history remain available to authorized staff.'
+    };
+    $('studentBatchTitle').textContent = (labels[action] || action) + ' · ' + selected.length + ' learners';
+    $('studentBatchDescription').textContent = descriptions[action] || '';
+    $('studentBatchSelectedCount').textContent = selected.length + ' selected learner' + (selected.length === 1 ? '' : 's');
+    const preview = selected.slice(0,8);
+    $('studentBatchSelectedPreview').innerHTML = preview.map(learner =>
+      '<span class="student-batch-chip">' + esc(learner.fullName) + ' <small>' +
+      esc(learner.studentId) + '</small></span>').join('') +
+      (selected.length > preview.length ? '<span class="student-batch-chip">+' + (selected.length-preview.length) + ' more</span>' : '');
+    $('batchSexGroup').hidden = action !== 'SET_SEX';
+    $('batchGradeGroup').hidden = action !== 'ASSIGN';
+    $('batchSectionGroup').hidden = action !== 'ASSIGN';
+    $('batchProgramGroup').hidden = action !== 'ASSIGN_PROGRAM';
+    $('studentBatchManagePrograms').hidden=true;
+    if (action === 'ASSIGN') {
+      refreshStudentBatchDestinations();
+      if(user.role==='TEACHER') loadSf1SectionOptions().catch(e=>{$('studentBatchFeedback').textContent=e.message;});
+    }
+    if (action === 'ASSIGN_PROGRAM') {
+      $('confirmStudentBatch').disabled=true;
+      $('batchProgramHint').textContent='Loading this school’s registered special programs…';
+      api('/api/special-programs/catalog-access').then(result=>{
+        if($('studentBatchModal').hidden || $('studentBatchAction').value!=='ASSIGN_PROGRAM') return;
+        const programs=(result.programs||[]).filter(p=>p.active);
+        $('batchProgram').replaceChildren();
+        const blank=document.createElement('option');blank.value='';blank.textContent='Choose an active special program';
+        $('batchProgram').append(blank);
+        programs.forEach(program=>{
+          const option=document.createElement('option');
+          option.value=program.programTypeId;
+          option.textContent=program.code+' · '+program.name;
+          $('batchProgram').append(option);
+        });
+        $('batchProgram').disabled=!programs.length;
+        $('studentBatchManagePrograms').hidden=!!programs.length;
+        $('batchProgramHint').textContent=programs.length
+          ? 'Choose a registered program, then confirm direct assignment. Maximum 200 learners; no section change.'
+          : 'No special program is registered for this school. Create one under School Years & Programs → Programs, then return to select learners.';
+        $('confirmStudentBatch').disabled=!programs.length;
+      }).catch(error=>{
+        if($('studentBatchModal').hidden) return;
+        $('batchProgramHint').textContent='Could not load available programs: '+error.message;
+      });
+    }
+    const acknowledge = ['SET_SEX','DEACTIVATE','ARCHIVE'].includes(action);
+    $('studentBatchAcknowledgeWrap').hidden = !acknowledge;
+    $('studentBatchAcknowledgeText').textContent = action === 'SET_SEX'
+      ? 'I verified that all selected learners should receive the same sex classification.'
+      : 'I understand this changes the selected student accounts and will preserve their attendance history.';
+    $('studentBatchChangeSummary').textContent = descriptions[action];
+    $('confirmStudentBatch').textContent = action === 'ASSIGN_PROGRAM' ? 'Review program assignment' :
+      action === 'ASSIGN' ? 'Review section transfer'
+      : action === 'SET_SEX' ? 'Review sex update' : 'Review ' + (labels[action] || action).toLowerCase();
+    $('studentBatchModal').hidden = false;
+  }
+
+  $('studentBatchManagePrograms')?.addEventListener('click',()=>{
+    closeStudentBatch();
+    document.dispatchEvent(new Event('attendigo:open-academic'));
+  });
+  $('applyStudentBatch')?.addEventListener('click',openStudentBatch);
+  $('studentBatchAction')?.addEventListener('change',updateStudentSelectionUi);
+  async function loadSf1SectionOptions() {
+    if(user.role!=='TEACHER'||!teacherHas('CLASS_ADVISER'))return;
+    const grades=[...new Set(adviserAssignments.map(a=>a.gradeLevel))];
+    const found=await Promise.all(grades.map(async grade=>{
+      const result=await api('/api/sections?gradeLevel='+encodeURIComponent(grade));
+      return (result.sections||[]).filter(s=>s!=='Unassigned').map(section=>({gradeLevel:grade,section}));
+    }));
+    sf1AvailableSections=found.flat();
+    refreshStudentBatchDestinations();
+  }
+  $('batchGrade')?.addEventListener('change',refreshStudentBatchDestinations);
+  $('sf1CreateSectionButton')?.addEventListener('click',async()=>{
+    const gradeLevel=$('batchGrade').value,section=$('sf1NewSectionName').value.trim();
+    const feedback=$('sf1CreateSectionFeedback');
+    feedback.textContent='';
+    if(!gradeLevel||!section){feedback.textContent='Choose a grade and type a section name.';return;}
+    try {
+      await api('/api/students/sf1/sections',{method:'POST',body:JSON.stringify({gradeLevel,section})});
+      await loadSf1SectionOptions();
+      $('batchGrade').value=gradeLevel;
+      refreshStudentBatchDestinations();
+      $('batchSection').value=section;
+      $('sf1NewSectionName').value='';
+      feedback.textContent='Section created. Confirm batch assignment to enroll selected learners.';
+    }catch(e){feedback.textContent=e.message;}
+  });
+  $('closeStudentBatch')?.addEventListener('click',closeStudentBatch);
+  $('cancelStudentBatch')?.addEventListener('click',closeStudentBatch);
+  $('studentBatchForm')?.addEventListener('submit',async event => {
+    event.preventDefault();
+    const action = $('studentBatchAction').value;
+    const chosen = students.filter(s => selectedStudentIds.has(s.studentId) && canSelectLearnerForBatch(s));
+    const feedback = $('studentBatchFeedback');
+    feedback.className = 'inline-feedback';
+    if (!action || !chosen.length || chosen.length !== selectedStudentIds.size || chosen.length > 500) {
+      feedback.className = 'inline-feedback error';
+      feedback.textContent = 'Please select valid learners and try again.';
+      return;
+    }
+    if (user.role !== 'SCHOOL_ADMIN' && !['SET_SEX','ASSIGN'].includes(action)) {
+      feedback.className = 'inline-feedback error';
+      feedback.textContent = 'This action requires School Admin permissions.';
+      return;
+    }
+    const body = {action,studentIds:chosen.map(s=>s.studentId)};
+    let changeDescription = '';
+    if (action === 'SET_SEX') {
+      const sex = $('batchSex').value;
+      if (!['MALE','FEMALE'].includes(sex)) {
+        feedback.textContent = 'Choose Male or Female for the selected learners.';
+        feedback.className = 'inline-feedback error';
+        return;
+      }
+      body.sex = sex;
+      changeDescription = 'Set sex to ' + (sex === 'MALE' ? 'Male' : 'Female');
+    } else if (action === 'ASSIGN') {
+      const gradeLevel = $('batchGrade').value, section = $('batchSection').value;
+      if (!availableStudentBatchSections().some(d => d.gradeLevel === gradeLevel && d.section === section)) {
+        feedback.textContent = 'Choose an existing section within your authorized scope.';
+        feedback.className = 'inline-feedback error';
+        return;
+      }
+      body.gradeLevel = gradeLevel; body.section = section;
+      changeDescription = 'Move to ' + gradeLevel + ' · ' + section;
+    } else if (action === 'ASSIGN_PROGRAM') {
+      const id=$('batchProgram').value;
+      const allowed=[...$('batchProgram').options].some(opt=>opt.value===id && id && !opt.disabled);
+      const uuids=chosen.map(student=>student.enrollmentId);
+      const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if(user.role!=='SCHOOL_ADMIN'||chosen.length>200||!allowed||uuids.some(x=>!uuidPattern.test(String(x||'')))) {
+        feedback.textContent='Choose a registered special program for 1–200 learners with active school-year enrollments.';
+        feedback.className='inline-feedback error';
+        return;
+      }
+      changeDescription='Assign primary special program: '+$('batchProgram').selectedOptions[0].textContent;
+      body.programTypeId=id;
+      body.enrollmentIds=uuids;
+    } else {
+      changeDescription = action === 'ACTIVATE' ? 'Activate learners' :
+        action === 'DEACTIVATE' ? 'Deactivate learners and revoke their login sessions' :
+        'Archive learners and revoke their login sessions';
+    }
+    if (!$('studentBatchAcknowledgeWrap').hidden && !$('studentBatchAcknowledge').checked) {
+      feedback.textContent = 'Please check the confirmation box after verifying the selected learners.';
+      feedback.className = 'inline-feedback error';
+      return;
+    }
+    const preview = chosen.slice(0,4).map(s=>s.fullName).join(', ');
+    const message = changeDescription + ' for ' + chosen.length + ' selected learners?\n' +
+      preview + (chosen.length > 4 ? ' and ' + (chosen.length-4) + ' others' : '') +
+      '\nThis will not change anyone’s name, Student ID, LRN or guardian information.';
+    if (!await AppDialog.confirm(message, {
+      title: 'Confirm batch ' + action.toLowerCase().replaceAll('_',' '),
+      confirmText: action === 'ARCHIVE' ? 'Archive selected' : 'Apply to ' + chosen.length,
+      variant:['ARCHIVE','DEACTIVATE'].includes(action) ? 'danger' : 'primary'
+    })) return;
+    $('confirmStudentBatch').disabled = true;
+    feedback.textContent = 'Applying ' + changeDescription.toLowerCase() + '…';
+    try {
+      const result=action==='ASSIGN_PROGRAM'
+        ? await api('/api/special-programs/assignments/bulk', {
+          method:'POST',body:JSON.stringify({action:'ASSIGN',programTypeId:body.programTypeId,enrollmentIds:body.enrollmentIds})
+        })
+        : await api('/api/students/batch', {method:'POST',body:JSON.stringify(body)});
+      closeStudentBatch();
+      selectedStudentIds.clear();
+      $('studentBatchAction').value = '';
+      await loadSchoolData();
+      showToast(action==='ASSIGN_PROGRAM'
+        ? result.count+' learner program assignments completed · '+result.unchangedCount+' already assigned.'
+        : result.updated+' learners updated: '+changeDescription+'.');
+    } catch(error) {
+      feedback.textContent = error.message;
+      feedback.className = 'inline-feedback error';
+    } finally {
+      $('confirmStudentBatch').disabled = false;
+      updateStudentSelectionUi();
+    }
+  });
+
+  $('studentRosterSearch').addEventListener('input', () => {
+    ++rosterRenderRevision;
+    clearTimeout(rosterSearchTimer);
+    updateStudentSelectionUi();
+    rosterSearchTimer = setTimeout(() => { renderStudents().catch(error => showToast(error.message, true)); }, 180);
+  });
+  if ($('studentRosterView')) {
+    try { if (localStorage.getItem('attendigo.roster.view') === 'grouped') $('studentRosterView').value = 'grouped'; } catch {}
+    $('studentRosterView').addEventListener('change', event => {
+      try { localStorage.setItem('attendigo.roster.view', event.target.value); } catch {}
+      renderStudents();
+    });
+  }
+  $('studentSpecialProgramFilter')?.addEventListener('change', renderStudents);
+  $('studentStatusFilter')?.addEventListener('change', () => { selectedStudentIds.clear(); renderStudents(); updateStudentSelectionUi(); });
   $('closeStudentQrPreview').addEventListener('click', () => { $('studentQrPreviewModal').hidden = true; });
   $('closeStudentQrPreviewBottom').addEventListener('click', () => { $('studentQrPreviewModal').hidden = true; });
   $('studentQrPreviewModal').addEventListener('click', event => {
     if (event.target === $('studentQrPreviewModal')) $('studentQrPreviewModal').hidden = true;
   });
-  $('bulkQrGrade').addEventListener('change', () => refreshBulkQrSections());
   $('printBulkQr').addEventListener('click', generateBulkQrCards);
   $('bulkQrSection').addEventListener('change', () => renderStudents());
-  $('bulkQrGrade').addEventListener('change', () => { refreshBulkQrSections(); renderStudents(); });
+  $('bulkQrGrade').addEventListener('change', () => renderStudents());
   $('selectAllStudents').addEventListener('change', () => {
-    const visible = students.filter(s => ($('bulkQrGrade').value === 'ALL' || s.gradeLevel === $('bulkQrGrade').value) && ($('bulkQrSection').value === 'ALL' || s.section === $('bulkQrSection').value));
-    visible.forEach(s => $('selectAllStudents').checked ? selectedStudentIds.add(s.studentId) : selectedStudentIds.delete(s.studentId));
+    const selected = Boolean($('selectAllStudents').checked);
+    visibleBatchLearners().forEach(student => {
+      if (selected) selectedStudentIds.add(student.studentId);
+      else selectedStudentIds.delete(student.studentId);
+    });
     renderStudents();
   });
-  $('studentScannerToggle').addEventListener('click', () => {
-    if (studentQrScanner?.isScanning) { stopStudentScanner(); return; }
+  $('studentScannerToggle').addEventListener('click', async () => {
+    if (attendanceSubmissionPending) return;
+    if (studentQrScanner?.isScanning) { await stopStudentScanner(); return; }
+    if (user.role === 'GATE_KEEPER') {
+      if (gateCameraStarting) return;
+      gateCameraStarting = true;
+      const isOfflineNow = gateScannerIsOffline();
+      if (isOfflineNow) {
+        // The cached signed authorization is checked again when an observation is saved.
+        // Opening a local camera must not wait for offline provisioning or server access.
+        activeScanScope = 'SCHOOL';
+        activeScanPeriodId = null;
+        gateScanType = $('gateScanType')?.value || 'BOTH';
+        $('studentScanSetupModal').hidden = true;
+        $('studentScannerPanel').hidden = false;
+        ensureNativeGateOfflineControls();
+        $('studentScanFeedback').textContent = 'Starting camera…';
+        $('studentScanFeedback').className = 'scanner-feedback is-guidance';
+        try {
+          await startStudentScanner();
+        } catch (error) {
+          await stopStudentScanner();
+          $('studentScanFeedback').textContent = (error?.message || 'Camera unavailable.') + ' Check camera permission or enter the badge below.';
+          $('studentScanFeedback').className = 'scanner-feedback is-error';
+        } finally {
+          gateCameraStarting = false;
+        }
+        return;
+      }
+      // Gatekeepers have one authorized scope. Avoid making nontechnical guards
+      // configure a mode before every scan; teacher class setup is unchanged.
+      activeScanScope = 'SCHOOL';
+      activeScanPeriodId = null;
+      gateScanType = $('gateScanType')?.value || 'BOTH';
+      $('studentScanSetupModal').hidden = true;
+      $('studentScannerPanel').hidden = false;
+      $('studentScanFeedback').textContent = 'Starting gate camera…';
+      try { await startStudentScanner(); }
+      catch(error){
+        $('studentScanFeedback').textContent = error.message;
+        $('studentScanFeedback').className = 'scanner-feedback is-error';
+        showToast(error.message,true);
+        $('studentScannerPanel').hidden = true;
+      } finally {
+        gateCameraStarting = false;
+      }
+      return;
+    }
+    if (user.role !== 'TEACHER' ||
+        !(teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER'))) {
+      showToast('Only authorized teachers can use the subject or advisory class scanner.', true);
+      return;
+    }
+    // Recheck every time the modal opens: never reuse a stale iPad selection
+    // of SCHOOL attendance from the previous gate-scanner UI.
+    configureScannerScopeForRole({reset:true});
     $('studentScanSetupModal').hidden = false;
+    // Schedule selection happens first; the camera starts only when confirmed.
+    await detectCurrentScannerSchedule();
   });
   $('gateScanType')?.addEventListener('change', event => {
     gateScanType = ['BOTH', 'STUDENT', 'TEACHER'].includes(event.target.value) ? event.target.value : 'BOTH';
     const label = gateScanType === 'BOTH' ? 'Learners and teachers' : gateScanType === 'TEACHER' ? 'Teachers only' : 'Learners only';
-    if ($('scanModeSummary')) $('scanModeSummary').textContent = `Gate attendance · ${label}.`;
+    if ($('scanModeSummary')) $('scanModeSummary').textContent = studentQrScanner?.isScanning
+      ? `Ready to scan · ${label}` : `Camera is off · ${label}`;
     if ($('studentScanFeedback')) {
-      $('studentScanFeedback').textContent = `Ready to scan: ${label.toLowerCase()}.`;
-      $('studentScanFeedback').className = 'scanner-feedback';
+      $('studentScanFeedback').textContent = studentQrScanner?.isScanning
+        ? 'Hold the QR badge inside the camera frame.' : 'Select Open scanner to use the camera.';
+      $('studentScanFeedback').className = 'scanner-feedback is-guidance';
     }
   });
   $('scanSetupScope').addEventListener('change', () => {
-    $('scanSetupPeriodWrap').hidden = $('scanSetupScope').value !== 'CLASS';
-    $('scanSetupPeriod').value = '';
+    configureScannerScopeForRole();
+    if($('scanSetupScope').value!=='CLASS'){
+      scannerAutoDetected=false;
+      scannerStatus('Advisory attendance: scans are saved only for learners in your assigned advisory section.');
+    }else{
+      scannerStatus('Choose an assigned subject class. Reopen scanner setup to re-detect the current period.');
+    }
+    scannerUpdateStart();
   });
-  $('scanSetupCancel').addEventListener('click', () => { $('studentScanSetupModal').hidden = true; });
+  let qrHistoryFlipping = false;
+  function flipQrHistory(direction) {
+    const pages = Math.max(1, Math.ceil(teacherHistoryData.length / 10));
+    const next = teacherHistoryPage + direction;
+    if (qrHistoryFlipping || next < 0 || next >= pages) return;
+    const page = document.querySelector('#mfQrHistoryDetails .manual-qr-pages');
+    if (!page) { renderTeacherClassAttendance(teacherHistoryData, next); return; }
+    qrHistoryFlipping = true;
+    const prev = $('mfQrPrev'), forward = $('mfQrNext');
+    if (prev) prev.disabled = true;
+    if (forward) forward.disabled = true;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      renderTeacherClassAttendance(teacherHistoryData, next);
+      qrHistoryFlipping = false;
+      return;
+    }
+    // A frozen page is animated above the next page; never rotate the live table.
+    const leaf = document.createElement('div');
+    leaf.className = 'manual-qr-turn-leaf ' + (direction > 0 ? 'forward' : 'backward');
+    leaf.setAttribute('aria-hidden', 'true');
+    const snapshot = page.querySelector('table')?.cloneNode(true);
+    if (snapshot) {
+      snapshot.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+      leaf.appendChild(snapshot);
+    }
+    page.appendChild(leaf);
+    page.classList.add('manual-qr-is-turning');
+    const duration = 440;
+    setTimeout(() => renderTeacherClassAttendance(teacherHistoryData, next), Math.round(duration * .46));
+    setTimeout(() => {
+      leaf.remove();
+      page.classList.remove('manual-qr-is-turning');
+      qrHistoryFlipping = false;
+      if (prev) prev.disabled = next === 0;
+      if (forward) forward.disabled = next >= pages - 1;
+    }, duration + 40);
+  }
+  $('mfQrPrev')?.addEventListener('click', () => flipQrHistory(-1));
+  $('mfQrNext')?.addEventListener('click', () => flipQrHistory(1));
+  $('teacherAttendanceApply')?.addEventListener('click', loadTeacherClassAttendance);
+  $('teacherAttendanceRefresh')?.addEventListener('click', loadTeacherClassAttendance);
+  $('teacherAttendanceViewSelect')?.addEventListener('change', loadTeacherClassAttendance);
+  $('scanSetupCancel').addEventListener('click', () => {
+    ++scannerLookupId;
+    $('studentScanSetupModal').hidden = true;
+  });
   $('studentScanSetupModal').addEventListener('click', event => {
-    if (event.target === $('studentScanSetupModal')) $('studentScanSetupModal').hidden = true;
+    if (event.target === $('studentScanSetupModal')) {
+      ++scannerLookupId;
+      $('studentScanSetupModal').hidden = true;
+    }
   });
   $('scanSetupStart').addEventListener('click', async () => {
-    activeScanScope = user.role === 'TEACHER' ? 'CLASS' : (user.role === 'GATE_KEEPER' ? 'SCHOOL' : $('scanSetupScope').value);
-    activeScanPeriodId = activeScanScope === 'CLASS' ? $('scanSetupPeriod').value : null;
+    if (user.role === 'SCHOOL_ADMIN') {
+      showToast('School Administrator accounts do not operate attendance scanners. Use an assigned Gate Keeper or teacher account.', true);
+      return;
+    }
+    if (user.role !== 'TEACHER') {
+      showToast('Gate attendance must be recorded from the Gatekeeper scanner.', true);
+      return;
+    }
+    const scope = $('scanSetupScope').value;
+    const canUseScope = (scope === 'CLASS' && teacherHas('SUBJECT_TEACHER')) ||
+      (scope === 'ADVISORY' && teacherHas('CLASS_ADVISER'));
+    if (!canUseScope) {
+      configureScannerScopeForRole({reset:true});
+      showToast('Teachers cannot record school-gate attendance. Choose an authorized subject class or advisory section.', true);
+      return;
+    }
+    if (scope === 'ADVISORY' && !adviserAssignments.length) {
+      showToast('No advisory section is assigned to your teacher account.', true);
+      return;
+    }
+    activeScanScope = scope;
+    activeScanPeriodId = scope === 'CLASS' ? $('scanSetupPeriod').value : null;
+    if(scope==='CLASS'&&scannerAutoDetected&&!scannerAutoClassStillCurrent()){
+      scannerAutoDetected=false;
+      await detectCurrentScannerSchedule();
+      showToast('The scheduled class period has changed. Confirm the newly detected subject before scanning.',true);
+      return;
+    }
+    if (scope === 'CLASS' && activeScanPeriodId &&
+        !(scannerTodayPeriods||periods).some(p => String(p.periodId) === String(activeScanPeriodId))) {
+      showToast('That subject class is not part of your assigned timetable. Refresh and select your class.', true);
+      return;
+    }
     if (activeScanScope === 'CLASS' && !activeScanPeriodId) {
       $('scanSetupPeriodWrap').classList.add('field-missing');
       $('scanSetupPeriodHint').textContent = 'Please select an assigned class or subject schedule.';
@@ -1955,27 +9348,102 @@
     }
   });
   $('scanSetupPeriod').addEventListener('change', () => {
+    scannerAutoDetected=false;
     $('scanSetupPeriodWrap').classList.remove('field-missing');
-    $('scanSetupPeriodHint').textContent = 'Choose the assigned schedule for this attendance session.';
+    $('scanSetupPeriodHint').textContent = 'Current class is detected automatically, or you may select manually.';
+    if($('scanSetupPeriod').value)
+      scannerStatus('Manual subject selected. Verify that this is the class you are teaching now.','warning');
+    scannerUpdateStart();
   });
   $('studentScannerStop').addEventListener('click', stopStudentScanner);
+  function clearGateScanDialog() {
+    if (attendanceSubmissionPending) return;
+    $('studentScanClear')?.click();
+    $('studentScanNoticeDtr').replaceChildren();
+    $('studentPhotoVerified').checked = false;
+    $('studentScanNotice').hidden = true;
+  }
+  $('studentScanNoticeClear').addEventListener('click', clearGateScanDialog);
+  $('studentScanNoticeRecord').addEventListener('click', async () => {
+    if (user.role !== 'GATE_KEEPER') return;
+    const button = $('studentScanNoticeRecord');
+    if (button.disabled || (!scannedStudent && !scannedTeacher)) return;
+    const photo = $('studentScanNoticePhoto');
+    if (!photo || photo.hidden || !photo.src) {
+      showToast('Registered photo unavailable. Ask the School Administrator to upload a valid photo.', true);
+      return;
+    }
+    // The guard's deliberate Verify & Record click is the photo-match confirmation.
+    // Existing server-side role, photo and idempotency rules remain authoritative.
+    button.disabled = true;
+    $('studentPhotoVerified').checked = true;
+    try {
+      if (scannedTeacher) await recordTeacherAutomaticGatePunch();
+      else await recordStudentAutomaticGatePunch();
+    } finally {
+      if (!$('studentScanNotice').hidden) {
+        $('studentPhotoVerified').checked = false;
+        button.disabled = false;
+      }
+    }
+  });
   $('studentScanNoticeContinue').addEventListener('click', () => { $('studentScanNotice').hidden = true; $('studentTimeIn')?.focus(); });
-  $('studentScanNotice').addEventListener('click', event => { if (event.target === $('studentScanNotice')) $('studentScanNotice').hidden = true; });
+  $('studentScanNotice').addEventListener('click', event => {
+    if (event.target !== $('studentScanNotice')) return;
+    if (user.role === 'GATE_KEEPER') clearGateScanDialog();
+    else $('studentScanNotice').hidden = true;
+  });
   $('closeStudentEdit').addEventListener('click', () => { $('studentEditOverlay').hidden = true; });
   $('studentEditOverlay').addEventListener('click', event => { if (event.target === $('studentEditOverlay')) $('studentEditOverlay').hidden = true; });
+  $('editStructuredNameToggle').addEventListener('change', updateStructuredStudentNameMode);
   $('studentEditForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
     const id = $('editStudentId').value;
     const feedback = $('studentEditFeedback');
     feedback.textContent = 'Saving changes…'; feedback.className = 'inline-feedback';
-    const placementEditable = user.role !== 'TEACHER' || !$('editGradeGroup').hidden;
-    const payload = { fullName: $('editFullName').value.trim() };
+    const restrictedEditor = ['TEACHER','DEPARTMENT_HEAD'].includes(user.role);
+    const placementEditable = !restrictedEditor;
+    let officialFullName = $('editFullName').value.trim();
+    let selectedParts=null;
+    if ($('editStructuredNameToggle').checked) {
+      try {
+        selectedParts=window.AttendigoStudentName.composeParts(
+          $('editSurname').value, $('editFirstName').value, $('editMiddleName').value);
+        officialFullName = selectedParts.fullName;
+      } catch (error) {
+        feedback.textContent = error.message;
+        feedback.className = 'inline-feedback error';
+        return;
+      }
+    }
+    const payload = { fullName: officialFullName };
+    if(selectedParts)Object.assign(payload,{
+      lastName:selectedParts.lastName,firstName:selectedParts.firstName,
+      middleName:selectedParts.middleName
+    });
+    const sexEditable = !restrictedEditor || (user.role === 'TEACHER' && !$('editSexGroup').hidden);
+    if (sexEditable && ['MALE','FEMALE'].includes($('editSex').value)) payload.sex = $('editSex').value;
     if (placementEditable) Object.assign(payload, { gradeLevel: $('editGrade').value, section: $('editSection').value.trim() });
-    if (user.role !== 'TEACHER') Object.assign(payload, { lrn: $('editLrn').value.trim() || null, parentName: $('editParentName').value.trim() || null, parentMobile: $('editParentMobile').value.trim() });
-    try { await api(`/api/students/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }); $('studentEditOverlay').hidden = true; await loadSchoolData(); showToast('Student information updated. Existing QR code was preserved.'); }
+    if (!restrictedEditor) Object.assign(payload, {
+      lrn: $('editLrn').value.trim() || null,
+      parentName: $('editParentName').value.trim() || null,
+      parentMobile: $('editParentMobile').value.trim(),
+      fatherName: $('editFatherName').value.trim(),
+      motherMaidenName: $('editMotherMaidenName').value.trim(),
+      sf1GuardianName: $('editSf1GuardianName').value.trim(),
+      birthDate: $('editBirthDate').value,
+      sf1Address: $('editSf1Address').value.trim()
+    });
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      await api(`/api/students/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      $('studentEditOverlay').hidden = true; await loadSchoolData(); showToast('Student information updated. Existing QR code was preserved.');
+    }
     catch (error) { feedback.textContent = error.message; feedback.className = 'inline-feedback error'; }
+    finally { if (submitBtn) submitBtn.disabled = false; }
   });
-
 
   let sectionLoadSequence = 0;
   async function loadSectionsForGrade(gradeLevel, preferredSection = '') {
@@ -1993,6 +9461,7 @@
         sections.map(section => `<option value="${esc(section)}">${esc(section)}</option>`).join('');
       if (preferredSection && sections.includes(preferredSection)) select.value = preferredSection;
       select.disabled = sections.length === 0;
+      updateSectionManagementActions();
       hint.textContent = sections.length
         ? `${sections.length} available section${sections.length === 1 ? '' : 's'} for ${gradeLevel}.`
         : `No active sections found for ${gradeLevel}. Ask the school administrator to configure a class schedule for this grade.`;
@@ -2004,11 +9473,11 @@
     }
   }
 
-  function openParentInvite(student) {
+  function openParentInvite(student, guardian = {}) {
     const schoolCode = user.schoolCode || '';
     const registerUrl = `${window.location.origin}/parent-register.html`;
-    const parentName = $('newParentName').value.trim();
-    const mobile = $('newParentMobile').value.trim();
+    const parentName = guardian.parentName || $('newParentName').value.trim();
+    const mobile = guardian.parentMobile || $('newParentMobile').value.trim();
     const message = [
       `Hello${parentName ? ' ' + parentName : ''}!`,
       `Your child ${student.fullName} (${student.studentId}) has been registered in the school attendance system.`,
@@ -2027,7 +9496,39 @@
     $('parentInviteModal').hidden = false;
   }
 
-  $('showStudentForm').addEventListener('click', () => {
+  function refreshExistingGuardianChoices() {
+    const select = $('existingGuardianSelect');
+    if (!select) return;
+    const contacts = new Map();
+    for (const student of students) {
+      const name = String(student.parentName || '').trim();
+      const mobile = String(student.parentMobile || '').trim();
+      if (!name || !mobile || /^0+$/.test(mobile.replace(/\D/g,''))) continue;
+      const key = mobile.replace(/\D/g,'');
+      if (!contacts.has(key)) contacts.set(key, { name, mobile });
+    }
+    select.replaceChildren(new Option('Enter a new guardian', ''));
+    [...contacts.values()].sort((a,b) => a.name.localeCompare(b.name)).forEach(({name,mobile}) => {
+      select.add(new Option(name + ' · ' + mobile, mobile));
+    });
+  }
+  $('existingGuardianSelect')?.addEventListener('change', event => {
+    const mobile = event.target.value;
+    if (!mobile) return;
+    const match = students.find(student => student.parentMobile === mobile && student.parentName);
+    if (match) {
+      $('newParentName').value = match.parentName;
+      $('newParentMobile').value = match.parentMobile;
+    }
+  });
+  $('showStudentPortalHelp')?.addEventListener('click', () => {
+    // Navigate to the dedicated, role-scoped Student Portal Accounts workspace.
+    // The old action only scrolled to the roster and appeared to do nothing when
+    // a School Admin had an empty list.
+    setView('studentAccounts');
+    $('sapSearch')?.focus({preventScroll:true});
+  });
+    $('showStudentForm').addEventListener('click', () => {
     $('studentForm').hidden = !$('studentForm').hidden;
     if (!$('studentForm').hidden && $('newGrade').value) loadSectionsForGrade($('newGrade').value);
   });
@@ -2055,73 +9556,763 @@
       catch { showToast('Use Copy instructions to share manually.', true); }
     }
   });
+  function updateNewStudentNamePreview() {
+    try {
+      const name=window.AttendigoStudentName.composeParts(
+        $('newLastName').value,$('newFirstName').value,$('newMiddleName').value);
+      $('newFullName').value=name.fullName;
+    } catch (_) {
+      $('newFullName').value='';
+    }
+  }
+  ['newLastName','newFirstName','newMiddleName'].forEach(id=>
+    $(id).addEventListener('input',updateNewStudentNamePreview));
+  let studentSaveInProgress = false;
   $('studentForm').addEventListener('submit', async event => {
     event.preventDefault();
+    if (studentSaveInProgress) return;
+    const saveMode = event.submitter?.dataset.saveMode === 'another' ? 'another' : 'close';
+    studentSaveInProgress = true;
+    $('saveStudentClose').disabled = true;
+    $('saveStudentAnother').disabled = true;
     const feedback = $('studentFormFeedback');
     feedback.className = 'inline-feedback';
     feedback.textContent = 'Saving…';
+    let nameParts;
+    try {
+      nameParts=window.AttendigoStudentName.composeParts(
+        $('newLastName').value,$('newFirstName').value,$('newMiddleName').value);
+    } catch(error) {
+      feedback.textContent=error.message;feedback.className='inline-feedback error';
+      studentSaveInProgress=false;
+      $('saveStudentClose').disabled=false;$('saveStudentAnother').disabled=false;
+      return;
+    }
+    $('newFullName').value=nameParts.fullName;
     const payload = {
+      lastName:nameParts.lastName,firstName:nameParts.firstName,middleName:nameParts.middleName,
       studentId: $('newStudentId').value.trim(),
       lrn: $('newLrn').value.trim() || null,
+      sex: $('newSex').value,
       fullName: $('newFullName').value.trim(),
       gradeLevel: $('newGrade').value,
       section: $('newSection').value.trim(),
-      parentName: $('newParentName').value.trim() || null,
+      parentName: $('newParentName').value.trim(),
       parentMobile: $('newParentMobile').value.trim()
     };
     try {
-      const created = await api('/api/students', { method: 'POST', body: JSON.stringify(payload) });
       const photoFile = $('newStudentPhoto').files?.[0];
-      if (photoFile) await uploadStudentPhoto(created.student.studentId, photoFile);
+      const preparedPhoto = photoFile ? await window.ProfilePhotos.edit(photoFile) : null;
+      const created = await api('/api/students', { method: 'POST', body: JSON.stringify(payload) });
+      if (preparedPhoto) await uploadStudentPhoto(created.student.studentId, photoFile, preparedPhoto);
       const inviteStudent = { fullName: payload.fullName, studentId: created.student.studentId, gradeLevel: payload.gradeLevel, section: payload.section };
       $('studentForm').reset();
       $('newSection').innerHTML = '<option value="">Select grade level first</option>';
       $('newSection').disabled = true;
       $('newSectionHint').textContent = 'Choose a grade to load its available sections.';
-      $('studentForm').hidden = true;
+      $('studentForm').hidden = saveMode !== 'another';
       await loadSchoolData();
-      showToast('Student registered successfully.');
-      if (payload.parentName || payload.parentMobile) openParentInvite(inviteStudent);
+      feedback.className = 'inline-feedback success';
+      feedback.textContent = 'Student ' + created.student.studentId + ' saved successfully.';
+      showToast('Student ' + created.student.studentId + ' registered successfully.');
+      if (saveMode === 'another') {
+        $('newLastName').focus();
+      } else if (payload.parentName || payload.parentMobile) {
+        openParentInvite(inviteStudent, payload);
+      }
     } catch (error) {
       feedback.className = 'inline-feedback error';
       feedback.textContent = error.message;
+    } finally {
+      studentSaveInProgress = false;
+      $('saveStudentClose').disabled = false;
+      $('saveStudentAnother').disabled = false;
     }
   });
 
-  $('showScheduleForm').addEventListener('click', () => {
-    $('scheduleForm').hidden = !$('scheduleForm').hidden;
+  function updatePeriodBatchUi() {
+    const visibleIds = periods
+      .filter(p => String(p.departmentId) === String(user.departmentId) && !p.assignedTeacherUserId && !p.assignedTeacherName)
+      .map(p => String(p.periodId));
+    const eligibleIds = new Set(visibleIds);
+    [...selectedPeriodIds].forEach(id => { if (!eligibleIds.has(id)) selectedPeriodIds.delete(id); });
+    $('selectedPeriodCount').textContent = selectedPeriodIds.size + ' selected';
+    $('selectAllPeriods').checked = visibleIds.length > 0 && visibleIds.every(id => selectedPeriodIds.has(id));
+    $('selectAllPeriods').indeterminate = visibleIds.some(id => selectedPeriodIds.has(id)) && !$('selectAllPeriods').checked;
+    $('applyBulkScheduleAssignment').disabled = !selectedPeriodIds.size || !$('bulkScheduleTeacher').value;
+  }
+  document.querySelectorAll('[data-schedule-display]').forEach(button => {
+    button.addEventListener('click', () => setScheduleDisplay(button.dataset.scheduleDisplay));
   });
-  $('cancelScheduleForm').addEventListener('click', () => {
-    $('scheduleForm').reset();
-    $('scheduleForm').hidden = true;
+  for (const [id,offset] of [['teacherTimetablePrevious',-7],['teacherTimetableNext',7]]) {
+    $(id)?.addEventListener('click',()=>{
+      if(!['TEACHER','SCHOOL_ADMIN'].includes(user?.role))return;
+      const input=$('weeklyScheduleAsOf');
+      if(!input)return;
+      const date=new Date((input.value||dataSchoolDate())+'T00:00:00Z');
+      if(Number.isNaN(date.getTime()))return;
+      date.setUTCDate(date.getUTCDate()+offset);
+      input.value=date.toISOString().slice(0,10);
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+  }
+  $('weeklyScheduleAsOf')?.addEventListener('change', async () => {
+    if (user.role === 'TEACHER') await loadSchoolData();
+    else await loadScheduleAdjustments({refreshPeriods:user.role==='SCHOOL_ADMIN'});
+  });
+  $('scheduleAdvancedTools')?.addEventListener('toggle', () => setScheduleDisplay(activeScheduleDisplay));
+  for (const id of ['weeklyGradeFilter','weeklySectionFilter']) {
+    $(id)?.addEventListener('change',renderWeeklyTimetable);
+  }
+  $('scheduleRows')?.addEventListener('click', async event => {
+    if (event.target.closest('[data-go-add-teacher]')) {
+      openTeacherCreation();
+      return;
+    }
+    const button = event.target.closest('[data-list-assign]');
+    if (!button) return;
+    const periodId = button.dataset.listAssign;
+    const period = periods.find(item => String(item.periodId) === String(periodId));
+    if (!period || !(user.role === 'SCHOOL_ADMIN' || (user.role === 'DEPARTMENT_HEAD' &&
+        String(period.scheduleDepartmentId) === String(user.departmentId)))) {
+      showToast('You can assign teachers only to schedules in your department.', true);
+      return;
+    }
+    const select = [...$('scheduleRows').querySelectorAll('[data-list-teacher]')]
+      .find(item => item.dataset.listTeacher === periodId);
+    if (!select?.value) {
+      showToast('Choose a Subject Teacher from your department first.', true);
+      select?.focus();
+      return;
+    }
+    const admin = user.role === 'SCHOOL_ADMIN';
+    const reason = admin ? await AppDialog.prompt(
+      'Explain why School Admin needs to assign this teacher instead of the Department Head.', '',
+      {title:'Confirm staffing override',label:'Reason',required:true,confirmText:'Assign teacher',
+        validate:value=>String(value).trim().length >= 10 && String(value).trim().length <= 500 || 'Enter a reason of 10–500 characters.'}
+    ) : null;
+    if (admin && !reason) return;
+    button.disabled = true;
+    try {
+      const result = await api('/api/periods/' + encodeURIComponent(periodId) + '/assignments', {
+        method: 'POST', body: JSON.stringify({ teacherUserId: select.value, ...(admin && {reason}) })
+      });
+      await loadSchoolData();
+      if (admin) await loadAdminStaffingQueue();
+      showToast('Schedule assigned to ' + (result.teacher?.displayName || 'the selected teacher') + '.');
+    } catch (error) {
+      button.disabled = false;
+      showToast(error.message, true);
+    }
+  });
+  $('weeklyTimetableBoard')?.addEventListener('click', async event => {
+    const changeButton = event.target.closest('[data-open-adjustment]');
+    if(changeButton) {
+      openScheduleAdjustment(changeButton.dataset.openAdjustment,changeButton.dataset.adjustmentDate);
+      return;
+    }
+    const button = event.target.closest('[data-weekly-assign]');
+    if (!button) return;
+    const periodId = button.dataset.weeklyAssign;
+    const select = $('weeklyTimetableBoard').querySelector('[data-weekly-teacher="' + CSS.escape(periodId) + '"]');
+    const teacherUserId = select?.value || '';
+    if (!teacherUserId) { showToast('Choose a Subject Teacher before assigning this schedule.', true); return; }
+    button.disabled = true;
+    try {
+      const result = await api('/api/periods/' + encodeURIComponent(periodId) + '/assignments', {
+        method: 'POST', body: JSON.stringify({ teacherUserId })
+      });
+      await loadSchoolData();
+      setScheduleDisplay('weekly');
+      showToast('Schedule assigned to ' + (result.teacher?.displayName || 'the selected teacher') + '.');
+    } catch (error) {
+      button.disabled = false;
+      showToast(error.message, true);
+    }
+  });
+
+  $('selectAllPeriods')?.addEventListener('change', () => {
+    const visible = periods.filter(p =>
+      String(p.departmentId) === String(user.departmentId) && !p.assignedTeacherUserId && !p.assignedTeacherName
+    );
+    visible.forEach(p => $('selectAllPeriods').checked ? selectedPeriodIds.add(String(p.periodId)) : selectedPeriodIds.delete(String(p.periodId)));
+    renderPeriods(); updatePeriodBatchUi();
+  });
+  $('bulkScheduleTeacher')?.addEventListener('change', updatePeriodBatchUi);
+  $('applyBulkScheduleAssignment')?.addEventListener('click', async () => {
+    if (!selectedPeriodIds.size || !$('bulkScheduleTeacher').value) return;
+    if (!await AppDialog.confirm('Assign the selected ' + selectedPeriodIds.size + ' schedules to this teacher?', { title: 'Assign class schedules', confirmText: 'Assign schedules' })) return;
+    $('applyBulkScheduleAssignment').disabled = true; $('bulkScheduleFeedback').textContent = 'Checking department access and timetable conflicts…';
+    try {
+      const result = await api('/api/periods/bulk-assignments', { method:'POST', body:JSON.stringify({
+        periodIds:[...selectedPeriodIds], teacherUserId:$('bulkScheduleTeacher').value
+      }) });
+      selectedPeriodIds.clear(); $('bulkScheduleFeedback').textContent = result.assigned + ' schedules assigned to ' + result.teacher + '.';
+      await loadSchoolData(); showToast(result.assigned + ' schedules assigned.');
+    } catch (error) { $('bulkScheduleFeedback').textContent = error.message; showToast(error.message,true); }
+    finally { updatePeriodBatchUi(); }
+  });
+
+    function selectedScheduleTeacher() {
+    if (user.role === 'TEACHER') {
+      return {
+        userId: user.userId,
+        displayName: user.displayName || user.username,
+        departmentId: user.departmentId,
+        departmentName: user.departmentName || user.departmentCode || 'Department not assigned'
+      };
+    }
+    const selected = teachers.find(item => String(item.userId) === String($('periodTeacher')?.value));
+    if (selected) return selected;
+    if (user.role === 'DEPARTMENT_HEAD' && user.departmentId) {
+      return {
+        userId: null,
+        displayName: null,
+        departmentId: user.departmentId,
+        departmentName: user.departmentName || user.departmentCode || 'Your department'
+      };
+    }
+    return null;
+  }
+
+  async function loadScheduleSubjects(preferredSubjectId = '') {
+    const teacher = selectedScheduleTeacher();
+    const select = $('periodSubject');
+    const hint = $('periodSubjectHint');
+    if (!select) return;
+    select.disabled = true;
+    select.innerHTML = '<option value="">Loading department subjects…</option>';
+    if (!teacher?.departmentId) {
+      select.innerHTML = '<option value="">Choose a department or teacher first</option>';
+      if (hint) hint.textContent = 'Choose a Subject Teacher to load their department subjects. Department Heads can create an unassigned schedule within their own department.';
+      return;
+    }
+    try {
+      const query = user.role === 'SCHOOL_ADMIN'
+        ? '?departmentId=' + encodeURIComponent(teacher.departmentId)
+        : '';
+      const result = await api('/api/subjects' + query);
+      const subjects = result.subjects || [];
+      const catSuffix = cat => cat === 'LEARNING_INTERVENTION' ? ' · Learning Intervention' : cat === 'GUIDANCE_PROGRAM' ? ' · Guidance Program' : '';
+      select.innerHTML = '<option value="">Select subject</option>' +
+        subjects.map(item => '<option value="' + esc(item.subjectId) + '">' + esc(item.subjectName + catSuffix(item.subjectCategory)) + '</option>').join('');
+      if (preferredSubjectId && subjects.some(item => String(item.subjectId) === String(preferredSubjectId))) {
+        select.value = preferredSubjectId;
+      }
+      select.disabled = subjects.length === 0;
+      if (hint) hint.textContent = subjects.length
+        ? subjects.length + ' subjects available for the selected teacher.'
+        : (user.role === 'TEACHER'
+          ? 'No subjects have been added to your department. Ask the School Administrator or Department Head to add one.'
+          : 'No subjects are listed in this department yet. Use Add subject to create the department catalogue.');
+    } catch (error) {
+      select.innerHTML = '<option value="">Could not load subjects</option>';
+      select.disabled = true;
+      if (hint) hint.textContent = error.message;
+    }
+  }
+
+  let sectionAdviserLookupRequest=0;
+  async function refreshScheduleSectionAdviser(){
+    const el=$('scheduleClassAdviserName'),hint=$('scheduleClassAdviserHint');
+    if(!el)return;
+    const token=++sectionAdviserLookupRequest;
+    const grade=$('periodGrade')?.value?.trim()||'',section=$('periodSection')?.value?.trim()||'';
+    el.dataset.adviserName='';
+    if(user?.role!=='DEPARTMENT_HEAD')return;
+    if(!grade||!section){
+      el.textContent='Choose grade and section';
+      if(hint)hint.textContent='Official adviser comes from the section assignment, not the Subject Teacher dropdown.';
+      updateScheduleReview();return;
+    }
+    el.textContent='Checking assigned Class Adviser…';
+    if(hint)hint.textContent='Reading the official school section assignment.';
+    updateScheduleReview();
+    try{
+      const res=await api('/api/scheduling/section-adviser?gradeLevel='+encodeURIComponent(grade)+'&section='+encodeURIComponent(section));
+      if(token!==sectionAdviserLookupRequest||$('scheduleForm')?.hidden||
+         $('periodGrade')?.value?.trim()!==grade||$('periodSection')?.value?.trim()!==section)return;
+      const assignment=res.assignment;
+      el.textContent=assignment?.adviserName||'No Class Adviser assigned';
+      el.dataset.adviserName=assignment?.adviserName||'';
+      if(hint)hint.textContent=assignment
+        ? 'Official adviser for '+grade+' · '+section+'. Saving this schedule will not alter the assignment.'+
+          (assignment.adviserActive===false?' Adviser account inactive.':'')
+        : 'This section has no adviser assignment. Manage it separately in Class Adviser assignments.';
+    }catch(error){
+      if(token!==sectionAdviserLookupRequest||$('scheduleForm')?.hidden)return;
+      el.textContent='Class Adviser unavailable';
+      if(hint)hint.textContent='Could not load the official section adviser: '+error.message;
+    }
+    updateScheduleReview();
+  }
+
+  async function loadScheduleSections(gradeLevel, preferredSection = '') {
+    const select = $('periodSection');
+    const hint = $('periodSectionHint');
+    if (!select) return;
+    select.disabled = true;
+    select.innerHTML = '<option value="">Loading sections…</option>';
+    void refreshScheduleSectionAdviser();
+    try {
+      const result = await api('/api/sections?gradeLevel=' + encodeURIComponent(gradeLevel));
+      const sections = result.sections || [];
+      select.innerHTML = '<option value="">Select section</option>' +
+        sections.map(item => '<option value="' + esc(item) + '">' + esc(item) + '</option>').join('');
+      if (preferredSection) {
+        const matched = sections.find(item => String(item).trim().toLocaleLowerCase() === String(preferredSection).trim().toLocaleLowerCase());
+        if (matched) select.value = matched;
+      }
+      select.disabled = sections.length === 0;
+      if (hint) hint.textContent = sections.length
+        ? sections.length + ' school-wide section' + (sections.length === 1 ? '' : 's') + ' available for ' + gradeLevel + '. Sections are shared across all departments; the Class Adviser may be TBA.'
+        : 'No school-wide sections found for this grade. Choose Add Missing Section to register one, regardless of adviser assignment.';
+      void refreshScheduleSectionAdviser();
+    } catch (error) {
+      select.innerHTML = '<option value="">Could not load sections</option>';
+      select.disabled = true;
+      if (hint) hint.textContent = error.message;
+      updateSectionManagementActions();
+      void refreshScheduleSectionAdviser();
+    }
+  }
+
+  $('periodTeacher')?.addEventListener('change', () => {
+    $('periodTeacherHint').textContent = 'Loading this teacher’s subject catalogue…';
+    loadScheduleSubjects();
+  });
+  $('periodGrade')?.addEventListener('change', () => loadScheduleSections($('periodGrade').value));
+  const addSectionButton = $('createScheduleSection');
+  if (addSectionButton) {
+    addSectionButton.hidden = !['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user?.role); // Authenticated roles may register a missing school section.
+    addSectionButton.addEventListener('click', async () => {
+      const gradeLevel = $('periodGrade')?.value;
+      if (!gradeLevel) { showToast('Choose a grade first.', true); return; }
+      const section = await AppDialog.prompt('Enter the official section name for ' + gradeLevel + '.', '', { title: 'Add school section', confirmText: 'Create section' });
+      if (section === null || section === undefined) return;
+      const normalizedSection = section.trim();
+      if (!normalizedSection) { showToast('Enter a section name.', true); return; }
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,99}$/.test(normalizedSection)) {
+        showToast('Use a valid section name (maximum 100 characters).', true); return;
+      }
+      // Recheck the shared registry immediately before creating to avoid duplicate section names.
+      addSectionButton.disabled = true;
+      try {
+        const existing = await api('/api/sections?gradeLevel=' + encodeURIComponent(gradeLevel));
+        const identity = value => String(value||'').trim().toLocaleLowerCase().replace(/[\s._-]+/g,'');
+        const duplicate = (existing.sections || []).find(item => identity(item) === identity(normalizedSection));
+        if (duplicate) {
+          await loadScheduleSections(gradeLevel, duplicate);
+          showToast('This section already exists school-wide. It has been selected; no duplicate was created.');
+          return;
+        }
+        const check = await api('/api/sections/name-check?gradeLevel=' +
+          encodeURIComponent(gradeLevel) + '&name=' + encodeURIComponent(normalizedSection));
+        if(check.exact?.length){
+          const match = check.exact.find(item=>item.active)?.sectionName;
+          if(match) await loadScheduleSections(gradeLevel,match);
+          showToast('An equivalent section is already registered' +
+            (match ? ' and has been selected.' : ' but archived. Ask School Admin to review it.'),true);
+          return;
+        }
+        const suggestions=(check.similar||[]).map(item=>item.sectionName);
+        let confirmSimilar=false;
+        if(suggestions.length){
+          confirmSimilar=await AppDialog.confirm(
+            'Similar school sections already exist: '+suggestions.join(', ')+
+            '. Check that this is a genuinely different section before continuing. Existing records will not be merged.',
+            {title:'Possible duplicate section',confirmText:'Create as different section',variant:'warning'}
+          );
+          if(!confirmSimilar)return;
+        }
+        await api('/api/sections', {method:'POST',body:JSON.stringify({gradeLevel,section:normalizedSection,confirmSimilar})});
+        await loadScheduleSections(gradeLevel, normalizedSection);
+        showToast('School section registered and available to all departments.');
+      } catch(error) { showToast(error.message || 'Could not create section.', true); }
+      finally { addSectionButton.disabled = false; }
+    });
+  }
+
+  // School Admin can review potential duplicate section names without modifying records.
+  const reviewSectionsButton=$('reviewSchoolSectionNames');
+  if(reviewSectionsButton){
+    reviewSectionsButton.hidden=user?.role!=='SCHOOL_ADMIN';
+    reviewSectionsButton.addEventListener('click',async()=>{
+      reviewSectionsButton.disabled=true;
+      try{
+        const result=await api('/api/sections/duplicate-review');
+        const matches=result.matches||[];
+        const summary=matches.length
+          ? matches.slice(0,20).map(item=>item.gradeLevel+': "'+item.first+'" / "'+
+              item.second+'" ('+(item.type==='NORMALIZED_DUPLICATE'?'equivalent':'similar')+')').join('\\n')
+          : 'No possible duplicate section names were detected in the current school registry.';
+        await AppDialog.alert(summary+(result.truncated?'\\nMore records require review.':''),{
+          title:'School section name review'
+        });
+      }catch(error){showToast('Section review unavailable: '+error.message,true);}
+      finally{reviewSectionsButton.disabled=false;}
+    });
+  }
+
+  function updateSectionManagementActions() {
+    const controls = $('manageScheduleSectionActions');
+    if (!controls) return;
+    controls.hidden = user?.role !== 'SCHOOL_ADMIN' || !$('periodSection')?.value;
+    controls.style.display = controls.hidden ? 'none' : 'flex';
+  }
+  $('periodSection')?.addEventListener('change',()=>{
+    updateSectionManagementActions();
+    void refreshScheduleSectionAdviser();
+  });
+  $('renameScheduleSection')?.addEventListener('click', async () => {
+    const gradeLevel = $('periodGrade')?.value;
+    const section = $('periodSection')?.value;
+    if (!gradeLevel || !section) return;
+    const newName = await AppDialog.prompt('Rename ' + gradeLevel + ' – ' + section + '. Sections with linked students or schedules cannot be renamed here.', section, {title:'Rename section',label:'New section name',confirmText:'Rename'});
+    if (newName === null || newName === undefined || !newName.trim() || newName.trim() === section) return;
+    try {
+      await api('/api/sections',{method:'PATCH',body:JSON.stringify({gradeLevel,section,newName:newName.trim()})});
+      await loadScheduleSections(gradeLevel,newName.trim());
+      showToast('Section renamed successfully.');
+    } catch(error) { showToast(error.message,true); }
+  });
+  $('archiveScheduleSection')?.addEventListener('click', async () => {
+    const gradeLevel = $('periodGrade')?.value;
+    const section = $('periodSection')?.value;
+    if (!gradeLevel || !section) return;
+    if (!await AppDialog.confirm('Remove ' + gradeLevel + ' – ' + section + ' from available sections? This is only allowed when no learners or schedules are linked. Historical records will not be deleted.',{title:'Remove section',confirmText:'Remove section',variant:'danger'})) return;
+    try {
+      await api('/api/sections',{method:'DELETE',body:JSON.stringify({gradeLevel,section})});
+      await loadScheduleSections(gradeLevel);
+      showToast('Section removed from active choices.');
+    } catch(error) { showToast(error.message,true); }
+  });
+
+  $('addScheduleSubject')?.addEventListener('click', async () => {
+    const teacher = selectedScheduleTeacher();
+    if (!teacher?.departmentId) { showToast('Choose an assigned Subject Teacher first.', true); return; }
+    const subjectName = await AppDialog.prompt('Add a subject to the selected teacher’s department. Existing subjects are reused; duplicate names are not allowed.', '', {
+      title: 'Add department subject', label: 'Subject name', placeholder: 'e.g. Mathematics', required: true, maxLength: 120
+    });
+    if (subjectName === null) return;
+    const button = $('addScheduleSubject');
+    button.disabled = true;
+    try {
+      const result = await api('/api/subjects', {
+        method: 'POST',
+        body: JSON.stringify({ departmentId: teacher.departmentId, subjectName: subjectName.trim() })
+      });
+      await loadScheduleSubjects(result.subject.subjectId);
+      showToast(result.subject.subjectName + ' added to ' + (teacher.departmentName || 'the department') + '.');
+    } catch (error) {
+      showToast(error.message, true);
+      if (/already exists/i.test(error.message)) await loadScheduleSubjects();
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $('reviewSubjectClassificationsBtn')?.addEventListener('click', async () => {
+    const button = $('reviewSubjectClassificationsBtn');
+    if (!['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(user?.role)) return;
+    button.disabled = true;
+    try {
+      const review = await api('/api/subjects/classification-review');
+      const summary = review.summary || {};
+      const recommended = (review.subjects || []).filter(s => s.reconciliationRecommended);
+      const ambiguous = (review.subjects || []).filter(s => s.ambiguousForReview);
+      const lines = [
+        `Active subjects reviewed: ${summary.total || 0} (Academic: ${summary.academic || 0}, Learning Intervention: ${summary.learningIntervention || 0}, Guidance Program: ${summary.guidanceProgram || 0}).`
+      ];
+      if (recommended.length) {
+        lines.push(`Verified DepEd policy updates recommended (${recommended.length}): ` +
+          recommended.slice(0, 6).map(s => `${s.subjectName} → ${s.detectedPolicy?.category || 'Policy category'}`).join('; ') +
+          (recommended.length > 6 ? '…' : '.'));
+      }
+      if (ambiguous.length) {
+        lines.push(`Ambiguous names requiring manual check (${ambiguous.length}): ` +
+          ambiguous.slice(0, 6).map(s => s.subjectName).join(', ') +
+          (ambiguous.length > 6 ? '…' : '.'));
+      }
+      if (!recommended.length && !ambiguous.length) {
+        await AppDialog.alert(lines.join('\n\n') + '\n\nAll active subjects match verified DepEd classification rules.', {
+          title: 'Subject classification review'
+        });
+      } else if (user.role === 'SCHOOL_ADMIN' && recommended.length) {
+        const proceed = await AppDialog.confirm(
+          lines.join('\n\n') + '\n\nApply the verified policy classifications now? Historical academic records and grades are preserved.',
+          { title: 'Subject classification review', confirmText: 'Apply verified updates' }
+        );
+        if (proceed) {
+          const result = await api('/api/subjects/reconcile-classifications', {
+            method: 'POST',
+            body: JSON.stringify({})
+          });
+          await loadScheduleSubjects();
+          showToast(`Updated ${(result.updated || []).length} subject classification(s).`);
+        }
+      } else {
+        await AppDialog.alert(
+          lines.join('\n\n') + (recommended.length ? '\n\nContact your School Administrator to reconcile verified classifications.' : ''),
+          { title: 'Subject classification review' }
+        );
+      }
+    } catch (error) {
+      showToast(error.message || 'Could not load subject classification review.', true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  // Department Head-specific field order; all existing inputs remain the same DOM nodes,
+  // so event handlers and timetable / attendance validation continue to work.
+  function arrangeDepartmentClassForm() {
+    if(user?.role!=='DEPARTMENT_HEAD')return;
+    const details=$('scheduleForm')?.querySelector('.schedule-details-section');
+    if(!details||details.dataset.departmentLayout==='v2')return;
+    const department=$('scheduleDepartmentGroup');
+    const grade=$('periodGrade')?.closest('.field-group');
+    const section=$('periodSection')?.closest('.field-group');
+    const teacher=$('periodTeacherGroup');
+    const adviser=$('scheduleSectionAdviserGroup');
+    const subject=$('periodSubject')?.closest('.field-group');
+    const type=$('scheduleActivityTypeGroup');
+    const room=$('periodClassroom')?.closest('.field-group');
+    const selfTeacher=$('periodTeacherSelfGroup');
+    if([department,grade,section,teacher,adviser,subject,type,room].some(element=>!element))return;
+    const original=Array.from(details.children).filter(node=>node.classList.contains('form-grid'));
+    const layout=document.createElement('div');
+    layout.className='department-class-layout';
+    layout.setAttribute('aria-label','Department class details and teaching assignment');
+    const band=(className,elements)=>{
+      const row=document.createElement('div');row.className='department-class-band '+className;
+      elements.forEach(element=>{if(element)row.appendChild(element);});
+      layout.appendChild(row);
+    };
+    band('department-class-identity',[department]);
+    band('department-class-section',[grade,section]);
+    band('department-class-roles',[teacher,adviser,selfTeacher]);
+    band('department-class-curriculum',[subject,type]);
+    band('department-class-room',[room]);
+    original.forEach(node=>node.remove());
+    details.appendChild(layout);
+    details.dataset.departmentLayout='v2';
+  }
+
+  function updateSchedulingFormRole() {
+    const form = $('scheduleForm');
+    if (!form) return;
+    const departmentHead = user?.role === 'DEPARTMENT_HEAD';
+    form.dataset.scheduleRole = departmentHead ? 'DEPARTMENT_HEAD' : 'SCHOOL_ADMIN';
+    if(departmentHead)arrangeDepartmentClassForm();
+    const intro = $('scheduleFormRoleIntro');
+    if (intro) {
+      intro.hidden = departmentHead;
+      intro.textContent = 'School-wide scheduling · Choose a time block or custom time, assign a teacher, and set the meeting days, room and attendance grace period.';
+    }
+    // The shared schedule fields get a separate departmental presentation.
+    const header = form.querySelector('.schedule-drawer-heading');
+    if (header) {
+      const kicker = header.querySelector('span');
+      const heading = header.querySelector('h3');
+      const subtitle = header.querySelector('p');
+      if (kicker) kicker.textContent = departmentHead ? 'DEPARTMENT SCHEDULING' : 'CLASS SCHEDULING';
+      if (heading) heading.textContent = departmentHead ? 'Create department schedule' : 'Class schedule';
+      if (subtitle) subtitle.textContent = departmentHead
+        ? 'Assign a teacher and class, select meeting times, then confirm the days.'
+        : 'Set the teacher, class group, weekdays and time.';
+    }
+    if ($('departmentScheduleScopeNote')) $('departmentScheduleScopeNote').hidden = !departmentHead;
+    const roleHeadings = [
+      ['.schedule-details-section .form-section-heading strong', departmentHead ? '1. Class & teacher' : '2. Class details'],
+      ['.schedule-setup-section .form-section-heading strong', departmentHead ? '2. Approved timetable period' : '1. Schedule setup'],
+      ['.schedule-location-section .form-section-heading strong', departmentHead ? '3. Meeting days' : '3. Meeting days & attendance'],
+      ['.schedule-review-section .form-section-heading strong', departmentHead ? '4. Confirm class schedule' : '4. Review & save']
+    ];
+    roleHeadings.forEach(([selector,heading])=>{const el=form.querySelector(selector);if(el)el.textContent=heading;});
+    const setupHelp=form.querySelector('.schedule-setup-section .form-section-heading small');
+    if(setupHelp)setupHelp.textContent=departmentHead
+      ? 'Use school-approved periods. Start and end times cannot be changed here.'
+      : 'Select a saved timetable block or use custom times.';
+    const classHelp=form.querySelector('.schedule-details-section .form-section-heading small');
+    if(classHelp)classHelp.textContent=departmentHead
+      ? 'Choose subject, teacher, schedule type and classroom; the Class Adviser is loaded from the official section record.'
+      : 'Choose the subject teacher, subject, grade, section and classroom.';
+    const dayHelp=$('scheduleWeekdayHint');
+    if(dayHelp)dayHelp.textContent=departmentHead
+      ? 'Only school-approved operating days are available. Tap the days this class meets.'
+      : 'Choose the actual days this class meets.';
+    if($('scheduleActivityTypeGroup'))$('scheduleActivityTypeGroup').hidden=false;
+    if($('scheduleSectionAdviserGroup'))$('scheduleSectionAdviserGroup').hidden=!departmentHead;
+    if(departmentHead && $('scheduleActivityType'))$('scheduleActivityType').value='CLASS';
+    if($('scheduleDaysTools'))$('scheduleDaysTools').hidden=!departmentHead;
+    if($('scheduleReadiness'))$('scheduleReadiness').hidden=!departmentHead;
+    if($('scheduleOperatingDaysWarning'))$('scheduleOperatingDaysWarning').hidden=true;
+    if($('addScheduleSubject'))$('addScheduleSubject').hidden=!['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+    if($('reviewSubjectClassificationsBtn'))$('reviewSubjectClassificationsBtn').hidden=!['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+    if ($('scheduleDepartmentGroup')) $('scheduleDepartmentGroup').hidden = !departmentHead;
+    if ($('scheduleDepartmentName')) $('scheduleDepartmentName').textContent=user.departmentName||user.departmentCode||'Department not assigned';
+    if(departmentHead)void refreshScheduleSectionAdviser();
+    if ($('scheduleGraceGroup')) $('scheduleGraceGroup').hidden = departmentHead;
+    if ($('graceMinutes')) {
+      $('graceMinutes').disabled = departmentHead;
+      if (departmentHead) $('graceMinutes').value = '5';
+    }
+    if ($('saveScheduleButton')) $('saveScheduleButton').textContent =
+      departmentHead ? 'Save & Close' : 'Save class schedule';
+    if ($('saveAndCreateScheduleButton')) $('saveAndCreateScheduleButton').hidden = !departmentHead;
+  }
+
+  $('showScheduleForm').addEventListener('click', async () => {
+    if (!['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user?.role) ||
+      (user.role==='DEPARTMENT_HEAD'&&(!user.departmentId||user.departmentCode==='UNASSIGNED'))) {
+      $('scheduleForm').hidden=true;showToast('An assigned School Admin or Department Head is required.',true);return;
+    }
+    const opening = $('scheduleForm').hidden;
+    $('scheduleForm').hidden = !opening;
+    if (!opening) return;
+    updateSchedulingFormRole();
+    resetScheduleTimeSelection();
     $('scheduleFormFeedback').textContent = '';
-  });
-  $('scheduleForm').addEventListener('submit', async event => {
-    event.preventDefault();
+    const defaultDays = schoolOperatingDays.filter(day=>day.isOperatingDay).map(day=>Number(day.weekday));
+    document.querySelectorAll('#scheduleWeekdayChoices input[type="checkbox"]').forEach(input=>{
+      const isOperatingDay=defaultDays.includes(Number(input.value));
+      input.disabled=user.role==='DEPARTMENT_HEAD'&&!isOperatingDay;
+      // Never hide all seven day choices when school-wide operating days are missing.
+      input.parentElement.hidden=user.role==='DEPARTMENT_HEAD'&&defaultDays.length>0&&!isOperatingDay;
+      input.checked=defaultDays.length?isOperatingDay:(user.role==='SCHOOL_ADMIN'&&Number(input.value)>=1&&Number(input.value)<=5);
+    });
+    if($('scheduleOperatingDaysWarning'))$('scheduleOperatingDaysWarning').hidden=
+      !(user.role==='DEPARTMENT_HEAD'&&!defaultDays.length);
+    if(user.role==='DEPARTMENT_HEAD'&&!defaultDays.length&&$('scheduleWeekdayHint'))
+      $('scheduleWeekdayHint').textContent='No approved operating days are currently available. School Admin must configure them before a class can be scheduled.';
+    if (user.role !== 'TEACHER') {
+      const eligible = teachers.filter(item => item.active && (item.teacherDesignations || []).includes('SUBJECT_TEACHER') &&
+        (user.role !== 'DEPARTMENT_HEAD' || String(item.departmentId) === String(user.departmentId)));
+      $('periodTeacher').innerHTML = '<option value="">Choose active Subject Teacher</option>' +
+        eligible.map(item => '<option value="' + esc(item.userId) + '">' + esc(item.displayName) + '</option>').join('');
+      $('periodTeacher').value = eligible.length === 1 ? String(eligible[0].userId) : '';
+    }
+    const form = $('scheduleForm');
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('periodTeacher')?.focus({ preventScroll: true });
     const feedback = $('scheduleFormFeedback');
     feedback.className = 'inline-feedback';
-    feedback.textContent = 'Saving…';
+    feedback.textContent = 'Loading subjects and sections…';
+    const failures = [];
+    try { await loadScheduleSubjects(); } catch (error) { failures.push('Subjects: ' + error.message); }
+    try { await loadScheduleSections($('periodGrade').value); } catch (error) { failures.push('Sections: ' + error.message); }
+    if (failures.length) {
+      feedback.className = 'inline-feedback error';
+      feedback.textContent = 'Unable to load schedule options. ' + failures.join(' | ') + '. Please retry opening the form.';
+      feedback.setAttribute('role', 'alert');
+    } else {
+      feedback.textContent = user.role==='DEPARTMENT_HEAD'
+        ? 'Select a subject, section and school-approved time block to complete this department class.'
+        : 'Choose a subject and section, then save your class schedule.';
+    }
+    updateScheduleReview();
+  });
+  $('cancelScheduleForm').addEventListener('click', () => {
+    ++sectionAdviserLookupRequest;
+    $('scheduleForm').reset();
+    resetScheduleTimeSelection();
+    $('scheduleForm').hidden = true;
+    $('scheduleFormFeedback').textContent = '';
+    if ($('periodSubject')) { $('periodSubject').innerHTML = '<option value="">Choose a teacher or your department</option>'; $('periodSubject').disabled = true; }
+    if ($('periodSection')) { $('periodSection').innerHTML = '<option value="">Select grade first</option>'; $('periodSection').disabled = true; }
+    $('periodTeacherHint').textContent = 'Department and available subjects are determined automatically from the teacher profile.';
+  });
+  let scheduleSavePending = false;
+  $('scheduleForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (scheduleSavePending) return;
+    const createAnother = user?.role === 'DEPARTMENT_HEAD' && event.submitter?.id === 'saveAndCreateScheduleButton';
+    const feedback = $('scheduleFormFeedback');
+    if (!['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user?.role)) {
+      feedback.className='inline-feedback error';feedback.textContent='Not authorized to create class schedules.';return;
+    }
+    feedback.className = 'inline-feedback';
+    feedback.textContent = 'Checking the class, teacher, and room timetable…';
+    const teacher = selectedScheduleTeacher();
     const payload = {
+      teacherUserId: teacher?.userId || '',
+      subjectId: $('periodSubject').value,
       periodName: $('periodName').value.trim(),
-      subjectName: $('subjectName').value.trim() || null,
+      scheduleType: $('scheduleActivityType').value,
       gradeLevel: $('periodGrade').value,
-      section: $('periodSection').value.trim() || null,
+      section: $('periodSection').value.trim(),
+      classroom: $('periodClassroom').value.trim() || null,
       startTime: $('startTime').value,
       endTime: $('endTime').value,
-      graceMinutes: Number($('graceMinutes').value || 0)
+      ...(user.role === 'SCHOOL_ADMIN' ? { graceMinutes: Number($('graceMinutes').value || 0) } : {}),
+      weekdays: selectedScheduleWeekdays(),
+      timetableTemplateId: $('scheduleTemplate').value || null,
+      timetableTemplatePeriodId: $('scheduleTemplatePeriod').value.split('|')[1] || null
     };
+    if (payload.timetableTemplateId) {
+      const chosenBlock = $('scheduleTemplatePeriod')?.value || '';
+      if (!chosenBlock) {
+        feedback.className = 'inline-feedback error';
+        feedback.textContent = 'Choose a time block from the selected timetable template.';
+        return;
+      }
+      const template = timetableTemplates.find(t => String(t.templateId) === payload.timetableTemplateId);
+      const period = template?.periods?.find(p => String(p.templatePeriodId) === chosenBlock.split('|')[1]);
+      if (!period || payload.startTime !== period.startTime || payload.endTime !== period.endTime) {
+        feedback.className = 'inline-feedback error';
+        feedback.textContent = 'The selected time block has changed. Choose it again to use the saved timetable times.';
+        return;
+      }
+    }
+    // Recheck the chosen block against the server-owned timetable before saving.
+    if (payload.timetableTemplateId) {
+      try {
+        const refreshed = await api('/api/scheduling-config/templates');
+        const activeTemplate = (refreshed.templates || []).find(item => item.active && String(item.templateId) === String(payload.timetableTemplateId));
+        const blockId = ($('scheduleTemplatePeriod')?.value || '').split('|')[1];
+        const block = activeTemplate?.periods?.find(item => String(item.templatePeriodId) === String(blockId));
+        if (!block || ['BREAK','LUNCH'].includes(block.blockType) ||
+            block.startTime !== payload.startTime || block.endTime !== payload.endTime) {
+          feedback.className = 'inline-feedback error';
+          feedback.textContent = 'The saved timetable block was modified or is unavailable. Refresh the timetable selection and try again.';
+          return;
+        }
+      } catch (error) {
+        feedback.className = 'inline-feedback error';
+        feedback.textContent = 'Could not verify the latest timetable blocks. ' + error.message;
+        return;
+      }
+    }
+    if (user.role==='DEPARTMENT_HEAD'&&!payload.timetableTemplateId) {
+      feedback.className='inline-feedback error';feedback.textContent='Choose a published timetable and time block; custom times require School Admin.';return;
+    }
+    if (!payload.weekdays.length) {
+      feedback.className = 'inline-feedback error';
+      feedback.textContent = 'Select at least one class day.';
+      return;
+    }
+    scheduleSavePending = true;
+    const saveButtons = [$('saveScheduleButton'), $('saveAndCreateScheduleButton')].filter(Boolean);
+    saveButtons.forEach(button => { button.disabled = true; });
     try {
       const saved = await api('/api/periods', { method: 'POST', body: JSON.stringify(payload) });
-      $('scheduleForm').reset();
-      $('scheduleForm').hidden = true;
-      await loadSchoolData();
-      showToast(saved.assignedToCreator ? 'Schedule saved and assigned to you.' : 'Schedule saved.');
+      // Use the standard cancel/reset path so a follow-up form never inherits stale selections.
+      $('cancelScheduleForm').click();
+      try { await loadSchoolData(); }
+      catch (refreshError) { showToast('Schedule saved, but the timetable list could not refresh: ' + refreshError.message, true); }
+      if (createAnother) {
+        $('showScheduleForm').click();
+      }
+      showToast(saved.teacher ? 'Schedule saved and assigned to ' + saved.teacher + '.' : 'Class schedule saved. Assign a Subject Teacher when ready.');
     } catch (error) {
       feedback.className = 'inline-feedback error';
       feedback.textContent = error.message;
+    } finally {
+      scheduleSavePending = false;
+      saveButtons.forEach(button => { button.disabled = false; });
     }
   });
-
 
   $('teacherGateDate')?.addEventListener('change', async () => {
     try { await loadGateMonitoring(); } catch (error) { showToast(error.message, true); }
@@ -2138,31 +10329,262 @@
   if ($('adviserAssignmentForm')) {
     $('adviserAssignmentForm').addEventListener('submit', async event => {
       event.preventDefault();
+      const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
       const feedback = $('adviserAssignmentFeedback');
       feedback.className = 'inline-feedback';
       feedback.textContent = 'Saving assignment…';
       const payload = { adviserUserId: $('adviserTeacherSelect').value, gradeLevel: $('adviserGradeInput').value, section: $('adviserSectionInput').value.trim() };
+      if(!adviserEligibilityLoaded || !adviserEligibleSections.some(item=>
+        String(item.gradeLevel)===payload.gradeLevel&&String(item.section)===payload.section)){
+        feedback.className='inline-feedback error';
+        feedback.textContent='Choose an eligible grade and section. Reload the list if it is empty.';
+        return;
+      }
+      if (submitBtn) submitBtn.disabled = true;
       try {
         await api('/api/class-adviser-assignments', { method: 'POST', body: JSON.stringify(payload) });
         $('adviserAssignmentForm').reset();
+        $('adviserAssignmentForm').hidden = true;
+        if ($('addAdviserAssignmentButton')) $('addAdviserAssignmentButton').hidden = false;
         await loadSchoolData();
         feedback.textContent = 'Class Adviser assignment saved.';
       } catch (error) { feedback.className = 'inline-feedback error'; feedback.textContent = error.message; }
+      finally { if (submitBtn) submitBtn.disabled = false; }
     });
+    document.addEventListener('click', async event => {
+
+      const editScheduleButton = event.target.closest('[data-edit-period]');
+      if (editScheduleButton) {
+        const period = periods.find(item => String(item.periodId) === String(editScheduleButton.dataset.editPeriod));
+        if (!period || !(user.role==='SCHOOL_ADMIN' ||
+          (user.role==='DEPARTMENT_HEAD'&&user.departmentCode!=='UNASSIGNED'&&String(period.scheduleDepartmentId)===String(user.departmentId)))) return;
+        const previous = document.getElementById('editScheduleDialog');
+        if (previous) previous.remove();
+        const dialog = document.createElement('dialog');
+        dialog.id = 'editScheduleDialog';
+        dialog.className = 'attendigo-schedule-edit-dialog';
+        const days = [['Sun',0],['Mon',1],['Tue',2],['Wed',3],['Thu',4],['Fri',5],['Sat',6]];
+        const selectedDays = (Array.isArray(period.weekdays) ? period.weekdays : []).map(Number);
+        const normalizedTime = value => String(value || '').slice(0,5);
+        const departmentEdit=user.role==='DEPARTMENT_HEAD';
+        const activeTemplates=timetableTemplates.filter(t=>t.active);
+        const savedTemplate=activeTemplates.find(t=>String(t.templateId)===String(period.timetableTemplateId)&&
+          t.periods?.some(p=>!['BREAK','LUNCH'].includes(p.blockType)&&p.startTime===normalizedTime(period.startTime)&&p.endTime===normalizedTime(period.endTime)));
+        const approvedControls=departmentEdit ? `<div class="schedule-edit-approved">
+          <label>School timetable<select id="editApprovedTemplate"><option value="">Keep existing times</option>${activeTemplates.map(t=>'<option value="'+esc(t.templateId)+'" '+(savedTemplate&&String(savedTemplate.templateId)===String(t.templateId)?'selected':'')+'>'+esc(t.name)+'</option>').join('')}</select></label>
+          <label>Approved time block<select id="editApprovedBlock" disabled><option value="">Choose a timetable</option></select></label>
+        </div>` : '';
+        dialog.innerHTML = `<form method="dialog" id="editScheduleForm" class="schedule-edit-inner">
+          <div class="schedule-edit-heading"><div><small>CLASS SCHEDULE</small><h2>Edit schedule</h2><p>${esc(period.gradeLevel)} · ${esc(period.section)} · ${esc(period.subjectName || '')}</p></div><button type="button" class="outline-button" id="closeEditSchedule" aria-label="Close edit dialog">✕</button></div>
+          <div class="schedule-edit-class"><strong>${esc(period.departmentName||'Department')} · ${esc(period.gradeLevel)} · ${esc(period.section)}</strong><small>${esc(period.subjectName||'Subject')} · ${esc(period.assignedTeacherName||'Teacher unassigned')}</small></div>
+          <label>Schedule label<input name="periodName" maxlength="120" required value="${esc(period.periodName)}"></label>
+          ${approvedControls}
+          <div class="schedule-edit-times"><label>Start time<input name="startTime" type="time" required ${departmentEdit?'readonly':''} value="${esc(normalizedTime(period.startTime))}"></label><label>End time<input name="endTime" type="time" required ${departmentEdit?'readonly':''} value="${esc(normalizedTime(period.endTime))}"></label></div>
+          <label>Classroom / room<input name="classroom" maxlength="100" value="${esc(period.classroom || '')}" placeholder="Optional"></label>
+          <fieldset><legend>Scheduled weekdays</legend><div class="schedule-edit-days">${days.map(([label,day])=>`<label><input type="checkbox" name="weekdays" value="${day}" ${selectedDays.includes(day)?'checked':''} ${departmentEdit&&!schoolOperatingDays.some(x=>x.isOperatingDay&&Number(x.weekday)===day)?'disabled':''}>${label}</label>`).join('')}</div></fieldset>
+          <p class="schedule-edit-note">${departmentEdit?'Change times through published school blocks; teacher assignments are managed separately. Attendance records are preserved.':'Conflicts are checked against the existing timetable. Attendance records are preserved.'}</p>
+          <div id="editScheduleError" role="alert" class="inline-feedback"></div>
+          <div class="schedule-edit-actions"><button type="button" class="outline-button" id="cancelEditSchedule">Cancel</button><button type="submit" class="primary-button" id="submitEditSchedule">Save changes</button></div>
+        </form>`;
+        document.body.appendChild(dialog);
+        const close = () => {dialog.close();dialog.remove();};
+        if (departmentEdit) {
+          const templateSelect=dialog.querySelector('#editApprovedTemplate');
+          const blockSelect=dialog.querySelector('#editApprovedBlock');
+          const originalStart=normalizedTime(period.startTime),originalEnd=normalizedTime(period.endTime);
+          const setTimes=(start,end)=>{
+            dialog.querySelector('[name="startTime"]').value=start;
+            dialog.querySelector('[name="endTime"]').value=end;
+          };
+          const loadBlocks=(initial=false)=>{
+            const template=activeTemplates.find(t=>String(t.templateId)===templateSelect.value);
+            const matching=template?.periods?.find(p=>!['BREAK','LUNCH'].includes(p.blockType)&&p.startTime===originalStart&&p.endTime===originalEnd);
+            blockSelect.innerHTML='<option value="">'+(template?'Select approved block':'Keep current time')+'</option>'+
+              (template?.periods||[]).filter(p=>!['BREAK','LUNCH'].includes(p.blockType)).map(p=>
+                '<option value="'+esc(p.templatePeriodId)+'">'+esc(p.label+' · '+p.startTime+'–'+p.endTime)+'</option>').join('');
+            blockSelect.disabled=!template;
+            blockSelect.value=initial&&matching?String(matching.templatePeriodId):'';
+            setTimes(originalStart,originalEnd);
+          };
+          templateSelect.addEventListener('change',()=>loadBlocks(false));
+          blockSelect.addEventListener('change',()=>{
+            const p=activeTemplates.find(t=>String(t.templateId)===templateSelect.value)?.periods?.find(p=>String(p.templatePeriodId)===blockSelect.value);
+            setTimes(p?.startTime||originalStart,p?.endTime||originalEnd);
+          });
+          loadBlocks(true);
+        }
+        dialog.querySelector('#closeEditSchedule').addEventListener('click',close);
+        dialog.querySelector('#cancelEditSchedule').addEventListener('click',close);
+        dialog.addEventListener('cancel', e => {e.preventDefault();close();});
+        dialog.querySelector('form').addEventListener('submit', async e => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const payload = {
+            periodName:form.elements.periodName.value.trim(),
+            startTime:form.elements.startTime.value,
+            endTime:form.elements.endTime.value,
+            classroom:form.elements.classroom.value.trim(),
+            weekdays:[...form.querySelectorAll('input[name="weekdays"]:checked')].map(input=>Number(input.value))
+          };
+          const error = dialog.querySelector('#editScheduleError');
+          if (departmentEdit) {
+            const template=dialog.querySelector('#editApprovedTemplate'),block=dialog.querySelector('#editApprovedBlock');
+            if (template.value&&!block.value) {error.textContent='Choose an approved time block or Keep existing times.';return;}
+            if (template.value) {payload.timetableTemplateId=template.value;payload.timetableTemplatePeriodId=block.value;}
+            const allowed=new Set(schoolOperatingDays.filter(d=>d.isOperatingDay).map(d=>Number(d.weekday)));
+            if (payload.weekdays.some(d=>!allowed.has(d))) {error.textContent='Only School Admin operating days are allowed.';return;}
+          }
+          if (!payload.weekdays.length) {error.textContent='Choose at least one weekday.';return;}
+          const submit = dialog.querySelector('#submitEditSchedule');
+          submit.disabled=true;error.textContent='';
+          try {
+            await api('/api/periods/'+encodeURIComponent(period.periodId),{method:'PATCH',body:JSON.stringify(payload)});
+            close();await loadSchoolData();showToast('Class schedule updated. Attendance history preserved.');
+          } catch(err) {error.textContent=err.message;submit.disabled=false;}
+        });
+        dialog.showModal();
+        return;
+      }
+      const deleteScheduleButton = event.target.closest('[data-delete-period]');
+      if (deleteScheduleButton) {
+        const period = periods.find(item => String(item.periodId) === String(deleteScheduleButton.dataset.deletePeriod));
+        if (!period) return;
+        if (!await AppDialog.confirm('Deactivate ' + period.periodName + ' for ' + period.gradeLevel + ' · ' + period.section + '? Attendance history will be preserved.', { title: 'Delete class schedule', confirmText: 'Continue to verification', variant: 'danger' })) return;
+        const password = await AppDialog.prompt('Enter your account password to deactivate this schedule.', '', { title: 'Verify schedule deactivation', label: 'Account password', inputType: 'password', required: true, confirmText: 'Verify and deactivate' });
+        if (password === null || !password) return;
+        deleteScheduleButton.disabled = true;
+        try {
+          await api('/api/periods/' + encodeURIComponent(period.periodId), { method: 'DELETE', body: JSON.stringify({ password }) });
+          await loadSchoolData();
+          showToast('Schedule deleted. Attendance history was preserved.');
+        } catch (error) { showToast(error.message, true); deleteScheduleButton.disabled = false; }
+        return;
+      }
+      const button = event.target.closest('[data-edit-teacher-permission]');
+      if (!button) return;
+      const teacher = teachers.find(item => String(item.userId) === String(button.dataset.editTeacherPermission));
+      if (!teacher) return;
+      const currentValues = teacher.teacherDesignations || [];
+      const current = currentValues.includes('SUBJECT_TEACHER') && currentValues.includes('CLASS_ADVISER')
+        ? 'BOTH' : currentValues[0] || '';
+      const answer = await AppDialog.prompt('Choose the teaching designation for this teacher. Existing subject schedules and advisory assignments are preserved. A designation cannot be removed while linked assignments still depend on it.', current, {
+        title: 'Edit teacher designation',
+        label: 'Teacher designation',
+        helpText: 'Subject Teacher: handles assigned subject-class attendance. Class Adviser: handles an assigned advisory section and official SF2. Both: enables both responsibilities.',
+        placeholder: 'Choose permissions',
+        required: true,
+        selectOptions: [
+          { value: 'SUBJECT_TEACHER', label: 'Subject Teacher' },
+          { value: 'CLASS_ADVISER', label: 'Class Adviser' },
+          { value: 'BOTH', label: 'Both permissions' }
+        ]
+      });
+      if (answer === null) return;
+      const designations = answer === 'BOTH' ? ['SUBJECT_TEACHER','CLASS_ADVISER'] : [answer];
+      button.disabled = true;
+      try {
+        const result = await api('/api/teachers/' + encodeURIComponent(teacher.userId) + '/designations', {
+          method: 'PATCH', body: JSON.stringify({ teacherDesignations: designations })
+        });
+        if (!Array.isArray(result?.teacher?.teacherDesignations)) {
+          throw new Error('The server did not confirm the saved designation. Refresh the roster before trying again.');
+        }
+        teacher.teacherDesignations = result.teacher.teacherDesignations;
+        const designationLabel = result.teacher.teacherDesignations.map(value =>
+          value === 'CLASS_ADVISER' ? 'Class Adviser' : 'Subject Teacher'
+        ).join(' + ');
+        try {
+          await loadSchoolData();
+          showToast('Designation saved successfully: ' + designationLabel + '.');
+        } catch (refreshError) {
+          console.error('Teacher roster refresh after designation save failed:', refreshError);
+          showToast('Designation saved successfully. Refresh the page to see the updated teacher roster.');
+        }
+      } catch (error) {
+        showToast(error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
     $('adviserAssignmentRows').addEventListener('click', async event => {
+      const editButton = event.target.closest('[data-edit-adviser]');
+      if (editButton) {
+        const assignment = adviserAssignments.find(item => String(item.assignmentId) === String(editButton.dataset.editAdviser));
+        if (!assignment) return;
+        const activeAdvisers = teachers.filter(item =>
+          item.active &&
+          Array.isArray(item.teacherDesignations) &&
+          item.teacherDesignations.includes('CLASS_ADVISER') &&
+          (user.role !== 'DEPARTMENT_HEAD' || String(item.departmentId) === String(user.departmentId))
+        );
+        const values = await AppDialog.form(
+          'Update the assigned teacher or class section. The selected Class Adviser must belong to your department.',
+          [
+            { name: 'adviserUserId', label: 'Class Adviser', required: true, defaultValue: String(assignment.adviserUserId),
+              selectOptions: activeAdvisers.map(item => ({ value: String(item.userId), label: item.displayName })) },
+            { name: 'gradeLevel', label: 'Grade level', required: true, defaultValue: assignment.gradeLevel, maxLength: 40,
+              validate: value => String(value).trim().length <= 40 || 'Grade level must be 40 characters or fewer.' },
+            { name: 'section', label: 'Section', required: true, defaultValue: assignment.section, maxLength: 100,
+              validate: value => String(value).trim().length <= 100 || 'Section must be 100 characters or fewer.' }
+          ],
+          { title: 'Edit advisory section', confirmText: 'Save assignment' }
+        );
+        if (values === null) return;
+        editButton.disabled = true;
+        try {
+          await api('/api/class-adviser-assignments/' + encodeURIComponent(assignment.assignmentId), {
+            method: 'PATCH',
+            body: JSON.stringify({ adviserUserId: values.adviserUserId, gradeLevel: values.gradeLevel.trim(), section: values.section.trim() })
+          });
+          await loadSchoolData();
+          showToast('Class Adviser assignment updated.');
+        } catch (error) {
+          showToast(error.message, true);
+          editButton.disabled = false;
+        }
+        return;
+      }
       const button = event.target.closest('[data-remove-adviser]');
       if (!button) return;
-      if (!window.confirm('Remove this Class Adviser assignment?')) return;
+      if (!await AppDialog.confirm('Remove this Class Adviser assignment? The teacher account and attendance history will remain unchanged.', {
+        title: 'Remove Class Adviser assignment', confirmText: 'Remove assignment', variant: 'danger'
+      })) return;
+      const password = await AppDialog.prompt('Enter your account password to remove this Class Adviser assignment.', '', { title: 'Verify adviser removal', label: 'Account password', inputType: 'password', required: true, confirmText: 'Verify and remove' });
+      if (password === null || !password) return;
       button.disabled = true;
-      try { await api(`/api/class-adviser-assignments/${encodeURIComponent(button.dataset.removeAdviser)}`, { method: 'DELETE' }); await loadSchoolData(); showToast('Class Adviser assignment removed.'); }
-      catch (error) { showToast(error.message, true); button.disabled = false; }
+      try {
+        await api('/api/class-adviser-assignments/' + encodeURIComponent(button.dataset.removeAdviser), { method: 'DELETE', body: JSON.stringify({ password }) });
+        await loadSchoolData();
+        showToast('Class Adviser assignment removed.');
+      } catch (error) {
+        showToast(error.message, true);
+        button.disabled = false;
+      }
     });
   }
 
   if ($('showTeacherForm')) {
     const updateDesignationVisibility = () => {
-      const isTeacherAccount = $('newAccountRole')?.value === 'TEACHER';
-      $('teacherDesignationFields').hidden = !isTeacherAccount;
+      if (user?.role === 'DEPARTMENT_HEAD') {
+        $('newAccountRole').value = 'TEACHER';
+        $('newAccountRole').disabled = true;
+        $('newAccountRole').closest('.field-group').hidden = true;
+        $('newTeacherDepartment').value = user.departmentId || '';
+      } else {
+        $('newAccountRole').disabled = false;
+        $('newAccountRole').closest('.field-group').hidden = false;
+      }
+      const selectedRole = $('newAccountRole')?.value || '';
+      const isTeacherAccount = selectedRole === 'TEACHER';
+      const needsDepartment = ['TEACHER', 'DEPARTMENT_HEAD'].includes(selectedRole);
+      $('teacherDesignationFields').hidden = !isTeacherAccount || user?.role === 'SCHOOL_ADMIN';
+      $('newTeacherDepartmentGroup').hidden = !needsDepartment;
+      if(selectedRole==='PRINCIPAL')$('newTeacherDepartment').value='';
+      $('newTeacherPositionGroup').hidden = !isTeacherAccount;
+      $('newTeacherDepartment').disabled = user?.role === 'DEPARTMENT_HEAD';
+      $('newTeacherDepartment').required = needsDepartment && user?.role !== 'DEPARTMENT_HEAD';
       if (!isTeacherAccount) {
         $('designationSubjectTeacher').checked = false;
         $('designationClassAdviser').checked = false;
@@ -2173,7 +10595,47 @@
     $('newAccountRole').addEventListener('change', updateDesignationVisibility);
     updateDesignationVisibility();
     $('showTeacherForm').addEventListener('click', () => {
-      $('teacherForm').hidden = !$('teacherForm').hidden;
+      if ($('teacherForm').hidden) openTeacherCreation();
+      else $('teacherForm').hidden = true;
+    });
+    $('addSchoolStaffAccount')?.addEventListener('click', () => {
+      $('teacherForm').hidden = false;
+      $('newAccountRole').value = 'DEPARTMENT_HEAD';
+      $('newAccountRole').dispatchEvent(new Event('change', { bubbles:true }));
+      $('teacherFormFeedback').className = 'inline-feedback';
+      $('teacherFormFeedback').textContent = 'You can also create a Principal account for the dedicated school leadership dashboard using Account role.';
+      $('teacherForm').scrollIntoView({ behavior:'smooth', block:'center' });
+      $('newTeacherName').focus({ preventScroll:true });
+    });
+    $('createDemoStudentLogin')?.addEventListener('click', async () => {
+      const button = $('createDemoStudentLogin');
+      const feedback = $('demoStudentLoginFeedback');
+      button.disabled = true;
+      feedback.textContent = 'Creating a secure, one-time demo student password…';
+      feedback.className = 'inline-feedback';
+      try {
+        const created = await api('/api/admin/demo-student-login', { method:'POST', body:'{}' });
+        $('demoStudentLoginUsername').textContent = created.username;
+        $('demoStudentLoginPassword').textContent = created.temporaryPassword;
+        $('demoStudentLoginCredentials').hidden = false;
+        button.hidden = true;
+        feedback.textContent = 'Demo student login created. Copy the temporary password before leaving this page.';
+      } catch (error) {
+        feedback.className = 'inline-feedback error';
+        feedback.textContent = error.message;
+        button.disabled = false;
+      }
+    });
+    $('copyDemoStudentLogin')?.addEventListener('click', async () => {
+      const username = $('demoStudentLoginUsername')?.textContent || '';
+      const password = $('demoStudentLoginPassword')?.textContent || '';
+      if (!username || !password) return;
+      try {
+        await navigator.clipboard.writeText('School: DEMO001\nStudent username: ' + username + '\nTemporary password: ' + password);
+        $('demoStudentLoginFeedback').textContent = 'Credentials copied. Share them only with the intended demo tester.';
+      } catch {
+        $('demoStudentLoginFeedback').textContent = 'Your browser blocked copying. Select and copy the displayed username and password.';
+      }
     });
     $('cancelTeacherForm').addEventListener('click', () => {
       $('teacherForm').reset();
@@ -2188,6 +10650,7 @@
       feedback.className = 'inline-feedback';
       const username = $('newTeacherUsername').value.trim();
       const displayName = $('newTeacherName').value.trim();
+      const position = $('newAccountRole').value === 'TEACHER' ? $('newTeacherPosition').value.trim() : null;
       const password = $('newTeacherPassword').value;
       const confirm = $('confirmTeacherPassword').value;
       if (password !== confirm) {
@@ -2205,15 +10668,19 @@
       try {
         const role = $('newAccountRole').value;
         const teacherDesignations = role === 'TEACHER'
-          ? [
-              $('designationSubjectTeacher').checked ? 'SUBJECT_TEACHER' : null,
-              $('designationClassAdviser').checked ? 'CLASS_ADVISER' : null
-            ].filter(Boolean)
+          ? (user?.role === 'SCHOOL_ADMIN'
+              ? ['SUBJECT_TEACHER']
+              : [
+                  $('designationSubjectTeacher').checked ? 'SUBJECT_TEACHER' : null,
+                  $('designationClassAdviser').checked ? 'CLASS_ADVISER' : null
+                ].filter(Boolean))
           : [];
         if (role === 'TEACHER' && !teacherDesignations.length) throw new Error('Select Subject Teacher, Class Adviser, or both.');
+        const departmentId = role==='PRINCIPAL'?null:($('newTeacherDepartment').value || null);
+        if (['TEACHER', 'DEPARTMENT_HEAD'].includes(role) && !departmentId) throw new Error('Select a department for this account.');
         await api('/api/school-users', {
           method: 'POST',
-          body: JSON.stringify({ username, displayName, password, role, teacherDesignations })
+          body: JSON.stringify({ username, displayName, password, role, teacherDesignations, departmentId, position })
         });
         $('teacherForm').reset();
         updateDesignationVisibility();
@@ -2228,47 +10695,52 @@
       }
     });
 
-    $('teacherRows').addEventListener('click', async event => {
+        $('teacherRows').addEventListener('click', async event => {
       const selectedMenuAction = event.target.closest('.teacher-action-item');
       if (selectedMenuAction) selectedMenuAction.closest('details.teacher-action-menu')?.removeAttribute('open');
-      const designationButton = event.target.closest('[data-edit-designations]');
       const manageAssignmentsButton = event.target.closest('[data-manage-permanent]');
       const leaveButton = event.target.closest('[data-place-leave]');
+      const profileButton = event.target.closest('[data-edit-teacher-profile]');
       const teacherQrButton = event.target.closest('[data-teacher-qr]');
+      const substituteButton = event.target.closest('[data-assign-substitute]');
+      const cancelSubstitutionButton = event.target.closest('[data-cancel-substitution]');
+      const returnButton = event.target.closest('[data-return-teacher]');
+      const deactivateButton = event.target.closest('[data-deactivate-teacher]');
+
+      if (profileButton) {
+        const teacher = teachers.find(item => String(item.userId) === String(profileButton.dataset.editTeacherProfile));
+        if (!teacher) return;
+        const values = await AppDialog.form('Update the teacher name and personnel position. Access permissions, QR identity and assigned schedules are preserved.',
+          [
+            { name: 'displayName', label: 'Display name', defaultValue: teacher.displayName || '', required: true, maxLength: 160 },
+            { name: 'position', label: 'Position / rank (e.g., Teacher I, Master Teacher II)', defaultValue: teacher.position || '', maxLength: 100 }
+          ],
+          { title: 'Edit teacher account', confirmText: 'Save account' });
+        if (values === null) return;
+        profileButton.disabled = true;
+        try {
+          await api('/api/teachers/' + encodeURIComponent(teacher.userId), { method: 'PATCH', body: JSON.stringify({ displayName: values.displayName.trim(), position: (values.position || '').trim() }) });
+          await loadSchoolData();
+          showToast('Teacher account updated. Existing teacher QR identity and schedules were preserved.');
+        } catch (error) { showToast(error.message, true); profileButton.disabled = false; }
+        return;
+      }
+
       if (teacherQrButton) {
         try { await printTeacherGateQr(teacherQrButton.dataset.teacherQr); }
         catch (error) { showToast(error.message, true); }
         return;
       }
-      if (designationButton) {
-        const teacher = teachers.find(item => String(item.userId) === String(designationButton.dataset.editDesignations));
-        if (!teacher) return;
-        const current = (teacher.teacherDesignations || []).join(',');
-        const answer = window.prompt('Enter one or both values: SUBJECT_TEACHER, CLASS_ADVISER', current);
-        if (answer === null) return;
-        const designations = [...new Set(answer.split(',').map(value => value.trim().toUpperCase()).filter(Boolean))];
-        try {
-          await api(`/api/teachers/${encodeURIComponent(teacher.userId)}/designations`, { method: 'PATCH', body: JSON.stringify({ teacherDesignations: designations }) });
-          await loadSchoolData();
-          showToast('Teacher designations updated. Existing subject assignments remain unchanged.');
-        } catch (error) { showToast(error.message, true); }
-        return;
-      }
-      const returnButton = event.target.closest('[data-return-teacher]');
-      const deactivateButton = event.target.closest('[data-deactivate-teacher]');
-      const substituteButton = event.target.closest('[data-assign-substitute]');
-      const cancelSubstitutionButton = event.target.closest('[data-cancel-substitution]');
+
       if (manageAssignmentsButton) {
-        const teacherId = manageAssignmentsButton.dataset.managePermanent;
-        const teacher = teachers.find(item => String(item.userId) === String(teacherId));
+        const teacher = teachers.find(item => String(item.userId) === String(manageAssignmentsButton.dataset.managePermanent));
         if (teacher) openPermanentAssignmentDialog(teacher, manageAssignmentsButton);
       } else if (substituteButton) {
-        const teacherId = substituteButton.dataset.assignSubstitute;
-        const teacher = teachers.find(item => String(item.userId) === String(teacherId));
+        const teacher = teachers.find(item => String(item.userId) === String(substituteButton.dataset.assignSubstitute));
         if (teacher) openSubstituteDialog(teacher, substituteButton);
       } else if (cancelSubstitutionButton) {
         const substitutionId = cancelSubstitutionButton.dataset.cancelSubstitution;
-        if (!window.confirm('Cancel this temporary substitute assignment? The original teacher’s permanent schedule will remain unchanged.')) return;
+        if (!await AppDialog.confirm('Cancel this temporary substitute assignment? The original teacher’s permanent schedule will remain unchanged.', { title: 'Cancel substitute assignment', confirmText: 'Cancel assignment', variant: 'danger' })) return;
         cancelSubstitutionButton.disabled = true;
         try {
           await api(`/api/teacher-substitutions/${encodeURIComponent(substitutionId)}`, { method: 'DELETE' });
@@ -2284,7 +10756,7 @@
         openTeacherLeaveDialog(teacherId, teacher?.displayName || 'Teacher', leaveButton);
       } else if (returnButton) {
         const teacherId = returnButton.dataset.returnTeacher;
-        if (!window.confirm('Mark this teacher as returned and restore login access? Previous class assignments will be preserved.')) return;
+        if (!await AppDialog.confirm('Mark this teacher as returned and restore login access? Previous class assignments will be preserved.', { title: 'Return teacher to active status', confirmText: 'Restore access' })) return;
         returnButton.disabled = true;
         try {
           await api(`/api/teachers/${encodeURIComponent(teacherId)}/return`, { method: 'POST' });
@@ -2296,18 +10768,15 @@
         }
       } else if (deactivateButton) {
         const teacherId = deactivateButton.dataset.deactivateTeacher;
-        if (!window.confirm('Deactivate this teacher account permanently? Login will be disabled, but historical attendance and schedule assignments will be preserved.')) return;
-        const button = deactivateButton;
-        button.disabled = true;
+        if (!await AppDialog.confirm('Deactivate this teacher account? Login will be disabled, but historical attendance and schedule assignments will be preserved.', { title: 'Deactivate teacher account', confirmText: 'Deactivate account', variant: 'danger' })) return;
+        deactivateButton.disabled = true;
         try {
-          await api(`/api/teachers/${encodeURIComponent(teacherId)}`, {
-            method: 'PATCH', body: JSON.stringify({ active: false })
-          });
+          await api(`/api/teachers/${encodeURIComponent(teacherId)}`, { method: 'PATCH', body: JSON.stringify({ active: false }) });
           await loadSchoolData();
           showToast('Teacher account deactivated.');
         } catch (error) {
           showToast(error.message, true);
-          button.disabled = false;
+          deactivateButton.disabled = false;
         }
       }
     });
@@ -2346,5 +10815,236 @@
     });
   }
 
-  init().then(() => { if ($('studentForm') && !$('studentForm').hidden) loadSectionsForGrade($('newGrade').value); }).catch(error => showToast(error.message || 'Portal initialization failed.', true));
+  $('departmentForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
+    const feedback = $('departmentFormFeedback');
+    feedback.className = 'inline-feedback';
+    feedback.textContent = 'Saving department…';
+    const payload = {
+      code: $('departmentCode').value.trim(),
+      name: $('departmentName').value.trim(),
+      description: $('departmentDescription').value.trim() || null
+    };
+    try {
+      const created = await api('/api/departments', { method: 'POST', body: JSON.stringify(payload) });
+      $('departmentForm').reset();
+      await loadSchoolData();
+      feedback.textContent = 'Department ' + created.department.code + ' created. You can now assign teachers and schedules.';
+      showToast('Department ' + created.department.code + ' added.');
+    } catch (error) {
+      feedback.className = 'inline-feedback error';
+      feedback.textContent = error.message;
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  $('departmentList')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-edit-department]');
+    if (!button) return;
+    const department = departments.find(item => String(item.departmentId) === String(button.dataset.editDepartment));
+    if (!department || department.code === 'UNASSIGNED') return;
+    const values = await AppDialog.form(
+      'Update the department code, name, description, and status. Department codes must remain unique. A department with active staff or schedules cannot be deactivated.',
+      [
+        { name: 'code', label: 'Department code', defaultValue: department.code, required: true, maxLength: 20,
+          helpText: '2–20 characters: letters, numbers, underscores, or hyphens.',
+          validate: value => /^[A-Za-z0-9_-]{2,20}$/.test(String(value).trim()) || 'Use 2–20 letters, numbers, underscores, or hyphens.' },
+        { name: 'name', label: 'Department name', defaultValue: department.name, required: true, maxLength: 100 },
+        { name: 'description', label: 'Description', inputType: 'textarea', rows: 3, defaultValue: department.description || '', maxLength: 500,
+          helpText: 'Optional. Up to 500 characters.' },
+        { name: 'active', label: 'Status', selectOptions: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive' }],
+          defaultValue: department.active ? 'true' : 'false', required: true }
+      ],
+      { title: 'Edit department', confirmText: 'Save department' }
+    );
+    if (values === null) return;
+    button.disabled = true;
+    try {
+      await api('/api/departments/' + encodeURIComponent(department.departmentId), {
+        method: 'PATCH',
+        body: JSON.stringify({ code: values.code.trim(), name: values.name.trim(), description: values.description.trim(), active: values.active === 'true' })
+      });
+      await loadSchoolData();
+      showToast('Department details updated.');
+    } catch (error) {
+      showToast(error.message, true);
+      button.disabled = false;
+    }
+  });
+
+  $('teacherRows')?.addEventListener('change', async event => {
+    const select = event.target.closest('[data-change-teacher-department]');
+    if (!select) return;
+    const teacherId = select.dataset.changeTeacherDepartment;
+    const previousDepartment = teachers.find(item => String(item.userId) === String(teacherId))?.departmentId;
+    select.disabled = true;
+    try {
+      await api(`/api/school-users/${encodeURIComponent(teacherId)}/department`, {
+        method: 'PATCH', body: JSON.stringify({ departmentId: select.value })
+      });
+      await loadSchoolData();
+      showToast('Teacher department updated.');
+    } catch (error) {
+      showToast(error.message, true);
+      select.value = previousDepartment || '';
+      select.disabled = false;
+    }
+  });
+
+  $('staffUserRows')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-edit-staff-profile]');
+    if (!button) return;
+    const account = schoolUsers.find(item => String(item.userId) === String(button.dataset.editStaffProfile));
+    if (!account) return;
+    const values = await AppDialog.form(
+      'Update the display name or disable/restore sign-in access. Account role and department remain separately controlled.',
+      [
+        { name: 'displayName', label: 'Display name', defaultValue: account.displayName || '', required: true, maxLength: 160 },
+        { name: 'active', label: 'Account access', defaultValue: account.active ? 'true' : 'false', required: true,
+          selectOptions: [{ value: 'true', label: 'Active — sign-in allowed' }, { value: 'false', label: 'Inactive — sign-in disabled' }] }
+      ],
+      { title: 'Edit staff account', confirmText: 'Save account' }
+    );
+    if (values === null) return;
+    button.disabled = true;
+    try {
+      await api('/api/school-users/' + encodeURIComponent(account.userId) + '/profile', { method: 'PATCH', body: JSON.stringify({ displayName: values.displayName.trim(), active: values.active === 'true' }) });
+      await loadSchoolData();
+      showToast('Staff account updated.');
+    } catch (error) {
+      showToast(error.message, true);
+      button.disabled = false;
+    }
+  });
+  $('staffUserRows')?.addEventListener('change', async event => {
+    const select = event.target.closest('[data-change-staff-department]');
+    if (!select) return;
+    const userId = select.dataset.changeStaffDepartment;
+    const previousDepartment = schoolUsers.find(item => String(item.userId) === String(userId))?.departmentId;
+    select.disabled = true;
+    try {
+      await api(`/api/school-users/${encodeURIComponent(userId)}/department`, {
+        method: 'PATCH', body: JSON.stringify({ departmentId: select.value })
+      });
+      await loadSchoolData();
+      showToast('Department Head department updated.');
+    } catch (error) {
+      showToast(error.message, true);
+      select.value = previousDepartment || '';
+      select.disabled = false;
+    }
+  });
+
+$('teacherCoverageCard')?.addEventListener('click', event => {
+    const tab = event.target.closest('[data-coverage-tab]');
+    if (!tab) return;
+    const nextTab = tab.dataset.coverageTab;
+    if (!['MY_DEPARTMENT', 'OTHER_DEPARTMENTS'].includes(nextTab) || nextTab === activeCoverageTab) return;
+    activeCoverageTab = nextTab;
+    renderTeacherCoverage();
+  });
+
+  $('teacherCoverageRows')?.addEventListener('click', async event => {
+    const request=event.target.closest('[data-coverage-request]');
+    if(request){
+      const row=teacherCoverage.find(r=>r.coverageRequestId===request.dataset.coverageRequest&&r.departmentScope==='MY_DEPARTMENT');
+      if(!row)return;
+      if(row.coverageSource==='OB'){
+        const nav=$('obDepartmentReviewNav');if(!nav){showToast('Open OB Reviews from Requests & Approvals.',true);return;}
+        nav.click();document.dispatchEvent(new CustomEvent('official-business:focus',{detail:{scope:'department',filter:'all',requestId:row.coverageRequestId}}));
+      }else{
+        if(window.AttendigoStaffLeave?.openRequest){window.AttendigoStaffLeave.openRequest(row.coverageRequestId,true);return;}
+        const nav=$('staffLeaveReviewNav');if(!nav||!window.AttendigoLeaveInbox?.focusRequest){showToast('Open Leave Approvals from Requests & Approvals.',true);return;}
+        window.AttendigoLeaveInbox.focusRequest(row.coverageRequestId);nav.click();
+      }
+      return;
+    }
+    const button = event.target.closest('[data-coverage-action]');
+    if (!button) return;
+    await handleCoverageAction(button.dataset.coverageAction, button);
+  });
+
+  $('refreshTeacherCoverage')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await loadTeacherCoverage(false);
+      showToast('Teacher coverage refreshed.');
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $('enableCoverageNotifications')?.addEventListener('click', async () => {
+    if (!('Notification' in window)) {
+      showToast('This browser does not support desktop notifications. The in-page alert list will still work.', true);
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission === 'granted') {
+        showToast('Teacher coverage browser notifications are enabled.');
+        await loadTeacherCoverage(false);
+      } else {
+        showToast('Browser notifications were not enabled. Keep the portal open to see in-page coverage alerts.', true);
+      }
+    } catch {
+      showToast('Could not enable browser notifications. Check your browser site settings.', true);
+    }
+  });
+
+  // Collapse the school identity card only after meaningful page scrolling.
+  // Use two thresholds to avoid repeated resize/repaint near the boundary.
+  function installAdaptiveSchoolHeader() {
+    const page = document.querySelector('.portal-page');
+    const header = document.querySelector('.school-heading');
+    if (!page || !header) return;
+    let compact = false;
+    let pending = false;
+    const update = () => {
+      pending = false;
+      const top = Math.max(window.scrollY || 0, document.scrollingElement?.scrollTop || 0);
+      const next = compact ? top > 75 : top > 150;
+      if (next !== compact) {
+        compact = next;
+        page.classList.toggle('school-header-condensed', compact);
+      }
+    };
+    const schedule = () => {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(update);
+    };
+    window.addEventListener('scroll', schedule, { passive:true });
+    window.addEventListener('resize', schedule, { passive:true });
+    schedule();
+  }
+  installAdaptiveSchoolHeader();
+
+  init().then(() => {
+    if ($('studentForm') && !$('studentForm').hidden) loadSectionsForGrade($('newGrade').value);
+    const insights = window.AttendigoInsights;
+    if (user?.role === 'TEACHER') {
+      insights?.watch('teacherCheckInInsight', async () => {
+        if (schoolWorkspaceOffline()) return;
+        const data = await api('/api/admin/dashboard');
+        dashboardData = data;
+        renderStats(data);
+      });
+    }
+    if (user?.role === 'GATE_KEEPER') insights?.watch('gateActivityInsight', refreshGateShift);
+    if (user?.role === 'SUPER_ADMIN') insights?.watch('platformSchoolsInsight', loadPlatformInsight);
+    if (user?.role === 'DEPARTMENT_HEAD') {
+      window.setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        loadTeacherCoverage(true).catch(error => console.warn('Teacher coverage refresh failed:', error.message));
+      }, 60000);
+    }
+  }).catch(error => showPortalStartupFailure('The dashboard could not finish loading. Retry, or sign in again.', error));
 })();

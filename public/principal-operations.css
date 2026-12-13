@@ -1,0 +1,58 @@
+/* Principal calendar, staff badge and campus workspace. */
+@media screen {
+ #calendarPanel .principal-personal-grid { grid-template-columns:minmax(0,1fr); gap:14px; }
+ #calendarPanel .principal-personal-grid > .surface,
+ #securityPanel #trustedCampusSettings { padding:clamp(16px,2vw,24px); }
+ #calendarPanel .principal-personal-grid h3,
+ #badgePanel .badge-guide h3 { margin:0 0 12px; }
+ #calendarPanel #principalOperatingDays {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px;margin:0;
+ }
+ #principalOperatingDays .principal-record-item {
+  display:grid;align-content:start;gap:6px;padding:12px 9px;
+  border-radius:8px;border-block-start:3px solid var(--primary);
+  background:color-mix(in srgb,var(--primary) 5%,var(--surface));
+ }
+ #principalOperatingDays .principal-record-item strong {font-size:1rem;}
+ #principalOperatingDays .principal-record-item small {font-size:.875rem;line-height:1.35;}
+ #principalOperatingDays > .source-note { grid-column:1/-1; }
+ #calendarPanel #principalCalendarEvents { margin:0;min-height:0; }
+ #calendarPanel #principalCalendarEvents > .source-note {margin:0;padding:10px 0;}
+ #badgePanel .principal-personal-grid {
+  grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:start;
+  gap:clamp(14px,3vw,36px);margin:12px 0;
+ }
+ #badgePanel .badge-surface {
+  display:flex;align-items:flex-start;gap:14px;padding:clamp(20px,3vw,32px);
+  color:white;text-align:start;border:0;border-radius:18px;
+  background:linear-gradient(125deg,#112c59 8%,#144c71 77%,#14676c);
+ }
+ #badgePanel .badge-brand {display:flex;align-items:center;gap:10px;font-weight:650;color:#dbeef1;}
+ #badgePanel .badge-brand img {background:white;border-radius:8px;padding:3px;box-sizing:border-box;}
+ #badgePanel #badgeEmployeeName {font-size:clamp(1.45rem,2.5vw,2rem);color:white;overflow-wrap:anywhere;}
+ #badgePanel #badgeNotice {margin:0;color:#e1f0f4;font-size:1rem;line-height:1.5;}
+ #badgePanel .badge-surface button {background:white;color:#113751;border:1px solid white;min-height:44px;}
+ #badgePanel .principal-qr-wrap {align-self:center;max-width:100%;background:white;}
+ #badgePanel .principal-qr-wrap img {max-width:100%;height:auto;}
+ #badgePanel .badge-guide {padding:clamp(12px,2vw,24px);color:var(--ink);}
+ #badgePanel .badge-guide ol {padding-inline-start:1.5em;margin:0 0 18px;}
+ #badgePanel .badge-guide li {padding-inline-start:4px;margin:10px 0;line-height:1.5;}
+ #badgePanel .badge-guide li::marker {color:var(--primary);font-weight:750;}
+ #securityPanel .metric-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px;}
+ #securityPanel .metric-card {border-block-start:3px solid var(--primary);padding:14px;min-width:0;}
+ #securityPanel .metric-card strong {font-variant-numeric:tabular-nums;}
+ #securityPanel #trustedCampusSettings > summary {font-size:1.12rem;cursor:pointer;}
+ #securityPanel .campus-record {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:12px;
+  background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:10px;
+ }
+ #securityPanel .campus-record strong {flex:1 1 9rem;overflow-wrap:anywhere;}
+ #securityPanel .campus-radius {color:var(--muted);font-variant-numeric:tabular-nums;}
+ #securityPanel .campus-state {border:1px solid var(--border);padding:3px 9px;border-radius:20px;font-weight:650;}
+ #securityPanel .campus-state.active {background:#d8f4e6;color:#165334;border-color:#b9dfca;}
+ #securityPanel .campus-record button {min-height:44px;}
+}
+@media screen and (max-width:760px) {
+ #badgePanel .principal-personal-grid {grid-template-columns:minmax(0,1fr);}
+ #calendarPanel #principalOperatingDays {grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));}
+}

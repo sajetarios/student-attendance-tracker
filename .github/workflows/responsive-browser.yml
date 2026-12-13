@@ -1,0 +1,153 @@
+name: Attendigo responsive browser geometry
+on:
+  workflow_call:
+  push:
+    branches:
+      - fix/render-login-landing
+    paths:
+      - 'public/**'
+      - 'scripts/check-*.cjs'
+      - 'tests/unified-offline-playwright.cjs'
+      - 'tests/unified-offline-postgres-integration.cjs'
+      - 'tests/student-qr-browser.cjs'
+      - 'tests/staff-lunch-browser.cjs'
+      - 'server.js'
+      - '*-routes.js'
+      - 'migrations/**'
+      - '.github/workflows/responsive-browser.yml'
+  pull_request:
+    paths:
+      - 'public/**'
+      - 'scripts/check-*.cjs'
+      - 'tests/unified-offline-playwright.cjs'
+      - 'tests/unified-offline-postgres-integration.cjs'
+      - 'tests/student-qr-browser.cjs'
+      - 'tests/staff-lunch-browser.cjs'
+      - 'server.js'
+      - '*-routes.js'
+      - 'migrations/**'
+      - '.github/workflows/responsive-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  responsive-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Check Principal leave decisions on mobile, tablet and desktop
+        run: node scripts/check-principal-leave.cjs
+      - name: Check Form 48 native controls and all four tabs
+        run: node scripts/check-form48-workspace.cjs
+      - name: Preserve Form 48 responsive screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: form48-workspace-responsive
+          path: test-artifacts/form48-workspace/
+          if-no-files-found: warn
+          retention-days: 7
+      - run: node scripts/check-responsive-layout.cjs
+        env:
+          ATTENDIGO_UI_ARTIFACT_DIR: test-artifacts/department-overview-browser
+      - name: Preserve Department Overview browser geometry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: department-overview-browser-geometry
+          path: test-artifacts/department-overview-browser/
+          if-no-files-found: warn
+          retention-days: 7
+      - run: node scripts/check-shared-experience.cjs
+
+      - run: node scripts/check-actual-staff-attendance.cjs
+
+      - run: node scripts/check-role-workspaces.cjs
+      - run: node scripts/check-enrollment-layout.cjs
+      - run: node scripts/check-teaching-workspace.cjs
+      - name: Check classroom tools and teacher portal integration in Chromium
+        run: |
+          node scripts/check-classroom-toolkit.cjs
+          node scripts/check-classroom-toolkit-portal.cjs
+      - name: Check classroom tools and teacher portal integration in WebKit
+        env:
+          PLAYWRIGHT_BROWSER: webkit
+        run: |
+          node scripts/check-classroom-toolkit.cjs
+          node scripts/check-classroom-toolkit-portal.cjs
+      - run: node scripts/check-offline-browser-engines.cjs
+
+  authenticated-offline:
+    name: Eight-role authenticated access and school offline (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit, firefox]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: school_attendance_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d school_attendance_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/school_attendance_test
+      ATTENDIGO_PRIMARY_DATABASE: render
+      PLAYWRIGHT_BROWSER: ${{ matrix.engine }}
+      PGPASSWORD: postgres
+      ATTENDIGO_UI_LAYOUT_AUDIT: '1'
+      ATTENDIGO_UI_ARTIFACT_DIR: test-artifacts/responsive-layout
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Prepare pre-change shared stylesheet for screenshot comparison
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git show "$BASE_SHA:public/attendigo-form-overlap-guard.css" > "$RUNNER_TEMP/attendigo-baseline-layout.css"
+          echo "ATTENDIGO_UI_BASELINE_CSS=$RUNNER_TEMP/attendigo-baseline-layout.css" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Create disposable Supabase-compatible schema
+        run: |
+          psql -h 127.0.0.1 -U postgres -d school_attendance_test -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
+          npm run db:migrate
+      - name: Authenticate synthetic accounts and exercise all seven portals
+        run: node tests/unified-offline-playwright.cjs
+      - name: Check student QR session reuse and durable offline recovery
+        if: matrix.engine != 'firefox'
+        run: node tests/student-qr-browser.cjs
+      - name: Check lunch QR session reuse and review receipt recovery
+        if: matrix.engine != 'firefox'
+        run: node tests/staff-lunch-browser.cjs
+      - name: Preserve authenticated responsive screenshots and geometry reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: authenticated-responsive-${{ matrix.engine }}
+          path: test-artifacts/responsive-layout/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Verify offline synchronization, tenant isolation and reconnect concurrency
+        if: matrix.engine == 'chromium'
+        run: node tests/unified-offline-postgres-integration.cjs

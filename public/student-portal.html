@@ -1,59 +1,341 @@
 <!doctype html>
-<html lang="en">
-<head>
+<html lang="en" data-protected-role="STUDENT">
+<head><script src="/attendigo-install.js?v=5"></script><script src="/offline-account-guard.js?v=2"></script>
+  <script src="/session-guard.js?v=11"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#2463a5">
-  <title>Student Portal · School Attendance</title>
+  <meta name="theme-color" content="#0e2053">
+  <meta name="description" content="Attendigo Student Portal — check in to classes with QR attendance, join live classroom activities, and review your verified attendance records.">
+  <title>Student Portal · Attendigo</title>
   <link rel="stylesheet" href="/portal.css">
   <link rel="stylesheet" href="/responsive.css">
-<link rel="stylesheet" href="/comfort-ui.css?v=0.8.2">
-  <style>
-    .student-page{max-width:1180px;margin:0 auto;padding:28px 20px 48px}
-    .student-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}
-    .student-header h1{margin:3px 0 5px;font-size:clamp(25px,3vw,34px);color:#1e293b}
-    .student-header p{margin:0;color:#718096}
-    .student-actions{display:flex;gap:9px;flex-wrap:wrap}
-    .student-card{background:#fff;border:1px solid #e7edf3;border-radius:16px;padding:22px;margin-bottom:18px;box-shadow:0 8px 25px rgba(20,45,65,.04)}
-    .student-profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
-    .student-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 18px}
-    .student-summary-item{padding:17px 18px;background:#fff;border:1px solid #e7edf3;border-radius:14px;box-shadow:0 8px 25px rgba(20,45,65,.04)}
-    .student-summary-item span{display:block;color:#64748b;font-size:14px;margin-bottom:7px}
-    .student-summary-item strong{display:block;color:#1e293b;font-size:27px;font-variant-numeric:tabular-nums}
-    @media(max-width:700px){.student-summary-grid{grid-template-columns:1fr}}
-    .student-profile-item{padding:13px 15px;border-radius:11px;background:#f5f9fc;border:1px solid #e4edf4}
-    .student-profile-item span{display:block;color:#64748b;font-size:13px;margin-bottom:5px}
-    .student-profile-item strong{font-size:17px;color:#24364b;overflow-wrap:anywhere}
-    .student-table{min-width:680px}
-    .password-required{border:2px solid #f59e0b;background:#fffbeb}
-    .password-required[hidden]{display:none!important}
-    .student-feedback{min-height:22px;color:#a12b42;font-size:14px}
-    @media(max-width:700px){.student-page{padding:18px 12px 34px}.student-header{align-items:flex-start;flex-direction:column}.student-profile-grid{grid-template-columns:1fr}.student-card{padding:16px}}
+  <link rel="stylesheet" href="/comfort-ui.css?v=0.8.8">
+  <link rel="stylesheet" href="/form-system.css?v=1">
+  <link rel="stylesheet" href="/dashboard-ui.css?v=wide11">
+  <link rel="stylesheet" href="/dashboard-night.css?v=1">
+  <link rel="stylesheet" href="/dashboard-polish.css?v=2">
+  <link rel="stylesheet" href="/photo-editor.css?v=2">
+  <script src="/dashboard-icons.js?v=14"></script>
+  <script src="/dashboard-appearance.js?v=3"></script>
+  <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
+  <link rel="apple-touch-icon" href="/assets/attendigo-apple-touch-icon.png?v=3">
+  <link rel="stylesheet" href="/attendigo-brand.css?v=2">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/attendigo-dark-unified.css?v=1">
+  <link rel="stylesheet" href="/universal-notifications.css?v=4">
+  <link rel="stylesheet" href="/attendigo-brand-refresh.css?v=5">
+  <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/typography.css?v=1">
+  <link rel="stylesheet" href="/attendigo-workspace-density-theme.css?v=1">
+  <link rel="stylesheet" href="/role-controls-responsive.css?v=2">
+  <link rel="stylesheet" href="/school-memo-banner.css?v=9">
+  <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=3">
+  <link rel="stylesheet" href="/attendance-sync-center.css?v=5">
+  <link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
+  <link rel="stylesheet" href="/app-dialog.css?v=2">
+  <script src="/app-dialog.js?v=1" defer></script>
+  <link rel="stylesheet" href="/attendigo-install.css?v=6">
+  <link rel="stylesheet" href="/attendigo-experience.css?v=5">
+  <link rel="stylesheet" href="/attendigo-signature.css?v=15">
+  <link rel="stylesheet" href="/attendigo-metric-icons.css?v=1">
+  <link rel="stylesheet" href="/classroom-live-activities.css?v=3">
+  <link rel="stylesheet" href="/student-portal-refinement.css?v=5">
+  <script src="/attendigo-adaptive-palette.js?v=5" defer></script>
+  <style id="student-responsive-workspace">
+    /* Authoritative student portal visibility & layout guards. */
+    html body.student-portal-body [hidden]{display:none!important}
+    html body.student-portal-body #studentQrScannerCard[hidden],
+    html body.student-portal-body #studentPasswordRequired[hidden],
+    html body.student-portal-body #studentAttendanceSummary[hidden],
+    html body.student-portal-body #studentAttendanceCard[hidden]{display:none!important}
   </style>
-<link rel="stylesheet" href="/app-enhance.css?v=0.9.0"><script src="/app-enhance.js?v=0.9.0"></script></head>
-<body class="portal-page">
-  <main class="student-page">
-    <header class="student-header">
-      <div><div class="eyebrow muted" id="studentSchoolLabel">STUDENT PORTAL</div><h1 id="studentWelcome">Welcome</h1><p>View your own learner profile and attendance records.</p></div>
-      <div class="student-actions"><button class="outline-button" id="studentRefresh">↻ Refresh</button><button class="outline-button" id="studentLogout">Sign out</button></div>
-    </header>
-    <section class="student-summary-grid" id="studentAttendanceSummary" aria-label="My attendance summary">
-      <article class="student-summary-item"><span>Accepted records</span><strong id="studentRecordCount">—</strong></article>
-      <article class="student-summary-item"><span>Subject records</span><strong id="studentSubjectCount">—</strong></article>
-      <article class="student-summary-item"><span>Gate records</span><strong id="studentGateCount">—</strong></article>
-    </section>
-    <section class="student-card" id="studentProfileCard">
-      <h2>My profile</h2><p class="muted" id="studentProfileIntro">Your registered school information.</p>
-      <div class="student-profile-grid">
-        <div class="student-profile-item"><span>Student ID</span><strong id="studentIdValue">—</strong></div>
-        <div class="student-profile-item"><span>Grade level</span><strong id="studentGradeValue">—</strong></div>
-        <div class="student-profile-item"><span>Section</span><strong id="studentSectionValue">—</strong></div>
+<link rel="stylesheet" href="/attendigo-help.css?v=9">
+<link rel="stylesheet" href="/attendigo-portal-layout.css?v=4">
+<script src="/attendigo-insights.js?v=2" defer></script>
+<link rel="stylesheet" href="/attendigo-revamp.css?v=11">
+</head>
+<body class="portal-page student-portal-body">
+  <a class="ax-skip-link" href="#studentWelcome">Skip to main content</a>
+
+  <header class="student-site-header">
+    <div class="student-site-inner">
+      <div class="student-brand">
+        <a class="attendigo-brand" href="/student-portal.html" aria-label="Attendigo Student Portal">
+          <img class="attendigo-logo" src="/assets/attendigo-official-lockup.svg?v=5" alt="Attendigo" width="1769" height="496">
+        </a>
+        <span class="student-brand-divider" aria-hidden="true"></span>
+        <div class="student-brand-name">
+          <strong>Student Portal</strong>
+          <span>Attendance &amp; Class Hub</span>
+        </div>
       </div>
+
+      <nav class="student-top-nav" aria-label="Student portal sections">
+        <a href="#studentWelcome" data-student-nav="home" aria-current="page">Home</a>
+        <a href="#studentQrEntryTitle" data-student-nav="checkin">Check-in</a>
+        <a href="#studentAttendanceCard" data-student-nav="attendance">Attendance</a>
+        <a href="#studentLiveActivity" data-student-nav="activities">Activities<span class="student-nav-live-dot" hidden aria-hidden="true"></span></a>
+        <a href="#studentProfileCard" data-student-nav="profile">Profile</a>
+      </nav>
+
+      <div class="student-security-note" aria-label="Account privacy status">Private account</div>
+    </div>
+  </header>
+
+  <main class="student-page" data-school-memo-dashboard>
+    <p id="offlineDeviceReadiness" role="status" aria-live="polite" hidden></p>
+
+    <header class="student-header" id="studentHomeHeader">
+      <div class="student-welcome-lead">
+        <div class="student-header-avatar" id="userAvatar" aria-hidden="true">
+          <img src="/assets/attendigo-symbol-transparent.svg?v=5" alt="">
+        </div>
+        <div class="student-welcome-block">
+          <div class="eyebrow muted" id="studentSchoolLabel">STUDENT PORTAL</div>
+          <h1 id="studentWelcome">Welcome</h1>
+          <div class="student-welcome-meta">
+            <span class="student-grade-pill" id="studentHeaderGradeSection" hidden></span>
+            <p id="studentWelcomeDescription">Check in to your classes and review your attendance.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="student-actions">
+        <button type="button" class="connection-chip local-only asc-header-trigger" id="connectionStatus" aria-label="Open Attendance Sync Center" aria-haspopup="dialog" aria-controls="attendanceSyncDialog" title="Open Attendance Sync Center">
+          <i aria-hidden="true"></i>
+          <span class="asc-header-cloud" aria-hidden="true">☁</span>
+          <span class="asc-header-label" id="syncHeaderLabel" aria-live="polite">Attendance sync</span>
+          <span class="asc-header-badge" hidden></span>
+        </button>
+
+        <div class="account-menu-wrap student-account-menu">
+          <button type="button" class="student-account-trigger" id="studentAccountTrigger" aria-haspopup="menu" aria-expanded="false" aria-controls="accountDropdown" aria-labelledby="studentMenuTriggerName">
+            <span class="student-account-avatar" id="studentMenuAvatar" aria-hidden="true">
+              <img src="/assets/attendigo-symbol-transparent.svg?v=5" alt="">
+            </span>
+            <span class="student-account-label" id="studentMenuTriggerName">Account</span>
+            <svg class="student-account-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+
+          <div class="account-dropdown student-account-dropdown" id="accountDropdown" role="menu" hidden>
+            <div class="account-summary">
+              <strong id="studentMenuName">Student</strong>
+              <span id="studentMenuMeta">Student Portal</span>
+            </div>
+            <button class="account-menu-item" id="studentRefresh" type="button" role="menuitem">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5"/><path d="M5.7 9A7 7 0 0 1 18.5 7l1.5 4M4 13l1.5 4A7 7 0 0 0 18.4 15"/></svg>
+              <span>Refresh portal</span>
+            </button>
+            <button class="account-menu-item" id="studentMenuSync" type="button" role="menuitem">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+              <span>Attendance sync</span>
+            </button>
+            <button class="account-menu-item signout" id="studentLogout" type="button" role="menuitem">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <span>Sign out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="student-primary-workspace">
+      <section class="student-card student-profile-overview" id="studentProfileCard" aria-labelledby="studentProfileHeading">
+        <div class="student-profile-heading">
+          <div>
+            <h2 id="studentProfileHeading">My profile</h2>
+            <p class="muted" id="studentProfileIntro">Learner identity</p>
+          </div>
+        </div>
+
+        <div class="student-profile-identity">
+          <div id="studentProfilePhoto" aria-label="Profile photo"></div>
+          <div class="student-profile-details">
+            <div class="student-profile-name-row">
+              <p class="student-profile-fullname" id="studentProfileName">—</p>
+              <span class="student-id-badge" aria-label="Student ID">
+                <span>ID</span>
+                <strong id="studentIdValue">—</strong>
+              </span>
+            </div>
+            <div class="student-profile-grid">
+              <div class="student-profile-item">
+                <span>Grade level</span>
+                <strong id="studentGradeValue">—</strong>
+              </div>
+              <div class="student-profile-item">
+                <span>Section</span>
+                <strong id="studentSectionValue">—</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <details class="student-profile-settings" id="studentProfileSettings">
+          <summary>
+            <span>More profile information</span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div class="student-profile-settings-body">
+            <div class="student-profile-item">
+              <span>Primary special program</span>
+              <strong id="studentSpecialProgramValue">Not assigned</strong>
+            </div>
+            <div class="student-profile-item">
+              <span>School</span>
+              <strong id="studentSchoolDetailValue">—</strong>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <section class="student-card student-qr-entry" id="studentQrEntryCard" aria-labelledby="studentQrEntryTitle">
+        <div class="student-qr-head">
+          <div class="student-qr-emblem" aria-hidden="true">
+            <span data-ui-icon="qr-code"></span>
+          </div>
+          <div class="student-qr-copy">
+            <div class="student-qr-title-row">
+              <h2 id="studentQrEntryTitle">Class Check-in</h2>
+              <span class="student-qr-mode-badge" id="studentQrModeBadge" data-mode="online">
+                <i aria-hidden="true"></i>
+                <span>Online ready</span>
+              </span>
+            </div>
+            <p class="muted" id="studentQrReady">Scan your teacher’s QR code to record your attendance.</p>
+          </div>
+        </div>
+
+        <div class="student-qr-confirmation" id="studentQrConfirmation" role="status" aria-live="polite" hidden>
+          <span class="student-qr-check-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </span>
+          <div class="student-qr-confirmation-text">
+            <strong id="studentQrConfirmationTitle">Attendance recorded</strong>
+            <span id="studentQrConfirmationDetail"></span>
+          </div>
+        </div>
+
+        <div class="student-qr-cta-row">
+          <button class="primary-button" id="studentScanQr" type="button" disabled>
+            <span class="workspace-control-icon" data-ui-icon="qr-code" aria-hidden="true"></span>
+            <span>Scan Class QR</span>
+          </button>
+        </div>
+
+        <div class="student-qr-queue-panel" id="studentQrQueuePanel" data-has-pending="false">
+          <div class="student-qr-queue-top">
+            <div class="student-qr-queue-badges">
+              <span class="student-queue-pill" id="studentQrPendingPill" hidden><strong id="studentQrPendingCount">0</strong> pending sync</span>
+              <span class="student-queue-pill is-review" id="studentQrReviewPill" hidden><strong id="studentQrReviewCount">0</strong> need review</span>
+            </div>
+            <p id="studentQrQueueStatus" role="status">Offline scans are not official attendance until verified.</p>
+          </div>
+          <ul id="studentQrQueueItems"></ul>
+          <div class="student-qr-queue-actions">
+            <button class="outline-button" type="button" id="studentQrSync">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              <span>Sync pending scans</span>
+            </button>
+            <span class="student-qr-sync-feedback" id="studentQrSyncFeedback" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="student-card student-scanner-card" id="studentQrScannerCard" hidden style="display:none">
+      <div class="student-scanner-head">
+        <div>
+          <h2>Scan your teacher’s class QR</h2>
+          <p class="muted">Point your camera at the rotating QR code displayed in class.</p>
+        </div>
+        <button class="outline-button student-scanner-close" type="button" id="studentQrStop">Close scanner</button>
+      </div>
+      <div class="student-qr-reader-frame">
+        <div id="studentQrReader"></div>
+      </div>
+      <p class="student-qr-feedback-banner" id="studentQrFeedback" role="status" aria-live="polite"></p>
+      <div id="studentQrActions" hidden style="display:none">
+        <button class="primary-button" type="button" id="studentQrConfirm" disabled>Confirm attendance</button>
+        <button class="outline-button" type="button" id="studentQrRescan">Scan another QR</button>
+      </div>
+      <details class="student-qr-paste-fallback">
+        <summary>Camera unavailable? Paste a QR link or offline class QR</summary>
+        <form method="post" id="studentQrPasteForm">
+          <label for="studentQrLink">Teacher's class QR link or signed offline QR</label>
+          <div class="student-qr-paste-row">
+            <input id="studentQrLink" type="text" required autocomplete="off" spellcheck="false" placeholder="https://attendigo.tech/class-qr-checkin.html?… or offline QR code">
+            <button class="outline-button" type="submit">Read QR code</button>
+          </div>
+        </form>
+      </details>
     </section>
+
+    <section class="student-summary-grid" id="studentAttendanceSummary" aria-label="Attendance overview" aria-describedby="studentAttendanceSource" hidden>
+      <article class="student-summary-item" data-metric="class">
+        <div class="student-summary-top">
+          <span>Class attendance</span>
+          <span class="student-summary-icon" data-ui-icon="book" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          </span>
+        </div>
+        <strong id="studentSubjectCount">—</strong>
+        <small id="studentAttendanceSource">Checking accepted attendance records…</small>
+        <a href="#studentAttendanceCard" data-student-history-metric="CLASS">View class records</a>
+      </article>
+
+      <article class="student-summary-item" data-metric="late">
+        <div class="student-summary-top">
+          <span>Late arrivals</span>
+          <span class="student-summary-icon" data-ui-icon="clock" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </span>
+        </div>
+        <strong id="studentLateCount">—</strong>
+        <small>Marked late in the recent record window</small>
+        <a href="#studentAttendanceCard" data-student-history-metric="LATE">View late records</a>
+      </article>
+
+      <article class="student-summary-item" data-metric="gate">
+        <div class="student-summary-top">
+          <span>Gate movements</span>
+          <span class="student-summary-icon" data-ui-icon="gate-entry" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M2 21h20M9 9h6M9 13h6"/></svg>
+          </span>
+        </div>
+        <strong id="studentGateCount">—</strong>
+        <small>Accepted campus entries and exits</small>
+        <a href="#studentAttendanceCard" data-student-history-metric="SCHOOL">View gate records</a>
+      </article>
+
+      <article class="student-summary-item" data-metric="total">
+        <div class="student-summary-top">
+          <span>Accepted records</span>
+          <span class="student-summary-icon" data-ui-icon="clipboard-check" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+          </span>
+        </div>
+        <strong id="studentRecordCount">—</strong>
+        <small id="studentRecordSubtext">Class and gate events in the recent record window</small>
+        <a href="#studentAttendanceCard" data-student-history-metric="ALL">View all recent records</a>
+      </article>
+
+      <article class="student-summary-item is-pending" id="studentPendingSummaryCard" data-metric="pending" hidden>
+        <div class="student-summary-top">
+          <span>Pending sync</span>
+          <span class="student-summary-icon" data-ui-icon="swap" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+          </span>
+        </div>
+        <strong id="studentPendingSummaryCount">0</strong>
+        <small>Saved locally · Not verified yet</small>
+      </article>
+    </section>
+
     <section class="student-card password-required" id="studentPasswordRequired" hidden>
       <h2>Change your initial password</h2>
       <p>Your school issued an initial password. Set a private password before viewing your attendance.</p>
-      <form id="studentPasswordForm" class="form-grid">
+      <form method="post" id="studentPasswordForm" class="form-grid">
         <div class="field-group"><label for="studentCurrentPassword">Initial password</label><input id="studentCurrentPassword" type="password" required autocomplete="current-password"></div>
         <div class="field-group"><label for="studentNewPassword">New password (at least 12 characters)</label><input id="studentNewPassword" type="password" minlength="12" maxlength="256" required autocomplete="new-password"></div>
         <div class="field-group"><label for="studentConfirmPassword">Confirm new password</label><input id="studentConfirmPassword" type="password" minlength="12" maxlength="256" required autocomplete="new-password"></div>
@@ -61,12 +343,166 @@
       </form>
       <p class="student-feedback" id="studentPasswordFeedback" role="status"></p>
     </section>
-    <section class="student-card" id="studentAttendanceCard">
-      <div class="section-toolbar"><div><h2>My attendance</h2><p>Only your own accepted school-gate and subject attendance events are shown.</p></div></div>
-      <div class="table-scroll"><table class="student-table"><thead><tr><th>Date</th><th>Attendance area</th><th>Class / subject</th><th>Event</th><th>Time</th><th>Status</th></tr></thead><tbody id="studentAttendanceRows"><tr><td colspan="6" class="empty-cell">Loading attendance…</td></tr></tbody></table></div>
+
+    <section class="student-card cla-student-card" id="studentLiveActivity" aria-labelledby="studentLiveActivityTitle" hidden>
+      <div class="student-section-head">
+        <div class="student-live-title-wrap">
+          <h2 id="studentLiveActivityTitle">Live Activities</h2>
+          <span class="student-live-pill" id="studentLiveNowBadge" hidden><i aria-hidden="true"></i>Live Now</span>
+        </div>
+        <p class="muted student-live-subtitle" id="studentLiveSubtitle">Interactive classroom polls, reviews, and word clouds</p>
+      </div>
+      <div data-cla-student-body>
+        <div class="cla-empty-state">
+          <span class="cla-empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/></svg>
+          </span>
+          <div>
+            <strong>Checking for classroom activities…</strong>
+            <span>Live activities started by your teacher will appear here automatically.</span>
+          </div>
+        </div>
+      </div>
+      <p class="cla-student-status" data-cla-student-status role="status"></p>
     </section>
-    <p class="student-feedback" id="studentPortalFeedback" role="status"></p>
+
+    <div class="student-main-grid student-attendance-workspace">
+      <section class="student-card" id="studentAttendanceCard" hidden>
+        <div class="student-attendance-head">
+          <div>
+            <h2>My attendance</h2>
+            <p class="muted">Verified class and school gate records grouped by date.</p>
+          </div>
+          <button type="button" class="outline-button student-filter-toggle" id="studentHistoryFilterToggle" aria-expanded="false" aria-controls="studentHistoryAdvancedFilters">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+            <span>Filters</span>
+            <span class="student-filter-count" id="studentFilterActiveCount" hidden>0</span>
+          </button>
+        </div>
+
+        <div class="student-history-filters" id="studentHistoryFiltersWrap">
+          <label for="studentAttendanceDate" class="student-filter-primary">
+            <span>Attendance date</span>
+            <select id="studentAttendanceDate">
+              <option value="LATEST">Latest recorded day</option>
+              <option value="ALL">All recent dates</option><option value="RANGE">Custom range</option>
+            </select>
+          </label>
+          <label for="studentAttendanceSearch" class="student-filter-primary">
+            <span>Search records</span>
+            <input type="search" id="studentAttendanceSearch" placeholder="Subject, date, or status" autocomplete="off">
+          </label>
+          <div class="student-history-advanced" id="studentHistoryAdvancedFilters">
+            <label><span>Show only late records</span><input type="checkbox" id="studentLateFilter"></label>
+            <label for="studentAttendanceScopeFilter">
+              <span>Attendance area</span>
+              <select id="studentAttendanceScopeFilter">
+                <option value="ALL">All attendance</option>
+                <option value="CLASS">Subject classes</option>
+                <option value="SCHOOL">School gate</option>
+              </select>
+            </label>
+            <label for="studentAttendanceSubject">
+              <span>Subject</span>
+              <select id="studentAttendanceSubject">
+                <option value="ALL">All subjects</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="history-date-range" id="studentHistoryRange" role="group" aria-labelledby="studentHistoryRangeHeading" hidden>
+  <div class="history-date-heading"><h3 id="studentHistoryRangeHeading">Custom date range</h3><p>Philippine school dates</p></div>
+  <label for="studentHistoryFrom">From<input type="date" id="studentHistoryFrom" aria-describedby="studentHistoryRangeStatus"></label>
+  <label for="studentHistoryTo">To<input type="date" id="studentHistoryTo" aria-describedby="studentHistoryRangeStatus"></label>
+  <p id="studentHistoryRangeStatus" role="status"></p>
+</div>
+<section class="workspace-insight history-insight" id="studentActivityInsight" data-insight-title="Accepted attendance events" hidden></section>
+<div class="student-history-stats" id="studentAttendanceDayStats" aria-label="Filtered attendance summary" hidden>
+          <div><strong id="studentHistoryClassCount">—</strong><span>Subjects</span></div>
+          <div><strong id="studentHistoryLateCount">—</strong><span>Late</span></div>
+          <div><strong id="studentHistoryGateCount">—</strong><span>Gate events</span></div>
+        </div>
+
+        <div class="student-pending-history-note" id="studentPendingHistoryNote" role="status" hidden>
+          <span class="student-status-pill is-pending">Pending</span>
+          <span id="studentPendingHistoryText">Pending offline scans are saved on this device and are not official attendance until verified.</span>
+        </div>
+
+        <p id="studentAttendanceRangeNote" class="student-history-note">Shows up to 200 latest accepted records. This is not a complete class register.</p>
+
+        <div id="studentAttendanceRows" class="student-history-list" aria-label="Attendance history">
+          <div class="student-skeleton-list" aria-hidden="true">
+            <div class="student-skeleton-row"></div>
+            <div class="student-skeleton-row"></div>
+            <div class="student-skeleton-row"></div>
+          </div>
+        </div>
+
+        <nav id="studentAttendancePages" class="student-history-pages" aria-label="Attendance dates" hidden>
+          <button type="button" class="outline-button" id="studentHistoryPrevious">Previous</button>
+          <span id="studentHistoryPageLabel"></span>
+          <button type="button" class="outline-button" id="studentHistoryNext">Next</button>
+        </nav>
+
+        <p class="student-attendance-footer" id="studentAttendanceVisibleCount" role="status" aria-live="polite">Loading attendance records…</p>
+      </section>
+    </div>
+
+    <p class="student-feedback" id="studentPortalFeedback" role="status" aria-live="polite"></p>
+    <div data-help-dock></div>
   </main>
-  <script src="/student-portal.js" defer></script>
+
+  <nav class="student-bottom-nav" id="studentBottomNav" aria-label="Mobile student navigation">
+    <a href="#studentHomeHeader" class="student-bottom-link" data-student-nav="home" aria-current="page">
+      <span class="workspace-control-icon" data-ui-icon="home" aria-hidden="true"></span>
+      <span>Home</span>
+    </a>
+    <a href="#studentAttendanceCard" class="student-bottom-link" data-student-nav="attendance">
+      <span class="workspace-control-icon" data-ui-icon="calendar-check" aria-hidden="true"></span>
+      <span>Attendance</span>
+    </a>
+    <button type="button" class="student-bottom-scan" id="studentBottomScanBtn" aria-label="Open QR check-in">
+      <span class="workspace-control-icon" data-ui-icon="qr-code" aria-hidden="true"></span>
+      <span>Scan QR</span>
+    </button>
+    <a href="#studentLiveActivity" class="student-bottom-link" data-student-nav="activities">
+      <span class="student-bottom-icon-wrap">
+        <span class="workspace-control-icon" data-ui-icon="bolt" aria-hidden="true"></span>
+        <span class="student-nav-live-dot" hidden aria-hidden="true"></span>
+      </span>
+      <span>Activities</span>
+    </a>
+    <a href="#studentProfileCard" class="student-bottom-link" data-student-nav="profile">
+      <span class="workspace-control-icon" data-ui-icon="user" aria-hidden="true"></span>
+      <span>Profile</span>
+    </a>
+  </nav>
+
+  <div class="student-toast" id="studentToast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/photo-editor.js?v=12" defer></script>
+  <script src="/offline-lease-crypto.js?v=1" defer></script>
+  <script src="/offline-authorization-store.js?v=2" defer></script>
+  <script src="/offline-snapshot-store.js?v=1" defer></script>
+  <script src="/offline-provisioning.js?v=2" defer></script>
+  <script src="/offline-attendance.js?v=8" defer></script>
+  <script src="/offline-lifecycle.js?v=12" defer></script>
+  <script src="/offline-dashboard-policy.js?v=1" defer></script>
+  <script src="/offline-qr-client.js?v=1" defer></script>
+  <script src="/offline-dashboard-runtime.js?v=8" defer></script>
+  <script src="/offline-inline.js?v=5" defer></script>
+  <script src="/attendance-sync-center.js?v=6" defer></script>
+  <script src="/student-qr-offline.js?v=6" defer></script>
+  <script src="/student-qr-scanner.js?v=9" defer></script>
+  <script src="/classroom-live-activities.js?v=7" defer></script>
+  <script src="/subject-classification.js?v=1" defer></script>
+  <script src="/attendigo-help-topics.js?v=23" defer></script>
+  <script src="/attendigo-help-guide.js?v=18" defer></script>
+  <script src="/student-portal.js?v=39" defer></script>
+  <script src="/quickplay-student-staging.js?v=4" defer></script>
+  <script src="/universal-notifications.js?v=17" defer></script>
+  <script defer src="/school-memo-banner.js?v=14"></script>
+  <script src="/modal-focus-trap.js?v=1" defer></script>
 </body>
 </html>

@@ -1,0 +1,76 @@
+/* Staging-only Student Portal QuickPlay. Brand-consistent, accessible game prompts. */
+.qps-banner {position:relative;margin:8px 0 22px;padding:16px 20px;border:2px solid #b0d6ed;border-radius:20px;
+  background:linear-gradient(110deg,#e0f6ff,#edfaff,#fff2df);box-shadow:0 9px 27px rgba(24,65,112,.11);
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.qps-banner[hidden]{display:none}
+.qps-banner.qps-appear{animation:qps-enter .55s cubic-bezier(.2,.7,.2,1) both}
+.qps-banner-icon{width:56px;height:56px;background:#fff;border:1px solid #b3d7ee;border-radius:16px;
+  display:grid;place-items:center;font-size:29px;box-shadow:0 4px 14px #1a54752b}
+.qps-banner-copy{min-width:170px;flex:1;display:grid;gap:4px}
+.qps-banner-eyebrow{font-weight:900;letter-spacing:.1em;color:#126d75;font-size:12px}
+.qps-banner-copy strong{font-size:clamp(17px,2vw,23px);color:#1a3b59}
+.qps-banner-copy span:last-child{color:#496c82;font-size:14px;line-height:1.35}
+.qps-btn{min-height:48px;border:1px solid #a6c6db;border-radius:13px;background:white;color:#1d456d;
+  padding:11px 17px;font:inherit;font-weight:900;cursor:pointer}
+.qps-btn-primary{background:#247fba;color:white;border-color:#247fba;box-shadow:0 4px 0 #12588d}
+.qps-btn-primary:hover{background:#146a9f}
+.qps-btn:disabled{opacity:.55;cursor:not-allowed}
+.qps-btn:focus-visible,.qps-input:focus-visible{outline:3px solid #f0ab44;outline-offset:3px}
+.qps-dialog{max-width:580px;width:calc(100vw - 26px);max-height:calc(100dvh - 26px);
+ border:0;padding:0;border-radius:23px;overflow:auto;box-shadow:0 30px 90px rgba(7,32,61,.5);
+ font-family:Inter,system-ui,sans-serif;color:#183951}
+.qps-dialog::backdrop{background:rgba(9,29,55,.74);backdrop-filter:blur(6px)}
+.qps-dialog *{box-sizing:border-box}
+.qps-dialog-header{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:21px 23px;
+ background:linear-gradient(120deg,#163a61,#245b80);color:white}
+.qps-dialog-header small{display:block;font-size:11px;color:#abdfdd;letter-spacing:.1em;font-weight:900}
+.qps-dialog-header h2{margin:4px 0 0;color:white;font-size:clamp(22px,4.5vw,29px);font-weight:950}
+.qps-dialog-header button{border:1px solid #729fbd;border-radius:12px;background:#305e80;color:white;
+ padding:9px 12px;min-height:41px;font:inherit;font-weight:800;cursor:pointer}
+.qps-content{padding:clamp(18px,4vw,26px);display:grid;gap:17px}
+.qps-status{font-size:13px;font-weight:850;color:#087e6f;letter-spacing:.04em}
+.qps-game-prompt{font-size:clamp(22px,4vw,29px);line-height:1.3;letter-spacing:-.02em;color:#183951;
+ font-weight:950;margin:0}
+.qps-description{color:#526b7d;font-size:15px;line-height:1.5;margin:0}
+.qps-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.qps-choice{display:grid;place-items:center;gap:10px;min-height:145px;padding:16px;
+  border:3px solid transparent;border-radius:18px;color:white;font-size:clamp(17px,3.5vw,24px);
+  font-weight:900;line-height:1.25;overflow-wrap:anywhere;text-align:center;cursor:pointer}
+.qps-choice[data-side="0"]{background:linear-gradient(145deg,#2861b9,#3752ad)}
+.qps-choice[data-side="1"]{background:linear-gradient(145deg,#f09b50,#db7347)}
+.qps-choice[disabled]{opacity:.65;cursor:not-allowed}
+.qps-choice[aria-pressed="true"]{border-color:#1ab39d;box-shadow:0 0 0 4px #b5f7e8}
+.qps-choice-label{font-size:13px;text-transform:uppercase;letter-spacing:.09em;opacity:.84}
+.qps-winner{background:#fef3cc;border:1px solid #efd186;border-radius:17px;color:#77561e;
+ padding:13px;font-size:17px;font-weight:850;text-align:center}
+.qps-result-bars{display:grid;gap:10px}
+.qps-result-row{display:grid;grid-template-columns:1fr auto;gap:7px;color:#294e67;font-weight:850}
+.qps-track{grid-column:1/-1;overflow:hidden;height:12px;border-radius:99px;background:#e3edf4}
+.qps-track>span{display:block;height:100%;border-radius:99px;background:#1b85b5;transition:width .4s ease}
+.qps-track.orange>span{background:#e98943}
+.qps-race{display:grid;gap:16px}
+.qps-lane{background:#f0f7fd;border:1px solid #cbddea;border-radius:15px;padding:14px;display:grid;gap:9px}
+.qps-lane-label{display:flex;justify-content:space-between;font-weight:900}
+.qps-lane-track{height:39px;position:relative;background:repeating-linear-gradient(90deg,#deebf3 0,#deebf3 18px,#f6faff 18px,#f6faff 36px);
+ border-radius:9px;overflow:hidden}
+.qps-lane-runner{position:absolute;top:50%;transform:translate(-20%,-50%);font-size:28px;transition:left .65s ease}
+.qps-word-mask{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:14px 0}
+.qps-word-tile{width:34px;height:47px;display:grid;place-items:center;border:2px solid #b8d4ed;
+ border-radius:10px;background:#2e65a3;color:#fff;font-size:21px;font-weight:950}
+.qps-word-tile.revealed{background:#fff;color:#1b4b77}
+.qps-word-tile.space{background:transparent;border:0;width:12px}
+.qps-field{display:grid;gap:8px;font-weight:850;color:#244760}
+.qps-input{width:100%;min-height:53px;padding:11px 14px;border:2px solid #a9c8dc;border-radius:12px;font:inherit;font-size:17px}
+.qps-feedback{font-size:14px;color:#315d77;line-height:1.5;min-height:19px;margin:0}
+.qps-feedback.error{color:#b4413c}
+.qps-success{background:#e1f7ec;border:1px solid #afdfc9;border-radius:14px;padding:14px;
+ color:#156a53;font-size:16px;font-weight:850}
+.qps-footnote{font-size:12px;color:#647c91;text-align:center;padding:0 17px 13px}
+@keyframes qps-enter{from{opacity:0;transform:translateY(-18px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:530px){.qps-banner{padding:13px}.qps-banner-icon{width:47px;height:47px;font-size:25px}
+ .qps-banner-copy span:last-child{font-size:13px}.qps-banner .qps-btn{width:100%}
+ .qps-dialog{width:100vw;max-width:none;max-height:100dvh;height:100dvh;border-radius:0}
+ .qps-choices{gap:8px}.qps-choice{min-height:120px;padding:9px}
+}
+@media(prefers-reduced-motion:reduce){.qps-banner.qps-appear{animation:none}
+ .qps-track>span,.qps-lane-runner{transition:none}}

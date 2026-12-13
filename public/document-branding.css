@@ -1,0 +1,148 @@
+.document-branding-card{min-width:0;margin-top:16px}
+.document-branding-card fieldset{min-width:0;border:0;padding:0;margin:0}
+.doc-brand-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.doc-brand-grid label{display:grid;gap:6px;min-width:0;font-size:15px;font-weight:600;line-height:1.45}
+.doc-brand-grid :is(input,select){width:100%;max-width:100%;min-width:0;min-height:44px;font:inherit;font-size:16px}
+.doc-brand-grid small{font-size:13px;font-weight:400;line-height:1.45;overflow-wrap:anywhere}
+.doc-brand-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}
+.doc-brand-actions :is(button,a){min-height:44px;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.doc-brand-actions a{display:inline-flex;align-items:center}
+.doc-brand-preview{display:grid;grid-template-columns:minmax(0,64px) minmax(0,1fr) minmax(0,64px);align-items:center;gap:8px;padding:16px 10px;background:#fff;color:#151515;border:1px solid #aab3bd;border-radius:8px}
+.doc-brand-preview div{grid-column:2;text-align:center;display:grid;gap:3px;overflow-wrap:anywhere;font-size:13px;line-height:1.35}
+.doc-brand-preview strong{font-size:15px}.doc-brand-preview img{width:100%;height:64px;object-fit:contain}.doc-brand-preview img:first-child{grid-column:1;grid-row:1}.doc-brand-preview img:last-child{grid-column:3;grid-row:1}
+.doc-brand-preview [hidden]{display:none!important}
+#documentBrandingStatus{font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+@media(max-width:640px){.doc-brand-grid{grid-template-columns:minmax(0,1fr)}.doc-brand-actions button{flex:1 1 140px}.doc-brand-preview{grid-template-columns:minmax(0,48px) minmax(0,1fr) minmax(0,48px)}}
+
+/* Document controls take precedence over the shared compact dashboard rules. */
+#documentBrandingForm .doc-brand-grid :is(input,select){box-sizing:border-box!important;min-height:46px!important;height:auto!important;max-height:none!important;font-size:16px!important}
+#documentBrandingForm .doc-brand-actions :is(button,a){box-sizing:border-box!important;min-height:46px!important;height:auto!important;max-height:none!important;white-space:normal!important}
+
+.locator-library{min-width:0;margin-top:16px}.locator-library [hidden]{display:none!important}.locator-library summary{font-size:16px;font-weight:600;cursor:pointer}.locator-library p,.locator-library label{font-size:16px;overflow-wrap:anywhere}.locator-library form{display:grid;gap:12px;min-width:0}.locator-library input[type=file]{display:block;max-width:100%;font-size:16px}.locator-library-confirm{display:flex;gap:10px;align-items:flex-start}.locator-library-confirm input{flex:none}.locator-library article{border-top:1px solid var(--border,#ccc);padding:12px 0;overflow-wrap:anywhere}.locator-library article button{white-space:normal;max-width:100%}.locator-library .doc-brand-actions{flex-wrap:wrap}
+
+.locator-library .doc-brand-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.locator-library select{max-width:100%;min-width:0;flex:1 1 220px}.locator-library .locator-library-confirm{display:flex;align-items:flex-start;gap:10px;margin:12px 0}.locator-library .locator-library-confirm input{flex:0 0 auto;margin-top:4px}.locator-library details{margin:12px 0}.locator-library [role=status]{margin:12px 0;overflow-wrap:anywhere}.locator-library [hidden]{display:none!important}
+
+.locator-mapping-image{user-select:none;-webkit-user-select:none;-webkit-user-drag:none;cursor:default!important}.locator-mapping-image.is-selecting{touch-action:none;cursor:crosshair!important}.locator-selection-dot,.locator-selection-rectangle{position:absolute;pointer-events:none;box-sizing:border-box}.locator-selection-dot{width:12px;height:12px;border:2px solid white;border-radius:50%;background:#0876c6;transform:translate(-50%,-50%)}.locator-selection-rectangle{border:2px dashed #0876c6;background:#0876c625}
+
+.locator-library [role=status].is-error{color:var(--danger,#b42318);font-weight:600;overflow-wrap:anywhere}.locator-library a.outline-button{display:inline-flex;align-items:center;text-decoration:none;margin:8px 0}
+
+/* Scoped, responsive document review workspace; inherits portal theme tokens. */
+.locator-review-workspace{margin:16px 0 0;padding-top:16px;border-top:1px solid var(--line,#dce5ec);container-type:inline-size}
+.locator-review-workspace>summary{font-size:18px;font-weight:750;margin-bottom:12px}
+.locator-review-toolbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:end;min-width:0}
+.locator-review-select{display:grid;gap:5px;min-width:0}
+.locator-review-select select,.locator-review-manual-actions select{width:100%;min-width:0;max-width:100%;height:auto;min-height:44px;font-size:16px}
+.locator-review-workspace :is(button,a.outline-button){min-height:44px;max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.locator-review-workspace p,.locator-review-workspace label{font-size:16px;line-height:1.45;margin:6px 0}
+.locator-review-reminder{padding:10px 12px;border-left:3px solid var(--brand,#2563eb);background:var(--bg,#f5f8fb);border-radius:6px}
+.locator-review-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr);grid-template-areas:"preview pattern" "preview mapping" "preview sample" "preview publish";gap:12px;align-items:start;margin-top:14px;min-width:0}
+.locator-review-preview{grid-area:preview;min-width:0;border:1px solid var(--line,#dce5ec);border-radius:12px;background:var(--card,#fff);padding:12px}
+.locator-review-preview h4,.locator-review-step h4{margin:0;font-size:17px;line-height:1.35;color:inherit}
+.locator-preview-stage{min-width:0;background:var(--bg,#f5f8fb);border:1px solid var(--line,#dce5ec);border-radius:8px;padding:8px;display:grid;justify-items:center}
+.locator-preview-stage .locator-mapping-image{background:#fff;max-width:100%;height:auto;display:block}
+.locator-preview-empty{min-height:180px;display:grid;align-content:center;justify-items:center;text-align:center;padding:18px;color:var(--muted,#64748b)}
+.locator-review-step{min-width:0;border:1px solid var(--line,#dce5ec);border-radius:12px;padding:12px;background:var(--card,#fff);display:grid;gap:8px;align-content:start}
+.locator-pattern-step{grid-area:pattern}.locator-mapping-step{grid-area:mapping}.locator-sample-step{grid-area:sample}.locator-publish-step{grid-area:publish}
+.locator-step-heading{display:flex;align-items:center;gap:9px}
+.locator-step-number{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;background:var(--bg,#f5f8fb);border:1px solid var(--line,#dce5ec);font-weight:750;color:inherit}
+.locator-step-help{color:var(--muted,#64748b)}
+.locator-review-step progress{width:100%;height:10px;accent-color:var(--brand,#2563eb)}
+.locator-review-step .locator-library-confirm{margin:2px 0;gap:9px}
+.locator-review-step .locator-library-confirm input{width:18px;height:18px;min-width:18px;min-height:18px;margin-top:3px}
+.locator-review-step :is(button,a.outline-button){width:100%;justify-content:center;text-align:center}
+.locator-review-step [role=status]:empty{display:none}
+.locator-review-step details{margin:0}
+.locator-review-manual-actions{display:grid;gap:8px;min-width:0}
+@container(max-width:760px){.locator-review-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"pattern" "preview" "mapping" "sample" "publish"}.locator-review-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.locator-review-select{grid-column:1/-1;grid-row:1}.locator-review-toolbar button{width:100%}}
+@media(max-width:700px){.locator-review-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"pattern" "preview" "mapping" "sample" "publish"}.locator-review-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.locator-review-select{grid-column:1/-1;grid-row:1}.locator-preview-stage{padding:4px}.locator-review-step{padding:10px}}
+
+/* School-admin template selection: scoped to the official document identity card. */
+.locator-school-card{min-width:0;border:1px solid var(--line,#dce5ec);border-radius:12px;padding:16px;display:grid;gap:12px;background:var(--card,#fff)}
+.locator-school-current{min-width:0;display:grid;gap:5px}
+.locator-school-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.locator-school-heading h4{margin:0;font-size:18px;line-height:1.4}
+.locator-school-current strong{font-size:18px;line-height:1.45;overflow-wrap:anywhere}
+.locator-school-card p{margin:0;line-height:1.45;overflow-wrap:anywhere}
+.locator-school-current p{color:var(--muted,#64748b)}
+.locator-school-state{font-size:16px;font-weight:650;border:1px solid var(--line,#dce5ec);border-radius:6px;padding:4px 9px}
+.locator-school-state[data-state=active]{color:var(--success,#16834b);border-color:currentColor}
+.locator-school-state[data-state=warning]{color:var(--warning,#a16207);border-color:currentColor}
+.locator-school-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
+.locator-school-card button{min-height:44px;height:auto;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:16px;line-height:1.4}
+.locator-school-change{display:grid;gap:10px;min-width:0;padding:12px;border:1px solid var(--line,#dce5ec);border-radius:8px}
+.locator-school-change select{width:100%;min-width:0;max-width:100%;min-height:44px;font-size:16px}
+.locator-school-preview{display:grid;gap:10px;justify-items:start;min-width:0;padding:12px;border:1px solid var(--line,#dce5ec);border-radius:8px}
+.locator-school-preview h5{margin:0;font-size:17px}
+.locator-school-preview img{display:block;width:min(100%,700px);height:auto;max-width:100%;background:#fff;border:1px solid var(--line,#dce5ec)}
+.locator-school-card [role=status]:empty{display:none}
+@media(max-width:700px){.locator-school-card{padding:12px}.locator-school-actions>button{flex:1 1 150px}.locator-school-change,.locator-school-preview{padding:10px}}
+
+/* School identity: preserve original form IDs and independent save operations. */
+#schoolBrandingView:not([hidden]){display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:start;container-type:inline-size}
+#schoolBrandingView> :is(.surface-card,.section-card){min-width:0;margin:0;padding:18px;border:1px solid var(--line,#dce5ec);border-radius:12px}
+#schoolBrandingView>#schoolIdentitySignatoryHome{display:none}
+#schoolBrandingView>.document-branding-card,#schoolBrandingView>.school-template-section{grid-column:1/-1}
+#schoolBrandingView .section-toolbar{margin:0 0 14px;align-items:flex-start;flex-wrap:wrap}
+#schoolBrandingView .section-toolbar h3{font-size:19px;line-height:1.4;margin:0 0 4px}
+#schoolBrandingView :is(p,small,.field-hint){font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+#schoolBrandingView .section-toolbar p,#schoolBrandingView .field-hint{color:var(--muted,#64748b)}
+#schoolBrandingView #schoolBrandingForm{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+#schoolBrandingView #schoolBrandingForm .field-group{margin:0;min-width:0;gap:5px}
+#schoolBrandingView #schoolBrandingForm .field-group label,#schoolBrandingView .school-identity-logo-tools label,#schoolBrandingView .school-document-logo label,#schoolBrandingView .form48-person-fields label{font-size:16px;font-weight:650;line-height:1.4}
+#schoolBrandingView :is(input:not([type=checkbox]),select){width:100%;min-width:0;max-width:100%;min-height:44px;font-size:16px;box-sizing:border-box}
+#schoolBrandingView #schoolBrandColor{height:44px;padding:5px;cursor:pointer}
+#schoolBrandingView .school-identity-logo-row{display:grid;grid-template-columns:88px minmax(0,1fr);gap:14px;align-items:start;grid-column:1/-1;padding:12px;background:var(--bg,#f5f8fb);border:1px solid var(--line,#dce5ec);border-radius:10px}
+#schoolBrandingView #schoolLogoPreview{width:88px;height:88px;min-width:0;max-width:100%;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line,#dce5ec);border-radius:12px;background:#fff;color:#1e293b;font-size:32px}
+#schoolBrandingView #schoolLogoPreview img{width:100%;height:100%;object-fit:contain}
+#schoolBrandingView .school-identity-logo-tools,#schoolBrandingView .school-document-logo{display:grid;gap:8px;min-width:0}
+#schoolBrandingView input[type=file]{height:auto;white-space:normal;overflow:hidden;padding:6px;font-size:16px}
+#schoolBrandingView .school-identity-actions,#schoolBrandingView .school-identity-save,#schoolBrandingView .form48-schedule-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+#schoolBrandingView .school-identity-save{grid-column:1/-1;padding-top:12px;border-top:1px solid var(--line,#dce5ec);margin:0}
+#schoolBrandingView :is(button,a.outline-button){font-size:16px;min-height:44px;max-width:100%;white-space:normal;height:auto;line-height:1.4;overflow-wrap:anywhere}
+#schoolBrandingView .school-identity-note{margin:10px 0 0;padding:10px;color:var(--muted,#64748b);background:var(--bg,#f5f8fb)}
+#schoolBrandingView .form48-person-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#schoolBrandingView .form48-person-fields label{display:grid;gap:6px;min-width:0}
+#schoolBrandingView .form48-schedule-actions{margin-top:14px}
+#schoolBrandingView .school-document-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:14px}
+#schoolBrandingView .school-document-settings,#schoolBrandingView .school-document-preview{min-width:0;display:grid;gap:12px}
+#schoolBrandingView .school-document-grid h4{font-size:17px;margin:0;line-height:1.4}
+#schoolBrandingView .school-document-logo{padding:12px;border:1px solid var(--line,#dce5ec);border-radius:9px}
+#schoolBrandingView .school-document-logo label{display:grid;gap:6px;min-width:0}
+#schoolBrandingView .school-document-logo .doc-brand-actions{margin:0}
+#schoolBrandingView .school-document-preview{background:var(--bg,#f5f8fb);border:1px solid var(--line,#dce5ec);border-radius:10px;padding:12px}
+#schoolBrandingView .school-document-preview p{margin:0}
+#schoolBrandingView .doc-brand-preview{padding:16px 8px;min-height:140px;grid-template-columns:minmax(0,44px) minmax(0,1fr) minmax(0,44px);gap:6px}
+#schoolBrandingView .doc-brand-preview div{font-size:14px;line-height:1.4}
+#schoolBrandingView .doc-brand-preview strong{font-size:16px}
+#schoolBrandingView .doc-brand-preview img{height:44px}
+#schoolBrandingView .school-document-form-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#schoolBrandingView :is(#schoolBrandingFeedback,#documentBrandingStatus):empty{display:none}
+#schoolBrandingView :is(#schoolBrandingFeedback,#documentBrandingStatus){margin:8px 0 0;font-size:16px;line-height:1.45}
+#schoolBrandingView .school-template-section .locator-school-card{margin-top:0}
+#schoolBrandingView .school-template-section #locatorLibraryRequest{padding:12px;border:1px solid var(--line,#dce5ec);border-radius:8px;margin-top:10px}
+@container(max-width:850px){#schoolBrandingView .school-document-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1100px){#schoolBrandingView:not([hidden]){grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){#schoolBrandingView> :is(.surface-card,.section-card){padding:12px}#schoolBrandingView .school-document-grid,#schoolBrandingView .doc-brand-grid{grid-template-columns:minmax(0,1fr)}#schoolBrandingView .school-identity-logo-row{grid-template-columns:64px minmax(0,1fr);gap:10px;padding:10px}#schoolBrandingView #schoolLogoPreview{width:64px;height:64px}#schoolBrandingView .school-identity-actions>button,#schoolBrandingView .school-identity-save>button{flex:1 1 140px}}
+@media(max-width:380px){#schoolBrandingView .school-identity-logo-row{grid-template-columns:minmax(0,1fr)}}
+
+/* Narrow PWA and browser viewports: do not rely on clipping to hide overflow. */
+#schoolBrandingView{min-width:0;max-width:100%}
+#schoolBrandingView :is(form,fieldset,.school-identity-logo-tools,.school-document-grid,.school-document-settings,.school-document-preview,.doc-brand-grid,.locator-school-change,.locator-school-current,.locator-school-preview){min-width:0;max-width:100%}
+#schoolBrandingView .school-identity-logo-tools input[type=file],#schoolBrandingView .school-document-logo input[type=file],#schoolBrandingView #locatorLibraryFile{display:block;min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+#schoolBrandingView input[type=file]::file-selector-button{max-width:100%;font:inherit;white-space:normal}
+#schoolBrandingView :is(.school-identity-actions,.school-identity-save,.form48-schedule-actions,.locator-school-actions,.doc-brand-actions)>:is(button,a){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#schoolBrandingView .locator-library-confirm{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:start;gap:9px}
+#schoolBrandingView .locator-library-confirm input{width:20px;height:20px;min-width:20px;min-height:20px;margin:3px 0 0}
+#schoolBrandingView #locatorLibraryRequest summary{overflow-wrap:anywhere}
+#schoolBrandingView .locator-school-state{max-width:100%;overflow-wrap:anywhere}
+@container(max-width:600px){
+ #schoolBrandingView .doc-brand-grid{grid-template-columns:minmax(0,1fr)}
+ #schoolBrandingView .school-identity-logo-row{grid-template-columns:minmax(0,1fr)}
+ #schoolBrandingView :is(.school-identity-actions,.school-identity-save,.form48-schedule-actions,.locator-school-actions,.doc-brand-actions){display:grid;grid-template-columns:minmax(0,1fr)}
+ #schoolBrandingView :is(.school-identity-actions,.school-identity-save,.form48-schedule-actions,.locator-school-actions,.doc-brand-actions)>:is(button,a){width:100%;justify-content:center;text-align:center}
+}
+@media(max-width:700px){
+ #schoolBrandingView .school-identity-logo-row{grid-template-columns:minmax(0,1fr)}
+ #schoolBrandingView :is(.school-identity-actions,.school-identity-save,.form48-schedule-actions,.locator-school-actions,.doc-brand-actions){display:grid;grid-template-columns:minmax(0,1fr)}
+ #schoolBrandingView :is(.school-identity-actions,.school-identity-save,.form48-schedule-actions,.locator-school-actions,.doc-brand-actions)>:is(button,a){width:100%;justify-content:center;text-align:center}
+}

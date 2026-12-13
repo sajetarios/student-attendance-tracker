@@ -1,101 +1,113 @@
 <!doctype html>
 <html lang="en">
-<head>
+<head><script src="/attendigo-install.js?v=6"></script><script src="/offline-account-guard.js?v=2"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#2463a5">
-  <title>Sign in · School Attendance</title>
-  <link rel="stylesheet" href="/portal.css">
-  <style>
-    /* Password visibility control */
-    .password-input-wrap {
-      position: relative;
-      width: 100%;
-    }
-    .password-input-wrap input {
-      display: block;
-      width: 100%;
-      box-sizing: border-box;
-      padding-right: 3.25rem;
-    }
-    .password-visibility-toggle {
-      position: absolute;
-      top: 50%;
-      right: 0.75rem;
-      transform: translateY(-50%);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 2.25rem;
-      height: 2.25rem;
-      padding: 0;
-      border: 0;
-      border-radius: 0.5rem;
-      background: transparent;
-      color: #64748b;
-      cursor: pointer;
-    }
-    .password-visibility-toggle:hover {
-      background: #f1f5f9;
-      color: #0f172a;
-    }
-    .password-visibility-toggle:focus-visible {
-      outline: 2px solid #0ea5e9;
-      outline-offset: 2px;
-    }
-    .password-visibility-toggle svg {
-      display: block;
-      width: 1.25rem;
-      height: 1.25rem;
-      pointer-events: none;
-    }
-  </style>
-<link rel="stylesheet" href="/responsive.css">
-<link rel="stylesheet" href="/comfort-ui.css?v=0.8.2">
-<link rel="stylesheet" href="/app-enhance.css?v=0.9.0"><script src="/app-enhance.js?v=0.9.0"></script></head>
+  <meta name="theme-color" content="#0b1740">
+  <meta name="referrer" content="no-referrer">
+  <title>Sign in · Attendigo</title>
+  <script>
+    // Defense-in-depth for old GET-based forms or shared links.
+    (() => {
+      const sensitiveKey = /^(?:password|passwd|pwd|pass|currentpassword|newpassword|confirmpassword|recoverycode|setupcode|accesstoken)$/i;
+      try {
+        if ([...new URLSearchParams(location.search).keys()].some(key => sensitiveKey.test(key))) {
+          history.replaceState(null, '', location.pathname);
+        }
+      } catch (_) { /* Form remains POST-only and submit stays disabled until initialized. */ }
+    })();
+  </script>
+  <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
+  <link rel="apple-touch-icon" href="/assets/attendigo-apple-touch-icon.png?v=3">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/comfort-ui.css?v=0.8.8">
+  <link rel="stylesheet" href="/form-system.css?v=1">
+  <link rel="stylesheet" href="/typography.css?v=1">
+  <link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
+  <link rel="stylesheet" href="/attendigo-experience.css?v=5">
+  <link rel="stylesheet" href="/app-dialog.css?v=2">
+  <link rel="stylesheet" href="/attendigo-install.css?v=6">
+  <link rel="stylesheet" href="/attendigo-login-refinement.css?v=9">
+  <link rel="stylesheet" href="/attendigo-login-motion.css?v=5">
+  <script src="/app-dialog.js?v=1" defer></script>
+  <link rel="stylesheet" href="/attendigo-cinematic.css?v=4">
+  <script src="/attendigo-cinematic.js?v=4" defer></script>
+</head>
 <body class="login-page">
+  <script>
+    // Set the initial layout before the browser parses the sign-in fields.
+    (() => {
+      const page = document.body;
+      page.classList.add('attendigo-cinema-ready');
+      const earlySignIn = event => {
+        if (event.target.closest?.('#attendigoCinemaOpen')) page.classList.add('attendigo-cinema-opened');
+      };
+      document.addEventListener('click', earlySignIn);
+      document.addEventListener('DOMContentLoaded', () => {
+        document.removeEventListener('click', earlySignIn);
+        if (!page.classList.contains('attendigo-cinema-bound')) {
+          page.classList.remove('attendigo-cinema-ready', 'attendigo-cinema-opened');
+        }
+      }, { once: true });
+    })();
+  </script>
+<div class="attendigo-cinema" id="attendigoCinema" aria-label="Attendigo introduction">
+  <video class="attendigo-cinema-video" id="attendigoCinemaVideo" autoplay muted loop playsinline preload="none" aria-hidden="true"></video>
+  <div class="attendigo-cinema-shade" aria-hidden="true"></div>
+  <header class="attendigo-cinema-header">
+    <span class="attendigo-cinema-brand"><img src="/assets/attendigo-symbol-transparent.svg?v=5" alt=""><span class="attendigo-cinema-brand-copy"><strong>Attendigo</strong><small>Every learner counts.</small></span></span>
+    <button class="attendigo-cinema-open" id="attendigoCinemaOpen" type="button">Sign in →</button>
+  </header>
+
+</div>
+
   <main class="login-shell">
-    <section class="login-art" aria-label="School attendance platform">
-      <div class="brand-lockup brand-light">
-        <div class="brand-mark" aria-hidden="true">A</div>
-        <div><strong>School Attendance</strong><span>Attendance Management Platform</span></div>
-      </div>
+    <section class="login-art" aria-label="Attendigo">
+      <img class="login-logo" src="/assets/attendigo-login-4k.svg" alt="Attendigo" width="1340" height="288">
       <div class="art-copy">
-        <div class="eyebrow">SMARTER SCHOOL OPERATIONS</div>
-        <h1>Every arrival.<br>Every class.<br>Clearly accounted for.</h1>
+        <p class="art-title">Every arrival.<br>Every class.<br><span>Clearly accounted for.</span></p>
         <p>One place for school attendance, class schedules, and reliable reporting.</p>
       </div>
-      <div class="art-foot"><span class="art-dot"></span> Offline-ready attendance at your school</div>
+      <div class="login-motion" aria-hidden="true">
+        <div class="login-motion-phone">
+          <div class="login-motion-screen">
+            <div class="login-motion-target">
+              <div class="login-motion-qr"><i></i><i></i><i></i></div>
+              <div class="login-motion-beam"></div>
+            </div>
+          </div>
+        </div>
+        <span class="login-motion-badge"></span>
+      </div>
+      <p class="art-foot"><span class="art-dot" aria-hidden="true"></span>Offline-ready attendance at your school</p>
     </section>
 
-    <section class="login-panel">
+    <section class="login-panel" aria-labelledby="loginTitle">
       <div class="login-panel-inner">
-        <div class="mobile-brand brand-lockup">
-          <div class="brand-mark" aria-hidden="true">A</div>
-          <div><strong>School Attendance</strong><span>Attendance Management Platform</span></div>
-        </div>
-        <div class="eyebrow muted">WELCOME BACK</div>
-        <h2>Sign in to continue</h2>
-        <p class="login-subtitle">Choose your account type and enter your credentials.</p>
+        <header class="login-header">
+          <h1 id="loginTitle">Sign in to continue</h1>
+          <p class="login-subtitle">Choose your account type.</p>
+        </header>
 
-        <div class="login-mode" role="tablist" aria-label="Account type">
-          <button type="button" class="mode-tab active" id="schoolMode" role="tab" aria-selected="true">School account</button>
-          <button type="button" class="mode-tab" id="studentMode" role="tab" aria-selected="false">Student account</button>
-          <button type="button" class="mode-tab" id="platformMode" role="tab" aria-selected="false">Platform admin</button>
+        <div class="login-mode" role="group" aria-label="Account type">
+          <button type="button" class="mode-tab active" id="schoolMode" aria-pressed="true"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-7h6v7M9 10h.01M15 10h.01"/></svg><span>Staff &amp; guardians</span></button>
+          <button type="button" class="mode-tab" id="studentMode" aria-pressed="false"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 9 10-5 10 5-10 5-10-5Z"/><path d="M6 11.5V17c3.6 2.9 8.4 2.9 12 0v-5.5M22 9v7"/></svg><span>Students</span></button>
         </div>
-        <p class="login-subtitle" id="accountTypeHint">School account includes administrators, teachers, Gate Keepers, and approved Parent/Guardian accounts.</p>
+        <p class="login-subtitle" id="accountTypeHint">For school staff and approved parents or guardians.</p>
 
-        <form id="loginForm" novalidate>
+        <form id="loginForm" method="post" action="/api/auth/school/login" novalidate>
           <div class="field-group" id="schoolCodeGroup">
-            <label for="schoolCode">School code</label>
-            <input id="schoolCode" name="schoolCode" autocomplete="organization" placeholder="e.g. YOUR-SCHOOL-CODE" required>
+            <label for="schoolCode"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v3M17 21h4M14 21v-2"/></svg><span>School code</span></label>
+            <input id="schoolCode" name="schoolCode" autocomplete="organization" placeholder="e.g. SCHOOL01" aria-describedby="schoolCodeHint" required>
+            <small id="schoolCodeHint" class="school-code-hint">Enter your school code even when your browser fills in your password.</small>
           </div>
           <div class="field-group">
-            <label for="username" id="usernameLabel">Username</label>
-            <input id="username" name="username" autocomplete="username" placeholder="Enter your username or Student ID" required>
+            <label for="username" id="usernameLabel"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span>Username</span></label>
+            <input id="username" name="username" autocomplete="username" placeholder="Enter your username" required>
           </div>
           <div class="field-group">
-            <div class="field-label-row"><label for="password">Password</label></div>
+            <div class="field-label-row"><label for="password"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Password</span></label></div>
             <div class="password-input-wrap">
               <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
               <button
@@ -114,19 +126,59 @@
               </button>
             </div>
           </div>
-          <button class="primary-button full-button" id="signInButton" type="submit">
-            <span>Sign in</span><span aria-hidden="true">→</span>
+          <div class="field-group" id="loginFactorGroup" hidden>
+            <label for="loginFactor">Authenticator or recovery code</label>
+            <input id="loginFactor" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="32">
+          </div>
+          <button class="primary-button full-button" id="signInButton" type="submit" disabled>
+            <span class="sign-in-caption">Sign in</span><span class="sign-in-arrow" aria-hidden="true"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></span>
           </button>
-          <p class="form-feedback" id="loginFeedback" role="status" aria-live="polite"></p>
+          <p class="form-feedback" id="loginFeedback" role="status" aria-live="polite">Preparing secure sign-in…</p>
+          <noscript><p class="form-feedback error" role="alert">JavaScript is required for secure sign-in. Enable JavaScript and reload the page.</p></noscript>
         </form>
-        <p class="login-note"><a href="/parent-register.html">New parent? Register your account here.</a></p>
-        <div class="login-note"><span class="lock-icon">▣</span> Your account is protected by school-specific access controls.</div>
+
+        <div class="login-assistance" role="group" aria-label="Account assistance">
+          <div class="login-assistance-grid">
+            <div class="login-assistance-item" id="schoolAdminRecoveryLink">
+              <button type="button" class="recovery-text-button login-assistance-action" id="openSchoolAdminRecovery"><span>Recover school admin access</span> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+            </div>
+            <div class="login-assistance-item" id="parentRegistrationLink">
+              <a class="login-assistance-action" href="/parent-register.html"><span>Create parent account</span> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+            </div>
+            <div class="login-assistance-item" id="firstPlatformSetupLink" hidden>
+              <a class="login-assistance-action" href="/platform-setup.html"><span>Create Super Admin account</span> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+            </div>
+          </div>
+          <form id="schoolAdminRecoveryForm" method="post" action="/api/auth/school/recover-admin" class="school-admin-recovery-form" hidden aria-labelledby="schoolAdminRecoveryTitle">
+            <h3 id="schoolAdminRecoveryTitle">School Admin password recovery</h3>
+            <p class="login-subtitle">Enter a one-time recovery code issued by your Super Admin, then choose a new password. The code is not a login password. A successful reset also removes a temporary account lock. Codes expire after 15 minutes and can be used once.</p>
+            <div class="field-group"><label for="recoverSchoolCode">School code</label><input id="recoverSchoolCode" maxlength="80" autocomplete="organization" required></div>
+            <div class="field-group"><label for="recoverUsername">School Admin username</label><input id="recoverUsername" maxlength="80" autocomplete="username" required></div>
+            <div class="field-group"><label for="recoverCode">Recovery code</label><input id="recoverCode" maxlength="32" autocomplete="one-time-code" placeholder="XXXXXX-XXXXXX-XXXXXX-XXXXXX" required></div>
+            <div class="field-group"><label for="recoverNewPassword">New password (12+ characters)</label><input id="recoverNewPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></div>
+            <div class="field-group"><label for="recoverConfirmPassword">Confirm new password</label><input id="recoverConfirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></div>
+            <button class="primary-button full-button" type="submit" id="recoverSubmit">Reset School Admin password</button>
+            <button class="recovery-text-button" type="button" id="cancelSchoolAdminRecovery">Back to sign in</button>
+            <p class="form-feedback" id="recoveryFeedback" role="status" aria-live="polite"></p>
+          </form>
+          <button type="button" class="login-assistance-action" id="platformMode" aria-pressed="false"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 22h8M12 18v4"/></svg><span>Super Admin sign-in</span></button>
+          <p class="login-security-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            <span>Secure school access · <a href="/privacy-notice.html">Data Privacy Notice (RA 10173)</a></span>
+          </p>
+        </div>
+        <div class="attendigo-install-strip" data-attendigo-install-container><a class="attendigo-install-link attendigo-install-cta" data-attendigo-install href="/install.html" target="_blank" rel="noopener" aria-haspopup="dialog"><svg class="install-robot" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 10V5" stroke="#b5def8" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="5" r="3" fill="#f6b641"/><rect x="9" y="12" width="46" height="33" rx="13" fill="#e2f3ff" stroke="#b5def8" stroke-width="2"/><rect x="15" y="18" width="34" height="20" rx="8" fill="#15334b"/><circle cx="24" cy="26" r="3" fill="#5df2ff"/><circle cx="40" cy="26" r="3" fill="#5df2ff"/><path d="M28 32q4 4 8 0" fill="none" stroke="#5df2ff" stroke-width="2" stroke-linecap="round"/><rect x="21" y="46" width="22" height="14" rx="5" fill="#e2f3ff"/><path d="M25 51l7 2 7-2v5l-7 2-7-2z" fill="#1b88cb"/><path class="install-robot-arm" d="M45 50l9-7 4-8" fill="none" stroke="#b5def8" stroke-width="5" stroke-linecap="round"/><path d="M19 50l-8 4" stroke="#b5def8" stroke-width="5" stroke-linecap="round"/></svg><span class="install-cta-copy"><span>Install Attendigo</span><small data-install-caption>Open directly from your Home Screen</small></span><svg class="install-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></a><p class="install-inline-status" data-install-status role="status" hidden></p></div>
       </div>
-      <footer class="login-footer">School Attendance Platform · Local school server</footer>
     </section>
   </main>
+  <script src="/offline-dashboard-policy.js?v=1" defer></script>
+  <script src="/offline-lease-crypto.js?v=1" defer></script>
+  <script src="/offline-authorization-store.js?v=2" defer></script>
+  <script src="/offline-snapshot-store.js?v=1" defer></script>
+  <script src="/offline-provisioning.js?v=2" defer></script>
+  <script src="/offline-lifecycle.js?v=12" defer></script>
   <script src="/login-routing.js" defer></script>
-  <script src="/portal-login.js" defer></script>
+  <script src="/portal-login.js?v=21" defer></script>
   <script>
     (() => {
       const passwordInput = document.getElementById('password');
@@ -161,5 +213,17 @@
       });
     })();
   </script>
+<dialog id="attendigoInstallDialog" class="attendigo-install-dialog" aria-labelledby="attendigoInstallTitle"><div class="install-dialog-top"><button type="button" data-install-close class="install-close" aria-label="Close installation guide" autofocus>✕ Close</button></div><div class="install-card"><div class="install-brand-head"><img class="install-brand-logo" src="/assets/attendigo-official-lockup.svg?v=5" alt="Attendigo" width="1769" height="496"><h2 class="install-dialog-title" id="attendigoInstallTitle">Install Attendigo</h2><div class="install-robot-hero"><svg class="install-robot" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 10V5" stroke="#b5def8" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="5" r="3" fill="#f6b641"/><rect x="9" y="12" width="46" height="33" rx="13" fill="#e2f3ff" stroke="#b5def8" stroke-width="2"/><rect x="15" y="18" width="34" height="20" rx="8" fill="#15334b"/><circle cx="24" cy="26" r="3" fill="#5df2ff"/><circle cx="40" cy="26" r="3" fill="#5df2ff"/><path d="M28 32q4 4 8 0" fill="none" stroke="#5df2ff" stroke-width="2" stroke-linecap="round"/><rect x="21" y="46" width="22" height="14" rx="5" fill="#e2f3ff"/><path d="M25 51l7 2 7-2v5l-7 2-7-2z" fill="#1b88cb"/><path class="install-robot-arm" d="M45 50l9-7 4-8" fill="none" stroke="#b5def8" stroke-width="5" stroke-linecap="round"/><path d="M19 50l-8 4" stroke="#b5def8" stroke-width="5" stroke-linecap="round"/></svg></div></div><p class="intro">Open the school app directly from your phone. No app store needed. / Buksan ang app mula sa Home Screen.</p>
+<button type="button" id="installAction" hidden>Install Attendigo now</button>
+<section id="installDone" hidden><h2>You're using Attendigo as an app</h2><p>Open Attendigo from your Home Screen. / Buksan ang Attendigo sa Home Screen.</p></section>
+<section id="guide-ios" hidden><h2>iPhone or iPad</h2><p class="guide-note">Follow these illustrated steps. / Sundin ang mga larawan.</p><div class="install-walkthrough" data-install-walkthrough aria-label="iPhone or iPad illustrated installation guide"><div class="walk-controls" hidden><button type="button" data-walk-play>▶ Watch walkthrough / Panoorin</button><div class="walk-navigation"><button type="button" data-walk-prev aria-label="Previous step">‹ Back</button><span data-walk-count aria-live="polite">1 / 4</span><button type="button" data-walk-next aria-label="Next step">Next ›</button></div></div><ol class="walk-steps"><li data-walk-step><div class="walk-heading"><span class="walk-number">1</span><strong>Open Safari</strong></div><div class="install-scene" aria-hidden="true"><div class="scene-bar"><span>Safari</span><span>•••</span></div><div class="scene-content"><div class="scene-address">attendigo.tech</div><div class="scene-app"><img src="/assets/attendigo-icon-192.png?v=3" width="36" height="36" alt=""><strong>Attendigo</strong></div><div class="scene-line"></div></div></div><p>Buksan ang Safari at pumunta sa attendigo.tech.</p></li><li data-walk-step><div class="walk-heading"><span class="walk-number">2</span><strong>Tap Share</strong></div><div class="install-scene" aria-hidden="true"><div class="scene-bar"><span>Safari</span><span>•••</span></div><div class="scene-content"><div class="scene-app"><img src="/assets/attendigo-icon-192.png?v=3" width="36" height="36" alt=""><strong>Attendigo</strong></div><div class="scene-toolbar"><span class="scene-highlight"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg> Share</span></div></div></div><p>Pindutin ang Share (kahon na may pataas na arrow).</p></li><li data-walk-step><div class="walk-heading"><span class="walk-number">3</span><strong>Add to Home Screen</strong></div><div class="install-scene" aria-hidden="true"><div class="scene-bar"><span>Share</span><span>•••</span></div><div class="scene-content"><div class="scene-menu">Copy link</div><span class="scene-highlight">＋ Add to Home Screen</span><div class="scene-menu">More actions…</div></div></div><p>Piliin ang Add to Home Screen. I-on ang Open as Web App kung nakikita ito.</p></li><li data-walk-step><div class="walk-heading"><span class="walk-number">4</span><strong>Tap Add, then open Attendigo</strong></div><div class="install-scene" aria-hidden="true"><div class="scene-bar"><span>Add to Home Screen</span><span>•••</span></div><div class="scene-content"><div class="scene-app"><img src="/assets/attendigo-icon-192.png?v=3" width="36" height="36" alt=""><strong>Attendigo</strong></div><span class="scene-highlight">Add</span><div class="scene-home"><img src="/assets/attendigo-icon-192.png?v=3" width="36" height="36" alt=""><b>Attendigo</b></div></div></div><p>Pindutin ang Add, pagkatapos ay buksan ang Attendigo icon sa Home Screen.</p></li></ol><small>Illustration only — browser menus may look slightly different. / Halimbawa lamang ang mga larawan.</small></div></section>
+<section id="guide-android" hidden><h2>Android phone or tablet</h2><p class="guide-note">Follow these illustrated steps. / Sundin ang mga larawan.</p><div class="install-walkthrough" data-install-walkthrough aria-label="Android phone or tablet illustrated installation guide"><div class="walk-controls" hidden><button type="button" data-walk-play>▶ Watch walkthrough / Panoorin</button><div class="walk-navigation"><button type="button" data-walk-prev aria-label="Previous step">‹ Back</button><span data-walk-count aria-live="polite">1 / 4</span><button type="button" data-walk-next aria-label="Next step">Next ›</button></div></div><ol class="walk-steps"><li data-walk-step><div class="walk-heading"><span class="walk-number">1</span><strong>Open Chrome</strong></div><div class="install-scene" aria-hidden="true"><div class="scene-bar"><span>Chrome</span><span>•••</span></div><div class="scene-content"><div class="scene-address">attendigo.tech</div><div class="scene-app"><img src="/assets/attendigo-icon-192.png?v=3" width="36" height="36" alt=""><strong>Attendigo</strong></div><div class="scene-line"></div></div></div><p>Buksan ang Chrome at pumunta sa attendigo.tech.</p></li><li data-walk-step><div class="walk-heading"><span class="walk-number">2</span><strong>Tap Install Attendigo</strong></div><div class="install-scene" aria-hidden="true"><div class="scene-bar"><span>Chrome</span><span>•••</span></div><div class="scene-content"><div class="scene-app"><img src="/assets/attendigo-icon-192.png?v=3" width="36" height="36" alt=""><strong>Attendigo</strong></div><span class="scene-highlight">↓ Install Attendigo</span><div class="scene-toolbar">or Chrome menu ⋮</div></div></div><p>Pindutin ang Install Attendigo. Kung wala, buksan ang menu na may tatlong tuldok.</p></li><li data-walk-step><div class="walk-heading"><span class="walk-number">3</span><strong>Confirm installation</strong></div><div class="install-scene" aria-hidden="true"><div class="scene-bar"><span>Install app</span><span>•••</span></div><div class="scene-content"><div class="scene-app"><img src="/assets/attendigo-icon-192.png?v=3" width="36" height="36" alt=""><strong>Attendigo</strong></div><div class="scene-toolbar">Cancel <span class="scene-highlight">Install</span></div></div></div><p>Piliin ang Install app (o Add to Home screen) at kumpirmahin ang Install.</p></li><li data-walk-step><div class="walk-heading"><span class="walk-number">4</span><strong>Open the new app</strong></div><div class="install-scene" aria-hidden="true"><div class="scene-bar"><span>Home Screen</span><span>•••</span></div><div class="scene-content"><div class="scene-home"><img src="/assets/attendigo-icon-192.png?v=3" width="36" height="36" alt=""><b>Attendigo</b></div></div></div><p>Buksan ang Attendigo icon sa Home Screen o apps list.</p></li></ol><small>Illustration only — browser menus may look slightly different. / Halimbawa lamang ang mga larawan.</small></div></section>
+<section id="guide-other" hidden><h2>Install from your browser</h2><p>Use the Install Attendigo button if available, or look for Install app in your browser's menu or address bar. / Hanapin ang Install app sa browser.</p></section>
+<section id="guide-embedded" hidden><h2>Open in your phone's browser</h2><div class="install-scene" aria-hidden="true"><div class="scene-bar"><span>Messenger / Facebook</span><span>•••</span></div><div class="scene-content"><div class="scene-menu">⋯ Menu</div><span class="scene-highlight">Open in browser</span></div></div><p>Tap the menu and choose Open in browser, or copy the link below. / Buksan sa Safari o Chrome.</p></section>
+<details class="install-share"><summary>Share installation link / Ibahagi</summary><label for="installUrl">Installation link</label><input id="installUrl" readonly type="url"><button type="button" id="installCopy">Copy installation link / Kopyahin</button></details>
+<p id="installStatus" role="status" aria-live="polite"></p>
+<p class="tip"><strong>Parents / Magulang:</strong> After opening the installed app, sign in and tap Activate phone alerts in the Parent Portal. Notifications need your permission and a supported device.</p>
+<button type="button" class="continue" data-install-close>Close</button><small>Installation is optional. You can always use Attendigo in your browser.</small>
+</div></dialog><script src="/attendigo-install-walkthrough.js?v=2" defer></script>
 </body>
 </html>

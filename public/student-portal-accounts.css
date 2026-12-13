@@ -1,0 +1,229 @@
+/* Attendigo Student Portal Accounts: focused, responsive, role-aware workspace. */
+#studentAccountsView{min-width:0}
+#studentAccountsView .sap-workspace{display:grid;gap:17px}
+#studentAccountsView .sap-topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+#studentAccountsView h3{font-size:17px;letter-spacing:-.02em;margin:0;color:var(--ink,#20354f)}
+#studentAccountsView p{line-height:1.5}
+#studentAccountsView .sap-topbar p,#studentAccountsView .sap-card-head p{font-size:var(--type-secondary);color:var(--muted,#687d90);margin:5px 0 0}
+#studentAccountsView .sap-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+#studentAccountsView .sap-metric{padding:18px;background:var(--card,#fff);border:1px solid var(--line,#e1e8f1);border-radius:14px;box-shadow:0 4px 17px #10284d08;display:grid;gap:10px}
+#studentAccountsView .sap-metric span{font-size:var(--type-secondary);color:var(--muted,#61738a)}
+#studentAccountsView .sap-metric strong{font-size:29px;line-height:1;letter-spacing:-.035em;color:var(--ink,#1f3655)}
+#studentAccountsView .sap-directory-card,#studentAccountsView .sap-requests-card{padding:20px;border-radius:17px;min-width:0}
+#studentAccountsView .sap-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+#studentAccountsView .sap-filterbar{display:flex;gap:8px;flex-wrap:wrap;flex:1;justify-content:flex-end}
+#studentAccountsView .sap-filterbar input,#studentAccountsView .sap-filterbar select{min-height:39px;padding:9px 12px;font-size:var(--type-table);border-radius:10px;border:1px solid #cddbec;background:var(--card,#fff);color:var(--ink,#1f3655)}
+#studentAccountsView .sap-filterbar input{width:min(280px,100%)}
+#studentAccountsView .sap-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+#studentAccountsView .sap-bulk-toolbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;border:1px solid #d6e5fc;background:#edf4ff;padding:11px 14px;border-radius:12px;margin:0 0 13px;color:#28456f;font-size:var(--type-table)}
+#studentAccountsView .sap-bulk-toolbar[hidden]{display:none!important}
+#studentAccountsView .sap-bulk-toolbar label{display:flex;align-items:center;gap:6px}
+#studentAccountsView .sap-bulk-toolbar input{width:16px;height:16px}
+#studentAccountsView .sap-bulk-toolbar button{margin-left:auto}
+#studentAccountsView .sap-table-scroll{width:100%;max-height:540px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;border:1px solid #e3eaf4;border-radius:12px}
+#studentAccountsView .sap-table{width:100%;border-collapse:separate;border-spacing:0;min-width:610px;white-space:normal}
+#studentAccountsView .sap-table th{position:sticky;top:0;z-index:1;background:#f0f5fc;color:#546881;font-size:var(--type-table);text-transform:uppercase;letter-spacing:.04em;font-weight:750;padding:13px 12px;border-bottom:1px solid #dfe7f1}
+#studentAccountsView .sap-table td{padding:13px 12px;vertical-align:middle;border-bottom:1px solid #ecf0f5;font-size:var(--type-table);color:var(--ink,#20354f)}
+#studentAccountsView .sap-table tr:last-child td{border-bottom:0}
+#studentAccountsView .sap-table tbody tr:hover{background:#f7fbff}
+#studentAccountsView .sap-student-id{color:#75879f;font-size:var(--type-secondary);display:block;margin-top:4px}
+#studentAccountsView .sap-student-name{font-weight:700}
+#studentAccountsView .sap-chip{display:inline-block;font-size:var(--type-secondary);font-weight:750;border-radius:99px;padding:5px 9px;white-space:nowrap;background:#f0f2f6;color:#56667d}
+#studentAccountsView .sap-chip.active{background:#e1f7ed;color:#07834b}
+#studentAccountsView .sap-chip.pending{background:#fff4df;color:#99620b}
+#studentAccountsView .sap-chip.disabled{background:#feeae8;color:#a43b3b}
+#studentAccountsView .sap-cell-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#studentAccountsView .sap-action{border-radius:9px;border:1px solid #d0dff2;background:#fff;color:#2b5da0;padding:7px 11px;font-weight:700;font-size:var(--type-table);white-space:nowrap;cursor:pointer}
+#studentAccountsView .sap-action.primary{border-color:#225bb1;background:#225bb1;color:#fff}
+#studentAccountsView .sap-action.warn{border-color:#e7c5c4;color:#af4242}
+#studentAccountsView .sap-action:disabled{opacity:.48;cursor:not-allowed}
+#studentAccountsView .sap-action:focus-visible,#studentAccountsView input:focus-visible,#studentAccountsView select:focus-visible,#studentAccountsView textarea:focus-visible{outline:3px solid #28b8cc;outline-offset:2px}
+#studentAccountsView .sap-footnote{margin:11px 2px 0;font-size:var(--type-secondary);color:var(--muted,#667d93)}
+#studentAccountsView .sap-request-list{max-height:440px;overflow:auto;display:grid;gap:9px;overscroll-behavior:contain}
+#studentAccountsView .sap-request-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid #e0e8f2;background:var(--card,#fff);border-radius:12px;padding:12px 14px}
+#studentAccountsView .sap-request-info{min-width:160px;flex:1}
+#studentAccountsView .sap-request-info strong{font-size:13px}
+#studentAccountsView .sap-request-info p{font-size:var(--type-secondary);color:#73849b;margin:4px 0 0}
+#studentAccountsView .sap-request-note{font-size:var(--type-secondary);color:var(--ink,#31465f);min-width:100px}
+#studentAccountsView .sap-request-buttons{display:flex;gap:7px;flex-wrap:wrap}
+#studentAccountsView .sap-privacy-note{margin:0;font-size:var(--type-secondary);color:var(--muted,#657b94)}
+#studentAccountsView .sap-empty{padding:24px;text-align:center;color:var(--muted,#73849b);font-size:13px}
+#studentAccountsView .sap-modal{width:min(600px,calc(100% - 24px));max-height:min(90vh,820px);overflow:auto}
+#studentAccountsView .sap-modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:16px}
+#studentAccountsView .sap-modal-head h3{font-size:19px}
+#studentAccountsView .sap-modal-head p{color:var(--muted,#677f96);font-size:var(--type-secondary);margin:5px 0 0}
+#studentAccountsView .sap-modal textarea{display:block;box-sizing:border-box;width:100%;padding:12px;font:inherit;border:1px solid #ccdaeb;border-radius:10px;background:#fff;color:#21344e}
+#studentAccountsView .sap-secret-text{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:var(--type-secondary);line-height:1.7;white-space:pre;overflow:auto}
+#studentAccountsView .sap-secret-label{font-size:var(--type-table);font-weight:750;display:block;margin-bottom:8px}
+@media(max-width:900px){#studentAccountsView .sap-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){
+ #studentAccountsView .sap-workspace{gap:12px}
+ #studentAccountsView .sap-metric{padding:14px}
+ #studentAccountsView .sap-metric strong{font-size:25px}
+ #studentAccountsView .sap-directory-card,#studentAccountsView .sap-requests-card{padding:12px}
+ #studentAccountsView .sap-filterbar{justify-content:stretch;width:100%}
+ #studentAccountsView .sap-filterbar input{flex:1;min-width:175px}
+ #studentAccountsView .sap-filterbar select{flex:1}
+ #studentAccountsView .sap-table-scroll{max-height:440px}
+ #studentAccountsView .sap-bulk-toolbar button{margin-left:0}
+}
+:is(body.dark-mode,body[data-theme=dark],html[data-theme=dark],html[data-ui-theme="dark"]) #studentAccountsView .sap-table th{background:#263c5c;color:#d2deee}
+:is(body.dark-mode,body[data-theme=dark],html[data-theme=dark],html[data-ui-theme="dark"]) #studentAccountsView .sap-table tbody tr:hover{background:#243b56}
+:is(body.dark-mode,body[data-theme=dark],html[data-theme=dark],html[data-ui-theme="dark"]) #studentAccountsView .sap-bulk-toolbar{background:#263a5c;color:#e3efff;border-color:#526c8c}
+:is(body.dark-mode,body[data-theme=dark],html[data-theme=dark],html[data-ui-theme="dark"]) #studentAccountsView .sap-action{background:#30486b;color:#eaf4ff;border-color:#58749e}
+
+/* Teachers can select learners to request access; only admins can issue credentials. */
+#studentAccountsView .sap-table input[data-sap-select],#studentAccountsView #sapSelectAll{width:19px;height:19px;accent-color:#1766c3;cursor:pointer}
+#studentAccountsView .sap-bulk-toolbar select{max-width:100%;min-height:40px;background:var(--card,#fff);color:var(--ink,#20354f);border:1px solid #cddbec;border-radius:10px;padding:7px 12px}
+#studentAccountsView .sap-bulk-toolbar button{min-height:40px}
+#studentAccountsView .sap-table td:first-child,#studentAccountsView .sap-table th:first-child{width:64px;text-align:center}
+
+/* Confidential login slip print layout. No credentials are stored in this stylesheet or page until issued. */
+#sapPrintSlips{display:none}
+@media print {
+ @page{size:A4 portrait;margin:18mm}
+ body.sap-print-mode{background:#fff!important;color:#14233a!important}
+ body.sap-print-mode> :not(#sapPrintSlips){display:none!important}
+ body.sap-print-mode #sapPrintSlips{display:block!important;position:static!important;background:#fff!important;color:#14233a!important}
+ body.sap-print-mode #sapPrintSlips .sap-print-slip{display:block;padding:14mm;border:2px solid #203c70;border-radius:10px;min-height:110mm;page-break-after:always;break-after:page;box-sizing:border-box}
+ body.sap-print-mode #sapPrintSlips .sap-print-slip:last-child{page-break-after:auto;break-after:auto}
+ body.sap-print-mode .sap-print-slip h2{margin:0 0 18px;font-size:23px;color:#1b2d56}
+ body.sap-print-mode .sap-print-slip p{font:15px/1.5 system-ui,sans-serif;margin:8px 0;overflow-wrap:anywhere;color:#15263d}
+ body.sap-print-mode .sap-print-slip strong{font-weight:750}
+ body.sap-print-mode .sap-print-slip .sap-print-warning{font-size:12px;font-weight:600;margin-top:22px;padding-top:10px;border-top:1px solid #9bb0cc}
+}
+
+/* Compact teacher request summary; consistent on mobile and dark-mode portals. */
+#studentAccountsView .sap-modal-head>div{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+#studentAccountsView .sap-modal-head #sapRequestClose,
+#studentAccountsView .sap-modal-head #sapReviewClose,
+#studentAccountsView .sap-modal-head #sapSecretClose{
+  flex:0 0 auto!important;width:max-content!important;min-width:78px!important;max-width:none!important;
+  white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;
+  writing-mode:horizontal-tb!important;padding:9px 14px!important;line-height:1.25!important
+}
+#studentAccountsView .sap-request-summary{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 12px;
+  padding:14px;border:1px solid var(--line,#dce6f1);border-radius:12px;
+  background:var(--card,#f5f8fc)
+}
+#studentAccountsView .sap-request-summary>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+#studentAccountsView .sap-request-summary span{font-size:11px;color:var(--muted,#61738a)}
+#studentAccountsView .sap-request-summary strong{font-size:13px;color:var(--ink,#20354f);overflow-wrap:anywhere}
+#studentAccountsView .sap-request-privacy{font-size:12px;color:var(--muted,#61738a);margin:0 0 14px}
+#studentAccountsView #sapReasonGroup[hidden]{display:none!important}
+#studentAccountsView #sapReasonGroup small{display:block;margin-top:6px;color:var(--muted,#61738a)}
+body.dark-mode #studentAccountsView .sap-request-summary,
+body[data-theme=dark] #studentAccountsView .sap-request-summary{background:#243952;border-color:#52667f}
+body.dark-mode #studentAccountsView .sap-request-summary strong,
+body[data-theme=dark] #studentAccountsView .sap-request-summary strong{color:#ecf5ff}
+body.dark-mode #studentAccountsView .sap-modal textarea,
+body[data-theme=dark] #studentAccountsView .sap-modal textarea{background:#192b44;color:#ecf5ff;border-color:#58708d}
+@media(max-width:540px){
+ #studentAccountsView .sap-modal-head{gap:10px}
+ #studentAccountsView .sap-request-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #studentAccountsView .sap-modal-head h3{font-size:17px}
+}
+
+/* Reviewed teacher account requests are accessible in a collapsed history drawer. */
+#studentAccountsView .sap-request-history{margin-top:16px;border-top:1px solid var(--line,#d8e3ef);padding-top:10px;min-width:0}
+#studentAccountsView .sap-request-history[hidden]{display:none!important}
+#studentAccountsView .sap-request-history>summary{cursor:pointer;list-style:revert;padding:10px 4px;font-size:13px;font-weight:750;color:var(--ink,#20354f);border-radius:8px}
+#studentAccountsView .sap-request-history>summary:focus-visible{outline:2px solid var(--brand,#176ab1);outline-offset:3px}
+#studentAccountsView .sap-request-history[open]>summary{margin-bottom:8px}
+#studentAccountsView .sap-request-history .sap-request-list{max-height:320px}
+body.dark-mode #studentAccountsView .sap-request-history,
+body[data-theme="dark"] #studentAccountsView .sap-request-history,
+html[data-ui-theme="dark"] #studentAccountsView .sap-request-history{border-color:#4b617e}
+body.dark-mode #studentAccountsView .sap-request-history>summary,
+body[data-theme="dark"] #studentAccountsView .sap-request-history>summary,
+html[data-ui-theme="dark"] #studentAccountsView .sap-request-history>summary{color:#ecf5ff}
+
+
+/* Explicit Attendigo appearance control: dark mode does not depend on OS theme. */
+html[data-ui-theme="dark"] #studentAccountsView{
+  --sap-night-panel:#182b45;--sap-night-raised:#233b58;
+  --sap-night-border:#4c6787;--sap-night-text:#edf5ff;--sap-night-muted:#c0d0e7
+}
+html[data-ui-theme="dark"] #studentAccountsView :is(.sap-metric,.sap-directory-card,.sap-requests-card){
+  background:var(--sap-night-panel)!important;color:var(--sap-night-text)!important;
+  border-color:var(--sap-night-border)!important
+}
+html[data-ui-theme="dark"] #studentAccountsView :is(h3,.sap-metric strong,.sap-student-name,.sap-request-info strong){
+  color:var(--sap-night-text)!important
+}
+html[data-ui-theme="dark"] #studentAccountsView :is(.sap-metric span,.sap-card-head p,.sap-topbar p,.sap-footnote,.sap-privacy-note,.sap-student-id,.sap-request-info p,.sap-request-note){
+  color:var(--sap-night-muted)!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-table-scroll{
+  background:var(--sap-night-panel)!important;border-color:var(--sap-night-border)!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-table th{
+  background:#29425f!important;color:#e3efff!important;border-bottom-color:#536c89!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-table td{
+  background:#1b304c!important;color:#eaf3ff!important;border-bottom-color:#3e5877!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-table tbody tr:hover td{
+  background:#2a4465!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-bulk-toolbar{
+  background:#243b59!important;color:#eaf2ff!important;border-color:#557595!important
+}
+html[data-ui-theme="dark"] #studentAccountsView :is(.sap-filterbar input,.sap-filterbar select,.sap-bulk-toolbar select,.sap-modal textarea){
+  background:#213753!important;color:#f0f6ff!important;border-color:#6884a4!important;
+  color-scheme:dark
+}
+html[data-ui-theme="dark"] #studentAccountsView :is(.sap-filterbar input,.sap-modal textarea)::placeholder{
+  color:#b6cbe6!important;opacity:1
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-request-row{
+  background:#213751!important;color:#f0f6ff!important;border-color:#54708f!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-request-summary{
+  background:#243d59!important;color:#f2f7ff!important;border-color:#5e7b9d!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-request-summary strong{color:#edf5ff!important}
+html[data-ui-theme="dark"] #studentAccountsView .sap-request-history>summary{
+  color:#eef6ff!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-action:not(.primary){
+  background:#2c4767!important;color:#edf5ff!important;border-color:#6d8dad!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-action.primary{
+  background:#2868b8!important;color:#fff!important;border-color:#5d98df!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-action:hover:not(:disabled){
+  filter:brightness(1.14)
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-chip.active{
+  background:#124e3d!important;color:#bdf8de!important;border:1px solid #368563
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-chip.pending{
+  background:#5f431d!important;color:#ffe3ae!important;border:1px solid #97723e
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-chip.disabled{
+  background:#5b2f3c!important;color:#ffcbd5!important;border:1px solid #92596b
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-chip:not(.active):not(.pending):not(.disabled){
+  background:#29435f!important;color:#e6f0ff!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-modal{
+  background:#172942!important;color:#eef6ff!important;border:1px solid #546e8d!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-modal :is(h3,label,.sap-secret-label){
+  color:#edf5ff!important
+}
+html[data-ui-theme="dark"] #studentAccountsView .sap-action:focus-visible,
+html[data-ui-theme="dark"] #studentAccountsView :is(input,select,textarea,summary):focus-visible{
+  outline:3px solid #95c9ff!important;outline-offset:2px
+}
+#studentAccountsView .sap-table input[type="checkbox"],#studentAccountsView #sapSelectAll{
+  width:20px;height:20px;cursor:pointer;accent-color:#246dba
+}
+@media(max-width:600px){
+  #studentAccountsView .sap-table{min-width:580px}
+  #studentAccountsView .sap-bulk-toolbar{gap:10px}
+  #studentAccountsView .sap-request-row{align-items:flex-start}
+  #studentAccountsView .sap-request-info{min-width:0}
+}

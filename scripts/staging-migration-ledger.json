@@ -1,0 +1,71 @@
+{
+  "sourceDeploy": "dep-dcddsrgm7kps73bduki0",
+  "entries": [
+    {
+      "name": "079_missing_scan_department_logbook_review.sql",
+      "checksum": "15e352faedbb9e02ba954f7f1be46c4cdc421094f440828d6e81b6fb175d5f07",
+      "sourceBlob": "5f15dba0fb9e7e67b449db55e0af5ed20f76a229",
+      "currentMigration": "080_missing_scan_department_logbook_review.sql"
+    },
+    {
+      "name": "081_parent_subject_attendance_notifications.sql",
+      "checksum": "ce6e29d6d83487a35e2f8905fbc032180717b697241c86771de7b0d615d9457c",
+      "sourceBlob": "a365afc2f91ee40bc5b966911d67a6cb81da8ac3",
+      "currentMigration": "085_parent_subject_attendance_notifications.sql"
+    },
+    {
+      "name": "082_parent_department_optional.sql",
+      "checksum": "ee32f8c5c24931a599243fe0e58a2834ab40d41635f48744262cc23b424b56e9",
+      "sourceBlob": "07319ed7a4bba82be643ad5152060f43b3c719c2",
+      "currentMigration": "086_parent_department_optional.sql"
+    },
+    {
+      "name": "083_parent_web_push.sql",
+      "checksum": "b4aa1cbee07ee1e0bd4b39f1ce299467c9474bcb1df8c02c77d5e7dc93e501d7",
+      "sourceBlob": "5d24349b3a7d1685b9cc462ce20a1cbe04cdf9a0",
+      "currentMigration": "087_parent_web_push.sql"
+    },
+    {
+      "name": "106_offline_lunch_qr_attendance.sql",
+      "checksum": "0338228440ac63789679fe798aee8856ff54468bbcf463a943aec2ef9b96ce3d",
+      "sourceBlob": "14e61758486fb387b0c8a7bd28d5ffbba727ae4f",
+      "currentMigration": "122_comprehensive_refinement_offline_and_policy_guards.sql"
+    },
+    {
+      "name": "107_quickplay_live_games.sql",
+      "checksum": "4531527318f7841d75a7391a1dfa788642eda7c48c22b12d98a6e8641b3fa85d",
+      "sourceBlob": "940d3f198be229561a9b62d94010c14527b88d17",
+      "currentMigration": "110_quickplay_live_games.sql"
+    },
+    {
+      "name": "108_quickplay_quiz_battle.sql",
+      "checksum": "a959ad59d3ec3c526e114cf2f2548708ae8e77494ad27025d5435307fd2dbef5",
+      "sourceBlob": "e5b71407f2b2922c29a9e887cc78a306f80c5ce2",
+      "currentMigration": "111_quickplay_quiz_battle.sql"
+    },
+    {
+      "name": "109_quickplay_saved_quizzes.sql",
+      "checksum": "d6d9c3cc0b8917a1d1c0ad81cb58a1888e5cfe3ee7c2008e0b587dd7b9ec0414",
+      "sourceBlob": "8e52ee9fb6305ba96b26cfe7bdfab4fe7d5dd057",
+      "currentMigration": "112_quickplay_saved_quizzes.sql"
+    },
+    {
+      "name": "110_jhs_class_records.sql",
+      "checksum": "778b50cd022ee43235fc73228f72232d1ec560e3b159ecd8b8addf6da7a2eb70",
+      "sourceBlob": "d4b801d42a783036fc2088834f3d0a8c116d1df2",
+      "currentMigration": "118_jhs_class_records.sql"
+    },
+    {
+      "name": "111_sf9_comments_and_months.sql",
+      "checksum": "2e0e328ef38cfc6d779e275962855be9995e6f8170e88b869a79655e7891ec6a",
+      "sourceBlob": "e1d34baeabba948811a72337ae05a7143a6f58bf",
+      "currentMigration": "119_sf9_comments_and_months.sql"
+    },
+    {
+      "name": "112_sf9_parent_review.sql",
+      "checksum": "e942d6ab70b2e3dadd385f785bb52f0c94d6dd7a620c47d1becbb6cfc3d8842c",
+      "sourceBlob": "7154b0070aaca9a1a641e0be43e9d489ae72bafa",
+      "currentMigration": "120_sf9_parent_review.sql"
+    }
+  ]
+}

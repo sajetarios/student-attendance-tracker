@@ -1,53 +1,67 @@
-# Render Blueprint for Attendigo. Review plan names in the Render dashboard before the first sync.
-# Disks and background workers need a paid plan; the database below is created and wired automatically.
-databases:
-  - name: attendigo-db
-    plan: basic-256mb
-    databaseName: attendigo
-    user: attendigo
-
+# AttendiGo Render Blueprint (Infrastructure-as-Code reference)
+# Preserve Render Free / existing service topology unless paid upgrades are explicitly approved.
+# Never commit live secrets or database URLs; configure all sync:false secrets in Render dashboard.
 services:
   - type: web
     name: attendigo
     runtime: node
-    plan: starter
-    buildCommand: npm ci --omit=dev
-    startCommand: node server.js
-    healthCheckPath: /health
+    region: singapore
+    plan: free
+    branch: fix/render-login-landing
     autoDeploy: true
-    disk:
-      name: attendigo-files
-      mountPath: /var/data
-      sizeGB: 5
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
     envVars:
-      - key: NODE_VERSION
-        value: 22
       - key: NODE_ENV
         value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: attendigo-db
-          property: connectionString
-      - key: STORAGE_DIR
-        value: /var/data
-      - key: AUTH_SESSION_HOURS
-        value: 12
-
-  # SMS notifications. Remove this block if you do not use Semaphore SMS.
-  - type: worker
-    name: attendigo-sms-worker
-    runtime: node
-    plan: starter
-    buildCommand: npm ci --omit=dev
-    startCommand: node sms-worker.js
-    envVars:
-      - key: NODE_VERSION
-        value: 22
-      - key: DATABASE_URL
-        fromDatabase:
-          name: attendigo-db
-          property: connectionString
-      - key: SEMAPHORE_API_KEY
+      - key: TZ
+        value: Asia/Manila
+      - key: ATTENDIGO_PRIMARY_DATABASE
+        value: supabase
+      - key: SUPABASE_DATABASE_URL
         sync: false
-      - key: SEMAPHORE_SENDER_NAME
+      - key: ATTENDIGO_OFFLINE_SIGNING_KEY
+        sync: false
+      - key: ATTENDIGO_MFA_ENCRYPTION_KEY
+        sync: false
+      - key: ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: CLOUDFLARE_R2_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_R2_ACCESS_KEY_ID
+        sync: false
+      - key: CLOUDFLARE_R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: CLOUDFLARE_R2_BUCKET
+        sync: false
+
+  - type: web
+    name: attendigo-staging
+    runtime: node
+    region: singapore
+    plan: free
+    branch: staging/school-day-dry-run-20261120
+    autoDeploy: false
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Manila
+      - key: ATTENDIGO_PRIMARY_DATABASE
+        value: supabase
+      - key: SUPABASE_DATABASE_URL
+        sync: false
+      - key: ATTENDIGO_OFFLINE_SIGNING_KEY
+        sync: false
+      - key: ATTENDIGO_MFA_ENCRYPTION_KEY
         sync: false

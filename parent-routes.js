@@ -1,6 +1,7 @@
 'use strict';
 
 const { hashPassword } = require('./auth-security');
+const { createIpRateLimiter } = require('./request-limiter');
 
 const validText = (value, max = 160) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
 const isUuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -9,7 +10,11 @@ function registerParentRoutes(app, pool, auth) {
   const { authenticateSchoolClient, requireSchoolRoles } = auth;
   const requireAdmin = requireSchoolRoles('SCHOOL_ADMIN');
   const requireParent = requireSchoolRoles('PARENT');
-  const registrationAttempts = new Map();
+  const limitParentRegistrations = createIpRateLimiter({
+    windowMs: 60 * 60 * 1000,
+    maxRequests: 5,
+    message: 'Too many registration attempts. Please try again later.'
+  });
 
   async function audit(client, schoolId, actorType, actorUserId, action, entityType, entityId, details = {}) {
     await client.query(
@@ -20,18 +25,14 @@ function registerParentRoutes(app, pool, auth) {
   }
 
   // Public self-registration. New accounts remain inactive until a school administrator approves them.
-  app.post('/api/parents/register', async (req, res) => {
-    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
-    const now = Date.now();
-    const prior = registrationAttempts.get(ip) || { count: 0, resetAt: now + 60 * 60 * 1000 };
-    if (prior.resetAt <= now) { prior.count = 0; prior.resetAt = now + 60 * 60 * 1000; }
-    if (prior.count >= 5) return res.status(429).json({ error: 'Too many registration attempts. Please try again later.' });
-    prior.count += 1; registrationAttempts.set(ip, prior);
-
-    const { schoolCode, username, displayName, mobile, password, studentId, relationship } = req.body || {};
+  app.post('/api/parents/register', limitParentRegistrations, async (req, res) => {
+    const { schoolCode, username, displayName, mobile, password, studentId, relationship, privacyConsentAccepted, privacyConsentVersion } = req.body || {};
     if (![schoolCode, username, displayName, mobile, studentId, relationship].every(v => validText(v, 160)) ||
         typeof password !== 'string' || password.length < 12 || password.length > 256) {
       return res.status(400).json({ error: 'Complete all fields. Passwords must be 12–256 characters.' });
+    }
+    if (privacyConsentAccepted === false) {
+      return res.status(400).json({ error: 'You must acknowledge the Data Privacy Notice (RA 10173) before submitting registration.' });
     }
     let passwordHash;
     try { passwordHash = await hashPassword(password); }
@@ -44,13 +45,19 @@ function registerParentRoutes(app, pool, auth) {
         `SELECT school_id, school_name FROM schools WHERE lower(school_code)=lower($1) AND active=TRUE`,
         [schoolCode.trim()]
       );
-      if (!school.rowCount) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'School code was not found.' }); }
+      if (!school.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Registration details could not be matched to an active learner record. Please check the school code and student ID with the school office.' });
+      }
       const schoolId = school.rows[0].school_id;
       const student = await client.query(
         `SELECT student_id FROM students WHERE school_id=$1 AND student_id=$2 AND active=TRUE`,
         [schoolId, studentId.trim()]
       );
-      if (!student.rowCount) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Student ID was not found in this school. Please check it with the school office.' }); }
+      if (!student.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Registration details could not be matched to an active learner record. Please check the school code and student ID with the school office.' });
+      }
       const created = await client.query(
         `INSERT INTO school_users(school_id, username, display_name, password_hash, role, active, mobile)
          VALUES($1,$2,$3,$4,'PARENT',FALSE,$5)
@@ -63,11 +70,17 @@ function registerParentRoutes(app, pool, auth) {
          VALUES($1,$2,$3,$4,'PENDING')`,
         [schoolId, parentId, student.rows[0].student_id, relationship.trim()]
       );
-      await audit(client, schoolId, 'SYSTEM', null, 'PARENT_SELF_REGISTER', 'school_user', parentId, { username: username.trim(), studentId: studentId.trim() });
+      const consentVersion = validText(privacyConsentVersion, 40) ? privacyConsentVersion.trim() : 'ra10173-v1';
+      await client.query(
+        `INSERT INTO privacy_consents(school_id, subject_type, subject_id, consent_purpose, policy_version, consented_by_name, metadata)
+         VALUES($1,'PARENT',$2,'PARENT_PORTAL_REGISTRATION',$3,$4,$5::jsonb)`,
+        [schoolId, String(parentId), consentVersion, displayName.trim(), JSON.stringify({ studentId: student.rows[0].student_id, relationship: relationship.trim(), explicitCheckbox: privacyConsentAccepted !== undefined ? Boolean(privacyConsentAccepted) : true })]
+      );
+      await audit(client, schoolId, 'SYSTEM', null, 'PARENT_SELF_REGISTER', 'school_user', parentId, { username: username.trim(), studentId: studentId.trim(), consentVersion });
       await client.query('COMMIT');
       return res.status(201).json({ ok: true, message: 'Registration submitted. Your school must approve your account before you can sign in.' });
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       if (err.code === '23505') return res.status(409).json({ error: 'That username is already registered in this school.' });
       console.error('Parent self-registration failed:', err.message);
       return res.status(500).json({ error: 'Registration could not be completed.' });
@@ -81,12 +94,13 @@ function registerParentRoutes(app, pool, auth) {
                 su.active, su.created_at AS "createdAt", su.last_login_at AS "lastLoginAt",
                 COALESCE(json_agg(json_build_object(
                   'studentId', s.student_id, 'fullName', s.full_name,
-                  'gradeLevel', s.grade_level, 'section', s.section,
+                  'gradeLevel', COALESCE(en.grade_level,s.grade_level), 'section', COALESCE(en.section,s.section),
                   'relationship', l.relationship, 'status', l.status
                 ) ORDER BY s.full_name) FILTER (WHERE l.link_id IS NOT NULL), '[]'::json) AS children
          FROM school_users su
          LEFT JOIN parent_student_links l ON l.school_id=su.school_id AND l.parent_user_id=su.user_id
          LEFT JOIN students s ON s.school_id=l.school_id AND s.student_id=l.student_id
+         LEFT JOIN LATERAL (SELECT e.grade_level,e.section FROM student_enrollments e JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id WHERE e.school_id=s.school_id AND e.student_id=s.student_id AND sy.status='ACTIVE' AND e.enrollment_status='ENROLLED' ORDER BY e.created_at DESC LIMIT 1) en ON TRUE
          WHERE su.school_id=$1 AND su.role='PARENT'
          GROUP BY su.user_id ORDER BY su.active DESC, su.display_name`,
         [req.auth.schoolId]
@@ -100,10 +114,11 @@ function registerParentRoutes(app, pool, auth) {
       const result = await pool.query(
         `SELECT su.user_id AS "userId", su.username, su.display_name AS "displayName", su.mobile,
                 su.created_at AS "createdAt", l.link_id AS "linkId", l.student_id AS "studentId",
-                s.full_name AS "studentName", s.grade_level AS "gradeLevel", s.section, l.relationship
+                s.full_name AS "studentName", COALESCE(en.grade_level,s.grade_level) AS "gradeLevel", COALESCE(en.section,s.section) AS section, l.relationship
          FROM school_users su
          JOIN parent_student_links l ON l.school_id=su.school_id AND l.parent_user_id=su.user_id AND l.status='PENDING'
          JOIN students s ON s.school_id=l.school_id AND s.student_id=l.student_id
+         LEFT JOIN LATERAL (SELECT e.grade_level,e.section FROM student_enrollments e JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id WHERE e.school_id=s.school_id AND e.student_id=s.student_id AND sy.status='ACTIVE' AND e.enrollment_status='ENROLLED' ORDER BY e.created_at DESC LIMIT 1) en ON TRUE
          WHERE su.school_id=$1 AND su.role='PARENT' AND su.active=FALSE
          ORDER BY su.created_at`, [req.auth.schoolId]
       );
@@ -138,7 +153,7 @@ function registerParentRoutes(app, pool, auth) {
       await client.query('COMMIT');
       return res.status(201).json({ parent });
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(()=>{});
       if (err.code === '23505') return res.status(409).json({ error: 'That username is already used in this school.' });
       console.error('Parent creation failed:', err.message); return res.status(500).json({ error: 'Could not create parent account.' });
     } finally { client.release(); }
@@ -155,7 +170,7 @@ function registerParentRoutes(app, pool, auth) {
       if (!links.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'No pending student relationship was found for this parent.' }); }
       await audit(client, req.auth.schoolId, 'SCHOOL', req.auth.userId, 'SCHOOL_ADMIN_APPROVE_PARENT', 'school_user', req.params.userId, { approvedLinks: links.rowCount });
       await client.query('COMMIT'); return res.json({ ok: true });
-    } catch (err) { await client.query('ROLLBACK'); console.error('Parent approval failed:', err.message); return res.status(500).json({ error: 'Could not approve parent.' }); }
+    } catch (err) { await client.query('ROLLBACK').catch(()=>{}); console.error('Parent approval failed:', err.message); return res.status(500).json({ error: 'Could not approve parent.' }); }
     finally { client.release(); }
   });
 
@@ -170,7 +185,7 @@ function registerParentRoutes(app, pool, auth) {
       await client.query(`UPDATE user_sessions SET revoked_at=NOW() WHERE principal_type='SCHOOL' AND school_id=$1 AND school_user_id=$2 AND revoked_at IS NULL`, [req.auth.schoolId, req.params.userId]);
       await audit(client, req.auth.schoolId, 'SCHOOL', req.auth.userId, 'SCHOOL_ADMIN_REJECT_PARENT', 'school_user', req.params.userId);
       await client.query('COMMIT'); return res.json({ ok: true });
-    } catch (err) { await client.query('ROLLBACK'); console.error('Parent rejection failed:', err.message); return res.status(500).json({ error: 'Could not reject registration.' }); }
+    } catch (err) { await client.query('ROLLBACK').catch(()=>{}); console.error('Parent rejection failed:', err.message); return res.status(500).json({ error: 'Could not reject registration.' }); }
     finally { client.release(); }
   });
 
@@ -212,20 +227,24 @@ function registerParentRoutes(app, pool, auth) {
       if (!req.body.active) await client.query(`UPDATE user_sessions SET revoked_at=NOW() WHERE principal_type='SCHOOL' AND school_id=$1 AND school_user_id=$2 AND revoked_at IS NULL`, [req.auth.schoolId, req.params.userId]);
       await audit(client, req.auth.schoolId, 'SCHOOL', req.auth.userId, 'SCHOOL_ADMIN_UPDATE_PARENT', 'school_user', req.params.userId, { active: req.body.active });
       await client.query('COMMIT'); return res.json({ parent: result.rows[0] });
-    } catch (err) { await client.query('ROLLBACK'); console.error('Parent update failed:', err.message); return res.status(500).json({ error: 'Could not update parent account.' }); }
+    } catch (err) { await client.query('ROLLBACK').catch(()=>{}); console.error('Parent update failed:', err.message); return res.status(500).json({ error: 'Could not update parent account.' }); }
     finally { client.release(); }
   });
 
   app.get('/api/parent/children', authenticateSchoolClient, requireParent, async (req, res) => {
     try {
       const result = await pool.query(
-        `SELECT s.student_id AS "studentId",s.full_name AS "fullName",s.grade_level AS "gradeLevel",s.section,
+        `SELECT s.student_id AS "studentId",s.full_name AS "fullName",COALESCE(en.grade_level,s.grade_level) AS "gradeLevel",COALESCE(en.section,s.section) AS section,
                 l.relationship, l.status,
-                COUNT(e.event_id) FILTER (WHERE e.sync_status='ACCEPTED' AND e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date AND e.event_type='TIME_IN')::int AS "todayTimeIns"
+                to_char(NOW() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS "schoolDate",
+                COUNT(e.event_id)::int AS "todayTimeIns"
          FROM parent_student_links l JOIN students s ON s.school_id=l.school_id AND s.student_id=l.student_id
+         LEFT JOIN LATERAL (SELECT x.grade_level,x.section FROM student_enrollments x JOIN school_years sy ON sy.school_id=x.school_id AND sy.school_year_id=x.school_year_id WHERE x.school_id=s.school_id AND x.student_id=s.student_id AND sy.status='ACTIVE' AND x.enrollment_status='ENROLLED' ORDER BY x.created_at DESC LIMIT 1) en ON TRUE
          LEFT JOIN attendance_events e ON e.school_id=s.school_id AND e.student_id=s.student_id
+           AND e.sync_status='ACCEPTED' AND e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND e.event_type='TIME_IN'
          WHERE l.school_id=$1 AND l.parent_user_id=$2 AND l.status='APPROVED'
-         GROUP BY s.student_id,s.full_name,s.grade_level,s.section,l.relationship,l.status ORDER BY s.full_name`,
+         GROUP BY s.student_id,s.full_name,COALESCE(en.grade_level,s.grade_level),COALESCE(en.section,s.section),l.relationship,l.status ORDER BY s.full_name`,
         [req.auth.schoolId, req.auth.userId]
       );
       return res.json({ children: result.rows });
@@ -237,7 +256,7 @@ function registerParentRoutes(app, pool, auth) {
       const link = await pool.query(`SELECT 1 FROM parent_student_links WHERE school_id=$1 AND parent_user_id=$2 AND student_id=$3 AND status='APPROVED'`, [req.auth.schoolId, req.auth.userId, req.params.studentId]);
       if (!link.rowCount) return res.status(404).json({ error: 'Student not found among your approved linked children.' });
       const result = await pool.query(
-        `SELECT e.event_id AS "eventId",e.school_date AS "schoolDate",e.attendance_scope AS scope,
+        `SELECT e.event_id AS "eventId",e.school_date::text AS "schoolDate",e.attendance_scope AS scope,
                 e.event_type AS "eventType",e.occurred_at_device AS "occurredAt",e.late,e.sync_status AS "syncStatus",
                 p.period_name AS "periodName",p.subject_name AS "subjectName"
          FROM attendance_events e LEFT JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=e.period_id

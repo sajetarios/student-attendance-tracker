@@ -1,0 +1,175 @@
+name: Node.js tests
+
+on:
+  workflow_call:
+  pull_request:
+    branches:
+      - fix/render-login-landing
+  push:
+    branches:
+      - fix/render-login-landing
+      - staging/school-day-dry-run-20261120
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: school_attendance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d school_attendance_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/school_attendance_test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check staff-lunch-routes.js
+          node --check staff-gate-dtr-routes.js
+          node --check notification-routes.js
+          node --check public/universal-notifications.js
+          node --check student-management-routes.js
+          node --check student-portal-account-routes.js
+          node --check public/student-portal-accounts.js
+          node --check public/admin-request-notifications.js
+          node --check public/guardian-ui.js
+          node --check public/portal.js
+          node --check public/classroom-toolkit.js
+          node --check public/academic-admin.js
+          node --check public/parent-admin.js
+          node --check public/app-dialog.js
+          node --check public/sw-refresh.js
+          node --check department-routes.js
+          node --check cloud-sync-routes.js
+          node --check sf2-routes.js
+      - name: Run test suite
+        id: unit_tests
+        # Keep the job red when npm test fails, but still exercise PostgreSQL
+        # migrations and integration scenarios to expose independent defects.
+        continue-on-error: true
+        run: npm test
+
+      - name: Validate complete PostgreSQL migration chain
+        run: npm run db:migrate
+      - name: Verify privileged authenticator enrollment, replay and recovery
+        run: node tests/privileged-mfa-postgres.cjs
+      - name: Verify operational monitoring, incident lifecycle and receipt preservation
+        run: node tests/system-reliability-postgres.cjs
+      - name: Verify JHS/SHS level isolation and tracks against temporary PostgreSQL
+        run: node tests/shs-grade-offerings-postgres.cjs
+      - name: Verify school deletion handles pilot reset archives and preserves other schools
+        run: node tests/platform-school-deletion-postgres.cjs
+      - name: Verify concurrent staff lunch QR and Gatekeeper DTR against PostgreSQL
+        run: node tests/department-lunch-delegation-postgres.cjs
+      - name: Verify signed offline lunch recovery, receipts and independent review
+        run: node tests/staff-lunch-offline-postgres.cjs
+      - name: Verify School Admin gate-to-DTR approval, audit and tenant isolation against PostgreSQL
+        run: node tests/gate-dtr-admin-review-postgres.cjs
+      - name: Verify notification event creation and idempotence against PostgreSQL
+        run: node tests/universal-notifications-postgres.cjs
+      - name: Verify mixed attendance cloud relay against isolated PostgreSQL
+        run: node tests/cloud-mixed-postgres.cjs
+      - name: Simulate encrypted database backup and restore on isolated PostgreSQL
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          docker exec -e PGPASSWORD=postgres "$PG_CONTAINER" pg_dump -U postgres -Fc --no-owner --no-acl school_attendance_test > "$work/source.dump"
+          node - "$work" <<'NODE'
+          const path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),fs=require('node:fs/promises');
+          const {encryptArchive,decryptArchive}=require('./scripts/verified-database-backup');
+          (async()=>{const p=process.argv[2],key=crypto.randomBytes(32),src=path.join(p,'source.dump'),enc=path.join(p,'encrypted.attbk'),out=path.join(p,'restored.dump');await encryptArchive(src,enc,key);await decryptArchive(enc,out,key);assert.deepEqual(crypto.createHash('sha256').update(await fs.readFile(src)).digest(),crypto.createHash('sha256').update(await fs.readFile(out)).digest());})().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+          docker exec -e PGPASSWORD=postgres "$PG_CONTAINER" createdb -U postgres school_attendance_restore_test
+          docker exec -i -e PGPASSWORD=postgres "$PG_CONTAINER" pg_restore -U postgres --no-owner --no-acl --exit-on-error -d school_attendance_restore_test < "$work/restored.dump"
+          query="SELECT (SELECT count(*) FROM schools),(SELECT count(*) FROM students),(SELECT count(*) FROM school_users),(SELECT count(*) FROM attendance_events),(SELECT count(*) FROM teacher_gate_events),(SELECT count(*) FROM staff_leave_requests),(SELECT count(*) FROM staff_official_business_requests),(SELECT count(*) FROM sf2_submissions),(SELECT count(*) FROM offline_sync_receipts),(SELECT count(*) FROM system_reliability_incidents),(SELECT count(*) FROM schema_migrations)"
+          source="$(docker exec -e PGPASSWORD=postgres "$PG_CONTAINER" psql -U postgres -d school_attendance_test -Atc "$query")"
+          restored="$(docker exec -e PGPASSWORD=postgres "$PG_CONTAINER" psql -U postgres -d school_attendance_restore_test -Atc "$query")"
+          test "$source" = "$restored"
+          echo "Isolated encrypted archive restoration and core record-count comparison passed; this is not a production backup verification."
+      - name: Enforce full regression gate
+        if: always()
+        run: |
+          if [ "${{ steps.unit_tests.outcome }}" != "success" ]; then
+            echo "::error::Node.js unit/regression tests failed. PostgreSQL checks were allowed to run for diagnostic coverage."
+            exit 1
+          fi
+
+  recovery_validation:
+    name: Recovery flow / PostgreSQL validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: school_attendance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d school_attendance_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/school_attendance_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate recovery API code and guards
+        run: |
+          node --check school-admin-recovery-routes.js
+          node --test tests/school-admin-recovery.test.js
+      - name: Verify student account approvals and notification UI
+        run: |
+          node --check student-portal-account-routes.js
+          node --check public/admin-request-notifications.js
+          node --check public/guardian-ui.js
+          node --check public/student-portal-accounts.js
+          node --test tests/student-portal-accounts.test.js tests/approval-inbox-regression.test.js
+      - name: Verify student login and roster restoration
+        run: |
+          node --check auth-routes.js
+          node --check public/portal.js
+          node --test tests/student-portal-login-roster-fix.test.js
+      - name: Create fresh PostgreSQL schema
+        run: npm run db:migrate
+      - name: Test full one-time reset against PostgreSQL
+        run: node tests/recovery-smoke.cjs
+      - name: Test persistent photo approvals and access controls against PostgreSQL
+        run: node tests/photo-smoke.cjs
+

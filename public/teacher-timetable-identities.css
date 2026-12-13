@@ -1,0 +1,256 @@
+/* Teacher timetable identity: different kinds of assignment must never be
+   inferred from schedule_type or represented by color alone. The same class
+   can carry BOTH independently verified roles. No DTR print styles altered. */
+@media screen {
+  #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-teacher-class {
+    background: #e0f5e9;
+    border: 1px solid #8ecfa9;
+    color: #155a3b;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-my-advisory {
+    background: #e4f0ff;
+    border: 1px solid #93b8ed;
+    color: #194e86;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-teacher-both {
+    background: #fff0d0;
+    border: 1px solid #e9c47f;
+    color: #805316;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-teacher-related {
+    background: var(--ui-panel-soft, #f3f6fa);
+    border: 1px solid var(--ui-line, #d8e1ee);
+    color: var(--ui-text, #24354e);
+  }
+  /* The amber "changed", red "cancelled" states are intentional and override
+     ordinary role colors; the subject/adviser chips still remain present. */
+  #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-adjusted {
+    background: #fff1d7;
+    color: #835100;
+    border-color: #edc47b;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-cancelled {
+    background: #fae5e8;
+    color: #a04454;
+    border-color: #e4a4ae;
+  }
+  /* The approved minimalist teacher timetable: subject + section + one quiet
+     caption, without nested colored badges. The popover retains full roles. */
+  #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-teacher-both,
+  #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-teacher-class,
+  #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-my-advisory {
+    min-height: 58px;
+    gap: 3px;
+    padding: 8px 6px;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-subject .tt-compact-relation {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.3;
+    margin-top: 2px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+  }
+  #weeklyTimetableBoard .tt-list-compact-role {
+    margin-top: 4px;
+    font-weight: 700;
+    color: var(--ui-muted);
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-relationship-badges {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    min-width: 0;
+    margin-top: 4px;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-relation-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 3px 5px;
+    font-family: inherit;
+    font-size: 10px;
+    line-height: 1.2;
+    font-weight: 750;
+    letter-spacing: 0;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-relation-subject,
+  #weeklyTimetableBoard .teacher-list-relationship.is-subject {
+    background: #d0eddd;
+    color: #155d3a;
+    border-color: #9dceb1;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-relation-advisory,
+  #weeklyTimetableBoard .teacher-list-relationship.is-advisory {
+    background: #d5e6ff;
+    color: #164b86;
+    border-color: #a9caee;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-grid-legend i.tt-legend-both {
+    background: #e4ab45;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-grid-legend i.tt-legend-teaching {
+    background: #51b98a;
+  }
+  #weeklyTimetableBoard.tt-grid-host .tt-grid-legend i.tt-legend-advisory {
+    background: #5f93d5;
+  }
+  #weeklyTimetableBoard .teacher-list-relationships {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+  }
+  #weeklyTimetableBoard .teacher-list-relationship {
+    display: inline-block;
+    border: 1px solid var(--ui-line);
+    border-radius: 5px;
+    padding: 3px 6px;
+    font-size: 10px;
+    line-height: 1.3;
+    font-weight: 700;
+  }
+  @media (max-width: 740px) {
+    #weeklyTimetableBoard.tt-grid-host .tt-subject {
+      min-height: 70px;
+      padding: 8px 6px;
+    }
+    #weeklyTimetableBoard.tt-grid-host .tt-relation-badge {
+      font-size: 10px;
+      padding: 4px 5px;
+    }
+  }
+  html[data-ui-theme="dark"] #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-teacher-class {
+    background: #163d32;
+    color: #b4f4cf;
+    border-color: #367b5c;
+  }
+  html[data-ui-theme="dark"] #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-my-advisory {
+    background: #173958;
+    color: #c4e0ff;
+    border-color: #497bad;
+  }
+  html[data-ui-theme="dark"] #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-teacher-both {
+    background: #44351b;
+    color: #ffdf9e;
+    border-color: #9c742d;
+  }
+  html[data-ui-theme="dark"] #weeklyTimetableBoard.tt-grid-host .tt-relation-subject,
+  html[data-ui-theme="dark"] #weeklyTimetableBoard .teacher-list-relationship.is-subject {
+    background: #1b5139;
+    color: #d0ffdf;
+    border-color: #4a8966;
+  }
+  html[data-ui-theme="dark"] #weeklyTimetableBoard.tt-grid-host .tt-relation-advisory,
+  html[data-ui-theme="dark"] #weeklyTimetableBoard .teacher-list-relationship.is-advisory {
+    background: #20476f;
+    color: #d6eaff;
+    border-color: #5885b4;
+  }
+  html[data-ui-theme="dark"] #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-adjusted {
+    background: #46371b;
+    color: #ffdd96;
+  }
+  html[data-ui-theme="dark"] #weeklyTimetableBoard.tt-grid-host .tt-subject.tt-tone-cancelled {
+    background: #4c2735;
+    color: #ffa6b4;
+  }
+}
+
+/* Weekly timetable is a real calendar, never a stacked mobile data table.
+   Scope all resets to the weekly grid; the separate List view stays responsive. */
+@media screen {
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host {display:block!important;min-width:0!important;width:100%!important;max-width:100%!important;overflow:visible!important;padding:0!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host > .tt-grid-scroll {display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:auto!important;overflow-y:hidden!important;padding:0!important;box-sizing:border-box;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid {display:table!important;width:100%!important;min-width:calc(104px + var(--tt-day-count,5) * 156px)!important;max-width:none!important;table-layout:fixed!important;border-collapse:separate!important;border-spacing:0!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid thead {display:table-header-group!important;position:static!important;width:auto!important;height:auto!important;clip:auto!important;clip-path:none!important;overflow:visible!important;visibility:visible!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid tbody {display:table-row-group!important;width:auto!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid tr {display:table-row!important;position:static!important;height:auto!important;width:auto!important;margin:0!important;padding:0!important;transform:none!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid :is(th,td) {display:table-cell!important;position:static!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;vertical-align:top!important;padding:6px!important;margin:0!important;white-space:normal!important;text-align:center!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid :is(th,td)::before {content:none!important;display:none!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid :is(.tt-time-heading,.tt-time) {position:sticky!important;left:0!important;z-index:2;width:104px!important;min-width:104px!important;max-width:104px!important;background:var(--ui-panel-soft,var(--surface,#fff))!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid thead th {font-size:16px!important;line-height:1.3!important;font-weight:750!important;vertical-align:middle!important;padding-block:10px!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid thead small {font-size:14px!important;line-height:1.3!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-time {font-size:15px!important;line-height:1.5!important;vertical-align:middle!important;font-variant-numeric:tabular-nums;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject {display:flex!important;position:relative!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:4px!important;min-height:92px!important;height:auto!important;max-height:none!important;width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;padding:10px 8px!important;margin:0 0 6px!important;text-align:left!important;white-space:normal!important;overflow:visible!important;transform:none!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject:last-child {margin-bottom:0!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject :is(.tt-subject-name,.tt-subject-section,.tt-compact-relation) {display:block!important;position:static!important;min-width:0!important;max-width:100%!important;height:auto!important;max-height:none!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;line-height:1.35!important;margin:0!important;padding:0!important;opacity:1!important;text-align:left!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject-name {font-size:16px!important;font-weight:750!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject-section {font-size:15px!important;font-weight:600!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-compact-relation {font-size:14px!important;font-weight:500!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard .tt-grid-legend {gap:8px 14px!important;align-items:flex-start!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard .tt-grid-legend span {font-size:14px!important;line-height:1.45!important;}
+ html body.portal-page #schedulesView #weeklyTimetableBoard .tt-grid-hint {flex-basis:100%;margin-inline-start:0!important;}
+}
+
+/* Regular slot anchors and date-specific adjustment captions. */
+@media screen {
+  #weeklyTimetableBoard .tt-grid th.tt-today {box-shadow:inset 0 -3px 0 currentColor; font-weight:800;}
+  #weeklyTimetableBoard .tt-grid td.tt-today-cell {box-shadow:inset 2px 0 0 var(--ui-line,#d8e1ee),inset -2px 0 0 var(--ui-line,#d8e1ee);}
+  #weeklyTimetableBoard .tt-subject :is(.tt-adjustment-caption,.tt-adjustment-time) {display:block;max-width:100%;font-size:14px;line-height:1.35;font-weight:700;white-space:normal;overflow-wrap:anywhere;color:inherit;}
+  #weeklyTimetableBoard .tt-adjustment-time {font-variant-numeric:tabular-nums;}
+}
+
+/* Teacher timetable refresh: existing role semantics and grid retained. */
+@media screen {
+ #weeklyTimetableWorkspace.tt-teacher-refresh {--tt-accent:var(--brand,#2563a6);--tt-panel:var(--ui-panel-soft,#f3f6fa);padding:clamp(10px,1.3vw,20px);min-width:0;border-radius:18px;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-toolbar {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-toolbar>div:first-child {padding:16px 18px;border-radius:14px;background:linear-gradient(120deg,color-mix(in srgb,var(--tt-accent) 18%,var(--tt-panel)),var(--tt-panel));border:1px solid var(--ui-line,#d8e1ee);border-inline-start:5px solid var(--tt-accent);gap:6px;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-toolbar>div:first-child strong {font-size:clamp(19px,2vw,26px);color:var(--ui-text,#182b45);line-height:1.25;overflow-wrap:anywhere;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-toolbar>div:first-child span {font-size:15px;color:var(--ui-text,#24354e);line-height:1.4;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls {display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;min-width:0;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls label {flex:1 1 128px;min-width:0;color:var(--ui-text,#24354e);}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls :is(input,select) {width:100%;min-width:0;max-width:100%;min-height:44px;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-week-step {flex:0 0 44px;width:44px;min-width:44px;min-height:44px;padding:0;font-size:25px;line-height:1;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .schedule-display-toggle {display:flex;flex:1 1 190px;min-width:0;gap:3px;padding:3px;border-radius:10px;background:var(--tt-panel);}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .schedule-display-toggle button {flex:1 1 auto;min-width:0;min-height:40px;white-space:normal;padding:6px 10px;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-week-stats:not([hidden]) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat {display:flex;align-items:center;gap:10px;min-width:0;border:1px solid var(--ui-line,#d8e1ee);border-radius:12px;background:var(--tt-panel);padding:12px;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat-icon {display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:11px;background:color-mix(in srgb,var(--tt-accent) 16%,var(--tt-panel));color:var(--ui-text,#24354e);font-size:22px;font-weight:700;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat>div {display:grid;gap:4px;min-width:0;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat strong {font-size:clamp(18px,1.8vw,24px);line-height:1.15;color:var(--ui-text,#182b45);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat>div>span {font-size:14px;line-height:1.3;color:var(--ui-text,#24354e);overflow-wrap:anywhere;}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid-scroll {border:1px solid var(--ui-line,#d8e1ee);border-radius:14px;}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid thead th {background:var(--tt-panel);color:var(--ui-text,#182b45);}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid th.tt-today {background:color-mix(in srgb,var(--tt-accent) 16%,var(--tt-panel));box-shadow:inset 0 -3px 0 var(--tt-accent);}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject {min-height:78px!important;gap:3px!important;padding:8px!important;border-radius:10px;justify-content:flex-start!important;box-shadow:0 1px 2px rgba(15,23,42,.06);}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject-name {font-weight:780!important;}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject-section {font-weight:550!important;}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-compact-relation {display:inline-block!important;align-self:flex-start;padding:2px 6px!important;border:1px solid currentColor!important;border-radius:7px;font-weight:650!important;background:transparent!important;}
+ .tt-teacher-refresh #weeklyTimetableBoard .tt-subject:focus-visible {outline:3px solid var(--tt-accent);outline-offset:2px;}
+ .tt-teacher-refresh #weeklyTimetableBoard .tt-subject .tt-adjustment-caption {margin-top:4px;padding-top:4px;border-top:1px dashed currentColor;width:100%;}
+ .tt-teacher-refresh #weeklyTimetableBoard .tt-grid-legend {padding:12px;margin-top:10px;border:1px solid var(--ui-line,#d8e1ee);border-radius:10px;background:var(--tt-panel);}
+ @media(max-width:1200px) {#weeklyTimetableWorkspace.tt-teacher-refresh .tt-week-stats:not([hidden]) {grid-template-columns:repeat(2,minmax(0,1fr));}}
+ @media(max-width:540px) {#weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat {padding:9px;gap:7px;}#weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat-icon {flex-basis:30px;height:30px;font-size:18px;}#weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-toolbar>div:first-child {padding:12px;}#weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls label:first-of-type {flex:1 1 calc(100% - 112px);}}
+ @media(max-width:340px) {#weeklyTimetableWorkspace.tt-teacher-refresh .tt-week-stats:not([hidden]) {grid-template-columns:minmax(0,1fr);}}
+}
+
+/* v473: comfortable teacher-only timetable typography and vector icons. */
+@media screen {
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat-icon {flex:0 0 40px;height:40px;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat-icon svg {width:23px;height:23px;display:block;flex-shrink:0;}
+ #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat>div>span {font-size:15px;line-height:1.45;}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid {min-width:calc(104px + var(--tt-day-count,5) * 172px)!important;}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject {min-height:108px!important;padding:12px 10px!important;gap:6px!important;justify-content:flex-start!important;}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject-name {line-height:1.45!important;}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-subject-section {font-size:16px!important;line-height:1.5!important;}
+ html body.portal-page #schedulesView .tt-teacher-refresh #weeklyTimetableBoard.tt-grid-host .tt-grid .tt-compact-relation {font-size:14px!important;line-height:1.45!important;padding:4px 6px!important;margin-top:2px!important;white-space:normal!important;max-width:100%!important;box-sizing:border-box!important;}
+ .tt-teacher-refresh #weeklyTimetableBoard .tt-subject .tt-adjustment-caption {margin-top:5px;padding-top:6px;line-height:1.45;}
+ .tt-teacher-refresh #weeklyTimetableBoard .tt-subject .tt-adjustment-time {line-height:1.45;}
+ @media(max-width:540px) {
+  #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat-icon {flex-basis:32px;height:32px;}
+  #weeklyTimetableWorkspace.tt-teacher-refresh .tt-stat-icon svg {width:20px;height:20px;}
+ }
+}

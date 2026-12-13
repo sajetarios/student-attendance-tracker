@@ -1,0 +1,82 @@
+/* Additive Leave Approval Inbox: scoped under the existing Leave Management dialog. */
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 10px}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-heading h3{margin:0;font-size:1.06rem}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:14px 0}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filter{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:7px;padding:11px 12px;min-height:70px;border:1px solid #d8e3ec;border-radius:10px;background:#f8fbfd;color:#314f64;cursor:pointer;font-size:12px;font-weight:600;text-align:left}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filter strong{font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums;color:#183d59}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filter.is-current{border-color:#1889bd;background:#e6f4fb;box-shadow:inset 0 0 0 1px #83bcde}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filter:focus-visible{outline:3px solid #86cbf3;outline-offset:2px}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-search{display:flex;gap:8px;align-items:stretch;margin:11px 0}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-search input{flex:1;min-width:0;max-width:none}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-count-note{font-size:12px;color:#526a7a;margin:0 0 10px}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-list{display:grid;gap:10px}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-card{display:grid;gap:9px;background:#fff;border:1px solid #d8e3eb;border-radius:12px;padding:13px 15px;min-width:0}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-card small{display:block;font-size:12px;color:#667d8d;margin-top:3px}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-dates{margin:0;font-size:13px;color:#455f72}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-timeline{display:flex;gap:5px;flex-wrap:wrap}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-stage{display:inline-flex;align-items:center;border-radius:7px;border:1px solid #d9e2e8;padding:5px 7px;font-size:11px;line-height:1.25;background:#fafbfc;color:#627887}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-stage.is-done{border-color:#a8dec1;background:#ecfaf2;color:#18643f}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-review-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:11px 0 4px}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-review-form h4,:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-review-form p{grid-column:1/-1;margin:0}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-review-form h4{font-size:14px;color:#244b63}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-field{display:grid;gap:5px;font-size:12px;font-weight:600;color:#426176;min-width:0}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-field:has(textarea),:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-field:has(input[type=file]){grid-column:1/-1}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-field textarea{min-height:78px}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-form-actions{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-review-form>button{justify-self:start}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-pagination{display:flex;justify-content:flex-end;gap:8px;margin:12px 0}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-status[data-leave-status=APPROVED]{background:#e9f9f1;border-color:#aadcc5;color:#12583a}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-status[data-leave-status=REJECTED]{background:#fff2f1;border-color:#e4bbb8;color:#9b3b37}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-status[data-leave-status=DECLINED_HEAD]{background:#fff4ee;border-color:#edc6b3;color:#92502c}
+:is(#staffLeaveDialog,#leaveApprovals) .leave-status[data-leave-status=PENDING_EXTERNAL]{background:#fff7e7;border-color:#e4c594;color:#855814}
+:is(#staffLeaveDialog,#leaveApprovals) [data-leave-tab=inbox][hidden]{display:none!important}
+#staffLeaveReviewNav .leave-inbox-nav-badge{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;min-width:20px;height:20px;padding:0 5px;font-size:10px;font-weight:750;background:#fef3c7;color:#874c11;flex:none}
+#staffLeaveReviewNav .leave-inbox-nav-badge[hidden]{display:none!important}
+@media(max-width:610px){
+ :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filter{min-height:62px;padding:9px 10px}
+ :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filter strong{font-size:18px}
+ :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-review-form{grid-template-columns:1fr}
+ :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-card{padding:12px}
+ :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-search{flex-wrap:wrap}
+ :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-search button{flex:none}
+}
+
+#leaveApprovals .leave-inbox-field input,#leaveApprovals .leave-inbox-field select,#leaveApprovals .leave-inbox-field textarea{box-sizing:border-box;width:100%;min-width:0}
+#leaveApprovals .leave-inbox-form-actions,#leaveApprovals .leave-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+#leaveApprovals .leave-inbox-field{display:grid;gap:.35rem;min-width:0}
+
+/* Admin records: compact four-card overview and a responsive filter row. */
+#staffLeaveDialog .leave-admin-summary{grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0}
+#staffLeaveDialog .leave-admin-summary .leave-inbox-filter,#staffLeaveDialog .leave-admin-today{font-size:1rem;min-width:0;overflow-wrap:anywhere;min-height:74px}
+#staffLeaveDialog .leave-admin-today{display:flex;flex-direction:column;justify-content:space-between;gap:7px;border:1px solid #d8e3ec;border-radius:10px;padding:11px 12px;color:inherit;background:transparent;font-weight:600}
+#staffLeaveDialog .leave-admin-today strong{font-size:20px;font-variant-numeric:tabular-nums}
+#staffLeaveDialog .leave-admin-search{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px) auto;align-items:stretch}
+#staffLeaveDialog .leave-admin-search select,#staffLeaveDialog .leave-admin-search input{width:100%;min-width:0;box-sizing:border-box}
+@media(max-width:710px){#staffLeaveDialog .leave-admin-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#staffLeaveDialog .leave-admin-search{grid-template-columns:minmax(0,1fr) auto}#staffLeaveDialog .leave-admin-search input{grid-column:1/-1}}
+@media(max-width:340px){#staffLeaveDialog .leave-admin-search{grid-template-columns:minmax(0,1fr)}}
+
+#leaveApprovals .leave-inbox-timeline{display:grid;gap:.375rem}
+#leaveApprovals .leave-inbox-stage{display:block;font-size:1rem;overflow-wrap:anywhere}
+#leaveApprovals .leave-inbox-card{overflow-wrap:anywhere}
+:root[data-theme="dark"] #leaveApprovals .leave-inbox-stage{color:#cbd5e1;background:#223044;border-color:#536477}
+:root[data-theme="dark"] #leaveApprovals .leave-inbox-stage.is-done{color:#c5f1d8;background:#19392d;border-color:#47765c}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) :is(.leave-inbox-card,.leave-inbox-filter,.leave-admin-today){background:#18283c;border-color:#354b63;color:#e6eef8}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filter.is-current{background:#213a54;border-color:#5a93c7;box-shadow:inset 0 0 0 1px #5a93c7}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) :is(.leave-inbox-filter strong,.leave-inbox-review-form h4){color:#edf4ff}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) :is(.leave-inbox-card small,.leave-inbox-dates,.leave-inbox-count-note,.leave-inbox-field){color:#b6c8dc}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-stage{color:#cbd5e1;background:#223044;border-color:#536477}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-stage.is-done{color:#c5f1d8;background:#19392d;border-color:#47765c}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) .leave-status[data-leave-status=APPROVED]{background:#16382b;border-color:#3b7b5f;color:#a7f3d0}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) .leave-status[data-leave-status=REJECTED]{background:#3f1d24;border-color:#8a3b49;color:#fda4af}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) .leave-status[data-leave-status=DECLINED_HEAD]{background:#3d2418;border-color:#875133;color:#fdba74}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) :is(#staffLeaveDialog,#leaveApprovals) .leave-status[data-leave-status=PENDING_EXTERNAL]{background:#3a2d15;border-color:#84672b;color:#fde68a}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="system"] :is(#staffLeaveDialog,#leaveApprovals) :is(.leave-inbox-card,.leave-inbox-filter,.leave-admin-today){background:#18283c;border-color:#354b63;color:#e6eef8}
+  html[data-theme="system"] :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-filter.is-current{background:#213a54;border-color:#5a93c7;box-shadow:inset 0 0 0 1px #5a93c7}
+  html[data-theme="system"] :is(#staffLeaveDialog,#leaveApprovals) :is(.leave-inbox-filter strong,.leave-inbox-review-form h4){color:#edf4ff}
+  html[data-theme="system"] :is(#staffLeaveDialog,#leaveApprovals) :is(.leave-inbox-card small,.leave-inbox-dates,.leave-inbox-count-note,.leave-inbox-field){color:#b6c8dc}
+  html[data-theme="system"] :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-stage{color:#cbd5e1;background:#223044;border-color:#536477}
+  html[data-theme="system"] :is(#staffLeaveDialog,#leaveApprovals) .leave-inbox-stage.is-done{color:#c5f1d8;background:#19392d;border-color:#47765c}
+}
+

@@ -1,0 +1,145 @@
+/* Staff lunch attendance - shared compact UI, role permission enforced server-side. */
+.staff-lunch-panel {margin: 0 0 1rem; padding: 1rem 1.2rem; border:1px solid var(--border-color,rgba(120,134,153,.22));border-radius:12px;background:var(--surface-color,transparent);max-width:100%;color:inherit}
+.staff-lunch-panel .section-toolbar {display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;flex-wrap:wrap;margin-bottom:.75rem}
+.staff-lunch-panel h3 {font-size:1rem;font-weight:620;margin:0 0 .25rem}
+.staff-lunch-panel p {line-height:1.5;margin:.25rem 0 .6rem;font-size:.86rem}
+.staff-lunch-controls {display:flex;gap:.65rem;align-items:flex-end;flex-wrap:wrap}
+.staff-lunch-controls label {display:flex;flex-direction:column;gap:.25rem;font-size:.8rem;font-weight:560;min-width:150px;flex:1 1 170px}
+.staff-lunch-controls label select {max-width:100%;min-height:38px;color:inherit;background:var(--input-bg,var(--surface-color,#fff));border:1px solid var(--border-color,#cbd5e1);border-radius:7px;padding:.4rem .65rem}
+.staff-lunch-controls button {min-height:38px;white-space:normal}
+.staff-lunch-status {font-size:.87rem;margin:.7rem 0 .4rem!important;min-height:1.35rem}
+.staff-lunch-status.is-error {color:var(--danger-color,#b91c1c)}
+.staff-lunch-qr {display:block;margin:1rem auto .35rem;max-width:280px;width:min(280px,100%);height:auto;padding:8px;border-radius:10px;background:#fff;border:1px solid #d5dce6}
+.staff-lunch-qr[hidden],.staff-lunch-panel[hidden] {display:none!important}
+.staff-lunch-expires {text-align:center;font-size:.8rem}
+@media(max-width:600px){.staff-lunch-panel{padding:.85rem}.staff-lunch-controls{align-items:stretch}.staff-lunch-controls label{flex:1 1 100%}.staff-lunch-controls button{flex:1 1 100%}}
+
+/* Department-based QR presenter administration. */
+#staffLunchAdminCard .staff-lunch-controls select[multiple]{
+ min-width:min(340px,100%);height:142px;padding:5px;
+ border:1px solid var(--border-color,#d2dbe6);border-radius:10px;
+ color:inherit;background:var(--input-bg,var(--surface-color,#fff));
+}
+#staffLunchAdminCard .staff-lunch-controls label small{font-size:.72rem;font-weight:400;color:var(--text-muted,#66788e)}
+.staff-lunch-assigned-list{display:grid;gap:7px;margin-top:12px;max-height:260px;overflow:auto;overscroll-behavior:contain}
+.staff-lunch-presenter-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 11px;border:1px solid var(--border-color,#e0e7ef);border-radius:10px}
+.staff-lunch-presenter-row span{display:grid;gap:2px;min-width:0}
+.staff-lunch-presenter-row strong{font-size:.85rem}
+.staff-lunch-presenter-row small{font-size:.72rem;color:var(--text-muted,#627389)}
+.staff-lunch-presenter-row button{flex:none;min-height:34px}
+
+/* Compact security setup and independent lunch verification queue. */
+.staff-lunch-security-settings{display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+ margin:12px 0;padding:12px;border:1px solid var(--border-color,#d2dbe6);border-radius:10px;
+ background:var(--surface-color,transparent)}
+.staff-lunch-security-settings>div:first-child{flex:1 1 230px;min-width:0}
+.staff-lunch-security-settings strong{font-size:.88rem}
+.staff-lunch-security-settings p{font-size:.78rem;margin:4px 0}
+.staff-lunch-security-settings>.staff-lunch-status,
+.staff-lunch-security-settings>.staff-lunch-assigned-list{flex:1 0 100%;min-width:0}
+.staff-lunch-review-actions{display:flex;flex-wrap:wrap;gap:6px}
+.staff-lunch-review-actions button{min-width:64px}
+@media(max-width:600px){
+ .staff-lunch-security-settings{padding:10px}
+ .staff-lunch-security-settings>button{width:100%}
+ #staffLunchPendingList .staff-lunch-presenter-row{align-items:flex-start;flex-direction:column}
+ #staffLunchPendingList .staff-lunch-review-actions{width:100%}
+ #staffLunchPendingList .staff-lunch-review-actions button{flex:1}
+}
+
+/* Location setup is self-contained and does not depend on presenter filters. */
+.staff-lunch-location-actions{
+  flex:1 1 100%;min-width:0;display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap
+}
+.staff-lunch-location-actions label{
+  min-width:200px;flex:1 1 240px;display:flex;flex-direction:column;gap:6px;
+  font-size:.84rem;font-weight:550
+}
+.staff-lunch-location-actions select{
+  min-height:42px;width:100%;max-width:100%;padding:8px 12px;border-radius:9px;
+  color:inherit;background:var(--input-bg,var(--surface-color,#fff));
+  border:1px solid var(--border-color,#cbd5e1)
+}
+.staff-lunch-location-actions>button{min-height:42px;white-space:normal}
+@media(max-width:600px){
+  .staff-lunch-location-actions{flex-direction:column;align-items:stretch;gap:10px}
+  .staff-lunch-location-actions label{flex:0 1 auto;min-width:0;width:100%}
+  .staff-lunch-location-actions>button{width:100%}
+}
+
+/* School Admin remote review and on-site Department Head capture */
+.staff-lunch-location-decisions{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%}
+.staff-lunch-location-decisions button{flex:1 1 145px;min-height:42px}
+.staff-lunch-proposal-detail{flex:1 1 100%;overflow-wrap:anywhere;margin:0}
+.staff-lunch-map-link{display:inline-flex;color:var(--link-color,#2563eb);font-size:.87rem}
+.staff-lunch-dept-head-location{margin:12px 0}
+.staff-lunch-dept-head-location>.primary-button{width:auto;min-height:42px;max-width:100%;white-space:normal}
+@media(max-width:600px){
+ .staff-lunch-dept-head-location>.primary-button{width:100%}
+ .staff-lunch-location-decisions{flex-direction:column}
+ .staff-lunch-location-decisions button{width:100%;flex:0 1 auto}
+}
+
+
+/* Accessible location-permission recovery popup (no browser permission spoofing). */
+.staff-location-permission-dialog{
+ border:1px solid var(--border-color,#d1dbe8);border-radius:18px;
+ padding:0;width:min(92vw,490px);max-width:490px;max-height:min(86dvh,720px);
+ overflow-y:auto;overscroll-behavior:contain;
+ background:var(--surface-color,#fff);color:var(--text-color,#17283e);
+ box-shadow:0 18px 60px rgba(11,31,54,.25)
+}
+.staff-location-permission-dialog:not([open]){display:none}
+.staff-location-permission-dialog::backdrop{background:rgba(13,29,51,.58)}
+.staff-location-permission-body{padding:clamp(16px,3.5vw,26px);display:grid;gap:14px;min-width:0}
+.staff-location-permission-heading{display:flex;align-items:flex-start;gap:12px}
+.staff-location-permission-heading>div{flex:1;min-width:0}
+.staff-location-permission-symbol{flex:0 0 44px;width:44px;height:44px;
+ display:grid;place-items:center;border-radius:14px;font-size:29px;
+ background:rgba(42,109,184,.1);color:var(--primary-color,#2467ad)}
+.staff-location-permission-heading h2{font-size:1.14rem;line-height:1.35;margin:0 0 5px}
+.staff-location-permission-heading p,.staff-location-permission-message{
+ font-size:.9rem;line-height:1.5;margin:0;overflow-wrap:break-word
+}
+.staff-location-permission-heading p{color:var(--text-muted,#576a80)}
+.staff-location-permission-message{padding:12px;background:var(--input-bg,rgba(56,121,200,.07));border-radius:10px}
+.staff-location-permission-help{display:grid;gap:10px}
+.staff-location-permission-help[hidden]{display:none}
+.staff-location-permission-help label{font-size:.88rem;font-weight:650}
+.staff-location-permission-help select{width:100%;max-width:100%;min-height:42px;
+ padding:8px 12px;border-radius:9px;border:1px solid var(--border-color,#cbd5e1);
+ background:var(--input-bg,#fff);color:inherit}
+.staff-location-permission-help ol{padding-left:22px;margin:0;display:grid;gap:8px;
+ font-size:.89rem;line-height:1.5;overflow-wrap:anywhere}
+.staff-location-permission-tip{font-size:.82rem!important;line-height:1.5;
+ margin:2px 0 0!important;color:var(--text-muted,#60748b)}
+.staff-location-permission-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+.staff-location-permission-actions button{min-height:44px;white-space:normal;max-width:100%}
+.staff-location-permission-actions button:focus-visible,
+.staff-location-permission-help select:focus-visible{outline:3px solid #4b90e5;outline-offset:2px}
+@media(max-width:480px){
+ .staff-location-permission-heading{gap:8px}
+ .staff-location-permission-symbol{width:38px;height:38px;flex-basis:38px}
+ .staff-location-permission-actions{flex-direction:column-reverse}
+ .staff-location-permission-actions button{width:100%}
+}
+
+/* Touch-friendly multi-selection; avoids native iOS multiple-select picker. */
+#staffLunchAdminCard .staff-lunch-teacher-picker{flex:1 1 100%;width:100%;min-width:0;max-width:100%;box-sizing:border-box;margin:0;padding:0;border:0}
+#staffLunchAdminCard .staff-lunch-teacher-picker legend{font-weight:600;font-size:1rem;padding:0}
+#staffLunchAdminCard .staff-lunch-picker-hint,#staffLunchAdminCard .staff-lunch-picker-count{font-size:.875rem;margin:.25rem 0;color:inherit}
+#staffLunchTeacher{display:grid;gap:4px;max-height:260px;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;border:1px solid var(--border-color,#d2dbe6);border-radius:10px;padding:6px;min-width:0;width:100%}
+#staffLunchAdminCard .staff-lunch-controls #staffLunchTeacher .staff-lunch-teacher-option{display:flex;flex-direction:row;align-items:center;gap:12px;min-width:0;min-height:44px;box-sizing:border-box;padding:8px;border-radius:6px;font-size:1rem;line-height:1.4;cursor:pointer;flex:none}
+#staffLunchTeacher .staff-lunch-teacher-option input[type=checkbox]{appearance:auto;-webkit-appearance:auto;flex:0 0 20px;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--primary-color,#2467ad)}
+#staffLunchTeacher .staff-lunch-teacher-option span{min-width:0;overflow-wrap:anywhere}
+#staffLunchTeacher .staff-lunch-teacher-option:focus-within{outline:2px solid var(--primary-color,#2467ad);outline-offset:-2px}
+
+/* Lunch scanning stays in the authenticated staff workspace. */
+.staff-lunch-scanner-reader{width:min(100%,360px);margin:.75rem auto;overflow:hidden;border-radius:12px}
+.staff-lunch-scanner-reader video{max-width:100%;border-radius:12px}
+.staff-lunch-scanner-paste{margin-top:12px}
+.staff-lunch-scanner-paste summary{cursor:pointer;font-size:.88rem;min-height:36px;line-height:1.5}
+.staff-lunch-scanner-paste label{display:block;font-size:.82rem;margin:8px 0 5px}
+.staff-lunch-scanner-paste input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--border-color,#cbd5e1);border-radius:8px;background:var(--input-bg,var(--surface-color,#fff));color:inherit;font:inherit}
+.staff-lunch-scanner-paste button{margin-top:8px;min-height:44px}
+#staffLunchScannerPanel[hidden]{display:none!important}

@@ -10,6 +10,8 @@ const html = read('public/portal.html');
 const js = read('public/portal.js');
 const server = read('server.js');
 const css = read('public/comfort-ui.css');
+const portalCss = read('public/portal.css');
+const permissions = read('role-permissions.js');
 
 test('Administrator dashboard exposes a working Add Student action for administrators and class advisers', () => {
   assert.match(html, /id="dashboardAddStudent"/);
@@ -28,29 +30,28 @@ test('Teacher roster exposes scoped editing and the edit form has all field wrap
   assert.match(server, /You may move learners only within sections assigned to you as Class Adviser/);
 });
 
-test('Subject Teachers can create their own section schedule and it is assigned to their account', () => {
-  assert.match(js, /teacherCreatingOwn/);
-  assert.match(js, /periodSection'\)\.required = teacherCreatingOwn/);
-  assert.match(html, /id="periodSectionHint"/);
-  assert.match(server, /Only a Subject Teacher may create a personal class schedule/);
-  assert.match(server, /INSERT INTO teacher_period_assignments\(school_id, teacher_user_id, period_id\)/);
+test('Subject Teachers can read schedules, and schedule creation requires a Department Head', () => {
+  assert.match(server, /app\.get\('\/api\/periods', authenticateSchoolClient, requireSchoolRoles\('SCHOOL_ADMIN',\s*'DEPARTMENT_HEAD',\s*'TEACHER'\)/);
+  assert.match(server, /app\.post\('\/api\/periods', authenticateSchoolClient, requireSchoolRoles\('DEPARTMENT_HEAD'\)/);
+  assert.match(js, /\$\('showScheduleForm'\)\.hidden = !\(departmentHead/);
 });
 
-test('School Administrator dashboard includes Gate Keeper monitoring and teacher gate attendance tables', () => {
+test('School Administrator manages accounts and monitors Gate Keeper activity but cannot scan or submit attendance', () => {
   assert.match(html, /id="adminGatekeeperMonitoringCard"/);
   assert.match(html, /id="gateKeeperMonitorRows"/);
-  assert.match(html, /id="teacherGateAttendanceCard"/);
-  assert.match(html, /id="teacherGateAttendanceRows"/);
-  assert.match(html, /id="teacherGateDate"/);
-  assert.match(js, /renderGateKeeperMonitoring/);
-  assert.match(js, /renderTeacherGateAttendance/);
+  assert.match(js, /const mayScan = gateKeeper \|\| \(teacher && \(subjectTeacher \|\| classAdviser\)\)/);
+  assert.match(server, /role === 'SCHOOL_ADMIN'[\s\S]*?accounts do not record attendance/);
   assert.match(server, /app\.get\('\/api\/admin\/gatekeeper-monitoring', authenticateSchoolClient, requireSchoolAdmin/);
-  assert.match(server, /app\.get\('\/api\/admin\/teacher-gate-attendance', authenticateSchoolClient, requireSchoolAdminOrDepartmentHead/);
+  const schoolAdminPermissions = permissions.split('DEPARTMENT_HEAD:')[0];
+  assert.doesNotMatch(schoolAdminPermissions, /attendance\.(gate|subject)\.record/);
+  assert.match(permissions, /GATE_KEEPER: Object\.freeze\(\['gate\.lookup', 'attendance\.gate\.record'\]\)/);
+  assert.match(permissions, /attendance\.subject\.record', 'attendance\.advisory\.record/);
 });
 
 test('Gate Keeper scanner explicitly supports both learner and teacher attendance', () => {
   assert.match(html, /Teacher gate attendance/);
-  assert.match(html, /TCH QR badge/);
+  assert.match(html, /Automatic — learners and teachers/);
+  assert.match(html, /Advanced: scan only learners or teachers/);
   assert.match(html, /id="gateScanType"/);
   assert.match(js, /gateScanType === 'TEACHER' && studentMatch/);
   assert.match(js, /gateScanType === 'STUDENT' && teacherMatch/);
@@ -76,19 +77,65 @@ test('SF2 Excel copy downloads a non-empty workbook through a temporary download
   assert.match(js, /URL\.revokeObjectURL\(url\)/);
 });
 
-test('Portal uses a calm accessible theme and cache-busted v0.8.2 assets', () => {
-  assert.match(html, /comfort-ui\.css\?v=0\.8\.2/);
-  assert.match(html, /portal\.js\?v=0\.8\.2/);
-  assert.match(css, /--brand: #2463a5/);
-  assert.match(css, /focus-visible/);
+test('Portal uses the refreshed accessible theme and versioned assets', () => {
+  assert.match(html, /portal\.css\?v=[\w.]+/);
+  assert.match(html, /portal\.js\?v=[\w.]+/);
+  assert.match(portalCss, /--brand: #2563a6;/);
+  assert.match(portalCss, /:focus/);
+});
+
+test('mobile student roster switches to labeled learner cards without horizontal clipping', () => {
+  assert.match(portalCss, /#studentsView #studentRosterTable tbody tr/);
+  assert.match(portalCss, /content: attr\(data-label\)/);
+  assert.ok(portalCss.includes('.student-qr-preview img'));
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">/);
 });
 
 test('self-service and parent workspaces share the calm theme and Gate Keeper has an explicit attendance selector', () => {
-  for (const file of ['public/parent-admin.html','public/parent-portal.html','public/parent-register.html','public/portal-login.html','public/student-portal.html','public/index.html']) {
+  for (const file of ['public/parent-admin.html','public/parent-portal.html','public/parent-register.html','public/portal-login.html','public/student-portal.html']) {
     const source = read(file);
-    assert.match(source, /comfort-ui\.css\?v=0\.8\.2/);
+    assert.match(source, /comfort-ui\.css\?v=0\.8\.8/);
   }
+  const index = read('public/index.html');
+  assert.match(index, /const loginUrl = '\/portal-login\.html'/);
+  assert.match(index, /go\(loginUrl\)/);
   assert.match(css, /body\.login-page/);
   assert.match(css, /body\.attendance-desk/);
   assert.match(html, /id=\"gateScanType\"/);
+});
+
+
+test('Teacher scanner supports designated subject and advisory attendance with a separate attendance history page', () => {
+  assert.match(html, /id="classAttendanceNav"/);
+  assert.match(html, /id="classAttendanceView"/);
+  assert.match(html, /My advisory attendance/);
+  assert.match(html, /Attendance of other sections I handle/);
+  assert.match(js, /const mayScan = gateKeeper \|\| \(teacher && \(subjectTeacher \|\| classAdviser\)\)/);
+  assert.match(js, /role === 'TEACHER' \? activeScanScope/);
+  assert.match(server, /app\.get\('\/api\/teacher\/class-attendance', authenticateSchoolClient, requireSchoolRoles\('TEACHER'\)/);
+  assert.match(server, /attendance_scope IN \('CLASS','ADVISORY'\)/);
+});
+
+test('School staff account directory does not duplicate teacher accounts', () => {
+  assert.match(server, /WHERE su.school_id=\$1 AND su.role IN \('PRINCIPAL', 'DEPARTMENT_HEAD', 'GATE_KEEPER'\)/);
+  assert.match(html, /Principals, Department Heads and Gate Keepers/);
+  assert.match(js, /filter\(account => \['PRINCIPAL','DEPARTMENT_HEAD', 'GATE_KEEPER'\]\.includes\(account\.role\)\)/);
+});
+
+test('staff monitoring uses compact assignment summaries and horizontally wrapped class-scope chips', () => {
+  assert.match(js, /teacher-assignment-summary/);
+  assert.match(js, /teacher-assignment-count/);
+  assert.doesNotMatch(js, /const permanentAssignmentsHtml/);
+  assert.match(portalCss, /#teachersView \.teacher-scope-list[\s\S]*?flex-direction:\s*row/);
+  assert.match(portalCss, /#teachersView \.department-chip-list/);
+});
+
+test('teacher monitoring table keeps all seven columns readable on desktop and scrollable on smaller screens', () => {
+  assert.match(html, /class="table-scroll teacher-monitor-scroll"[\s\S]*?<table class="teacher-monitor-table"/);
+  assert.match(portalCss, /table\.teacher-monitor-table \{[\s\S]*?min-width:\s*1180px !important/);
+  for (let column = 1; column <= 7; column++) {
+    assert.match(portalCss, new RegExp('teacher-monitor-table th:nth-child\\(' + column + '\\)[\\s\\S]*?width: [0-9]+% !important'));
+  }
+  assert.match(portalCss, /teacher-monitor-table td:nth-child\(6\)[\s\S]*?white-space:\s*normal/);
+  assert.match(portalCss, /teacher-monitor-table td:nth-child\(7\)[\s\S]*?white-space:\s*normal/);
 });

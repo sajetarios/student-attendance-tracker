@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.local.example
 *.pem
 *.key
 *.p12
@@ -38,3 +39,5 @@ Thumbs.db
 staging-v0.8.2/
 templates/TUVERA SF2 (SY 2026-2027).xlsx templates/TUVERA SF2 (SY 2026-2027).xlsx templates/TUVERA SF2 (SY 2026-2027).xlsx templates/TUVERA SF2 (SY 2026-2027).xlsx
 /templates/TUVERA SF2 (SY 2026-2027).xlsx
+
+/public/media/Attendigo-4K-*.mp4

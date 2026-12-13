@@ -1,0 +1,327 @@
+/* Standalone, non-invasive Attendigo Help Assistant. */
+.attendigo-help-launcher{
+  position:fixed;right:clamp(12px,2vw,26px);bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  z-index:9600;display:inline-flex;align-items:center;justify-content:center;
+  gap:9px;min-height:50px;padding:11px 18px;border:1px solid rgba(255,255,255,.23);
+  border-radius:99px;background:#0c76a9;color:#fff;
+  font:750 14px/1.2 inherit;letter-spacing:.01em;box-shadow:0 8px 24px rgba(6,40,68,.3);
+  cursor:pointer;white-space:nowrap;
+}
+.attendigo-help-launcher:hover{background:#075d89;transform:translateY(-1px)}
+[data-help-dock] .attendigo-help-dock{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-block:.75rem}
+[data-help-dock] .attendigo-help-dock-title{font-size:.75rem;font-weight:700}
+[data-help-dock] .attendigo-help-launcher{position:static;min-height:44px;white-space:normal;box-shadow:none}
+.attendigo-help-launcher:focus-visible,.attendigo-help-panel button:focus-visible,
+.attendigo-help-panel textarea:focus-visible,.attendigo-help-panel select:focus-visible{
+ outline:3px solid #f6b641;outline-offset:2px
+}
+.attendigo-help-panel[hidden]{display:none!important}
+.attendigo-help-panel{
+  position:fixed;right:clamp(12px,2vw,26px);bottom:calc(80px + env(safe-area-inset-bottom,0px));
+  z-index:9601;box-sizing:border-box;width:min(410px,calc(100vw - 24px));
+  max-height:min(660px,calc(100dvh - 112px));min-height:340px;
+  display:flex;flex-direction:column;overflow:hidden;
+  background:#fff;color:#15334b;border:1px solid #d2e1ee;border-radius:19px;
+  box-shadow:0 22px 65px rgba(13,38,64,.26);font:400 14px/1.5 inherit;
+}
+.attendigo-help-panel *{box-sizing:border-box}
+.attendigo-help-header{display:flex;justify-content:space-between;align-items:center;gap:12px;
+  flex:0 0 auto;padding:15px 17px;color:#fff;background:linear-gradient(105deg,#0c517d,#1381b0)}
+.attendigo-help-header strong{display:block;font-size:17px;font-weight:800;line-height:1.35}
+.attendigo-help-header small{display:block;font-size:11px;opacity:.86;margin-top:2px}
+.attendigo-help-header button{display:grid;place-items:center;width:36px;height:36px;
+  border:1px solid rgba(255,255,255,.3);border-radius:10px;background:rgba(255,255,255,.12);
+  color:#fff;font-size:25px;cursor:pointer}
+.attendigo-help-messages{flex:1 1 auto;min-height:110px;overflow:auto;overscroll-behavior:contain;
+  padding:15px 14px 7px;background:#f6f9fd;scrollbar-width:thin}
+.attendigo-help-msg{max-width:96%;padding:11px 13px;margin-bottom:13px;
+  border:1px solid #dbe6f1;border-radius:14px;background:#fff;overflow-wrap:anywhere}
+.attendigo-help-msg-user{margin-left:auto;background:#e2f3ff;border-color:#b5def8}
+.attendigo-help-msg-label{display:block;font-size:10px;font-weight:800;
+  text-transform:uppercase;letter-spacing:.065em;color:#54748c;margin-bottom:4px}
+.attendigo-help-msg-body{font-size:13px;line-height:1.55;white-space:pre-line;color:#203e57}
+.attendigo-help-msg-body:has(.attendigo-help-steps){white-space:normal}
+.attendigo-help-steps{margin:8px 0 0;padding-left:19px}
+.attendigo-help-steps li{margin:0 0 7px;line-height:1.5}
+.attendigo-help-note{margin:8px 0 0;border-left:3px solid #7eb9dc;padding-left:9px;
+  color:#577087;font-size:12px;line-height:1.5}
+.attendigo-help-go{display:block;width:100%;margin:10px 0 2px;padding:9px 10px;
+  background:#0c76a9;border:1px solid #0c76a9;border-radius:9px;
+  color:#fff;font:700 13px/1.4 inherit;cursor:pointer;text-align:center}
+.attendigo-help-read{display:block;margin:6px 0 0;padding:3px 0;
+  font:600 12px/1.4 inherit;color:#146b9b;background:transparent;border:0;cursor:pointer}
+.attendigo-help-suggestions{display:flex;gap:7px;overflow:auto;flex:0 0 auto;max-width:100%;
+  padding:9px 12px;background:#f6f9fd;border-top:1px solid #e9eff5;
+  scrollbar-width:thin}
+.attendigo-help-chip{flex:0 0 auto;border:1px solid #c8deef;border-radius:30px;
+  background:#fff;color:#1c567a;padding:6px 10px;
+  font:650 12px/1.3 inherit;cursor:pointer}
+.attendigo-help-chip:hover{background:#e8f5fd}
+.attendigo-help-form{flex:0 0 auto;margin:0;padding:10px 13px 8px;
+  border-top:1px solid #e1eaf2;background:#fff}
+.attendigo-help-form label{display:block;margin-bottom:4px;color:#42627b;
+  font-size:11px;font-weight:750}
+.attendigo-help-form textarea{display:block;width:100%;min-height:58px;max-height:106px;
+  padding:9px 11px;font:400 14px/1.45 inherit;border:1px solid #c6d9e7;
+  border-radius:10px;color:#203a50;background:#fff;resize:vertical}
+.attendigo-help-controls{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-top:7px}
+.attendigo-help-controls select{height:36px;margin-right:auto;padding:0 8px;
+  font:600 12px inherit;color:#234660;background:#fff;border:1px solid #cfdeeb;border-radius:9px}
+.attendigo-help-controls button{height:36px;min-width:38px;padding:0 12px;border:1px solid #cadde9;
+  border-radius:9px;font:750 13px inherit;cursor:pointer;background:#e9f3f9;color:#174967}
+.attendigo-help-controls #attendigoHelpSend{background:#0c76a9;color:#fff;border-color:#0c76a9}
+.attendigo-help-controls button:disabled{opacity:.5;cursor:not-allowed}
+.attendigo-help-controls .is-listening{background:#fee2e2;color:#991b1b;border-color:#fecaca}
+.attendigo-help-status,.attendigo-help-disclosure{flex:0 0 auto;margin:0;
+  padding:1px 13px 5px;background:#fff;font-size:11px;line-height:1.45;color:#5a7184}
+.attendigo-help-status.is-error{color:#a8273e;font-weight:650}
+.attendigo-help-disclosure{padding-bottom:11px;font-size:10px}
+html[data-theme="dark"] .attendigo-help-panel,
+html[data-ui-theme="dark"] .attendigo-help-panel,
+body.dark-mode .attendigo-help-panel,
+body.theme-dark .attendigo-help-panel{
+  background:#142639;color:#eff7fc;border-color:#31516b;
+}
+html[data-theme="dark"] .attendigo-help-panel :is(.attendigo-help-form,.attendigo-help-status,.attendigo-help-disclosure),
+html[data-ui-theme="dark"] .attendigo-help-panel :is(.attendigo-help-form,.attendigo-help-status,.attendigo-help-disclosure),
+body.dark-mode .attendigo-help-panel :is(.attendigo-help-form,.attendigo-help-status,.attendigo-help-disclosure),
+body.theme-dark .attendigo-help-panel :is(.attendigo-help-form,.attendigo-help-status,.attendigo-help-disclosure){background:#142639;color:#bbcbda}
+html[data-theme="dark"] .attendigo-help-panel :is(.attendigo-help-messages,.attendigo-help-suggestions),
+html[data-ui-theme="dark"] .attendigo-help-panel :is(.attendigo-help-messages,.attendigo-help-suggestions),
+body.dark-mode .attendigo-help-panel :is(.attendigo-help-messages,.attendigo-help-suggestions),
+body.theme-dark .attendigo-help-panel :is(.attendigo-help-messages,.attendigo-help-suggestions){background:#101f2e;border-color:#31516b}
+html[data-theme="dark"] .attendigo-help-panel .attendigo-help-msg,
+html[data-ui-theme="dark"] .attendigo-help-panel .attendigo-help-msg,
+body.dark-mode .attendigo-help-panel .attendigo-help-msg,
+body.theme-dark .attendigo-help-panel .attendigo-help-msg{
+  background:#1e344b;border-color:#38566f;color:#f0f6fb
+}
+html[data-theme="dark"] .attendigo-help-panel .attendigo-help-msg-user,
+html[data-ui-theme="dark"] .attendigo-help-panel .attendigo-help-msg-user,
+body.dark-mode .attendigo-help-panel .attendigo-help-msg-user,
+body.theme-dark .attendigo-help-panel .attendigo-help-msg-user{background:#153c58}
+html[data-theme="dark"] .attendigo-help-panel :is(.attendigo-help-msg-body,.attendigo-help-note,.attendigo-help-msg-label),
+html[data-ui-theme="dark"] .attendigo-help-panel :is(.attendigo-help-msg-body,.attendigo-help-note,.attendigo-help-msg-label),
+body.dark-mode .attendigo-help-panel :is(.attendigo-help-msg-body,.attendigo-help-note,.attendigo-help-msg-label),
+body.theme-dark .attendigo-help-panel :is(.attendigo-help-msg-body,.attendigo-help-note,.attendigo-help-msg-label){color:#d6e5f2}
+html[data-theme="dark"] .attendigo-help-panel :is(textarea,select,.attendigo-help-chip),
+html[data-ui-theme="dark"] .attendigo-help-panel :is(textarea,select,.attendigo-help-chip),
+body.dark-mode .attendigo-help-panel :is(textarea,select,.attendigo-help-chip),
+body.theme-dark .attendigo-help-panel :is(textarea,select,.attendigo-help-chip){
+ background:#203b52;color:#eaf6ff;border-color:#4b687e
+}
+@media(max-width:600px){
+ .attendigo-help-launcher{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));
+   min-height:46px;padding:10px 14px;font-size:12px}
+ .attendigo-help-panel{right:10px;bottom:calc(70px + env(safe-area-inset-bottom,0px));
+   width:calc(100vw - 20px);max-height:calc(100dvh - 94px);border-radius:16px}
+ .attendigo-help-header{padding:12px 14px}
+ .attendigo-help-messages{padding:12px 10px 4px}
+}
+@media(max-height:580px){.attendigo-help-panel{max-height:calc(100dvh - 90px);min-height:210px}}
+@media(prefers-reduced-motion:reduce){.attendigo-help-launcher{transition:none!important;transform:none!important}}
+
+/* Robot companion lives inside sidebar Help & Support, never in the top bar. */
+/* Compact CSS robot keeps graphics local and animation lightweight. */
+.attendigo-help-robot{
+  display:inline-block;position:relative;isolation:isolate;
+  width:43px;height:42px;min-width:43px;flex:0 0 43px;
+  transform-origin:50% 80%;animation:ah-hover 3.4s ease-in-out infinite;
+}
+.attendigo-help-robot i{position:absolute;display:block;box-sizing:border-box}
+.attendigo-help-robot .ah-antenna{
+  width:3px;height:8px;left:20px;top:1px;border-radius:3px;background:#2f86dc;
+}
+.attendigo-help-robot .ah-antenna:after{
+  content:"";position:absolute;top:-4px;left:-3px;width:9px;height:9px;
+  border-radius:50%;background:#5df2ff;border:2px solid #1b88cb;
+  box-shadow:0 0 6px #75ecff;animation:ah-antenna-pulse 2.5s ease-in-out infinite;
+}
+.attendigo-help-robot .ah-head{
+  top:10px;left:2px;width:38px;height:29px;
+  border-radius:13px 13px 12px 12px;
+  background:linear-gradient(135deg,#fff,#dcecf8 80%);border:2px solid #5aa6dd;
+  box-shadow:inset -2px -2px 3px rgba(10,63,113,.15),0 1px 2px rgba(0,0,0,.18);
+}
+.attendigo-help-robot .ah-head:before,.attendigo-help-robot .ah-head:after {
+  content:"";position:absolute;top:8px;width:5px;height:12px;border-radius:5px;
+  background:#1783ce;border:1px solid #defaff;
+}
+.attendigo-help-robot .ah-head:before{left:-4px}
+.attendigo-help-robot .ah-head:after{right:-4px}
+.attendigo-help-robot .ah-face{
+  top:4px;left:4px;right:4px;height:17px;border-radius:8px;
+  background:linear-gradient(135deg,#132841,#173f61);overflow:hidden;
+}
+.attendigo-help-robot .ah-eye {
+  top:5px;width:4px;height:7px;border-radius:4px;
+  background:#66f6ff;box-shadow:0 0 4px rgba(55,232,255,.7);
+  animation:ah-blink 5.5s ease-in-out infinite;
+}
+.attendigo-help-robot .ah-eye-left{left:7px}
+.attendigo-help-robot .ah-eye-right{right:7px}
+.attendigo-help-robot .ah-mouth {
+  left:12px;top:10px;width:7px;height:4px;border-bottom:2px solid #7afaff;
+  border-radius:0 0 8px 8px;
+}
+.attendigo-help-robot .ah-body{
+  left:12px;top:34px;width:20px;height:8px;z-index:-1;
+  background:linear-gradient(135deg,#f6fbff,#bcdaf4);
+  border:1px solid #4d9acc;border-radius:5px 5px 6px 6px;
+}
+.attendigo-help-robot .ah-book{left:7px;top:1px;width:5px;height:4px;
+  border-radius:1px;border-left:2px solid #0d78d0;border-right:2px solid #0d78d0;
+  border-bottom:1px solid #0d78d0}
+.attendigo-help-robot .ah-arm{
+  left:35px;top:32px;width:7px;height:5px;z-index:-1;
+  border:1px solid #6eb8e2;border-radius:5px 6px 3px 3px;
+  background:#fff;transform-origin:1px 80%;animation:ah-wave 4.2s ease-in-out infinite;
+}
+.attendigo-help-brand{display:flex;align-items:center;gap:9px;min-width:0}
+.attendigo-help-brand > span:last-child{display:block;min-width:0}
+.attendigo-help-brand .attendigo-help-robot{flex-basis:43px}
+@keyframes ah-hover{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes ah-wave{0%,12%,60%,100%{transform:rotate(0deg)}
+  20%,36%,51%{transform:rotate(-34deg)}
+  28%,44%{transform:rotate(12deg)}}
+@keyframes ah-blink{0%,43%,46%,90%,100%{transform:scaleY(1)}
+  44.5%{transform:scaleY(.17)}}
+@keyframes ah-antenna-pulse{0%,100%{opacity:.75}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce) {
+ .attendigo-help-robot,
+ .attendigo-help-robot .ah-antenna:after,
+ .attendigo-help-robot .ah-eye,
+ .attendigo-help-robot .ah-arm {animation:none!important}
+}
+
+/* The help entry occupies sidebar space rather than overlaying any app controls.
+   Keep Help & Support after every menu in the same scroll flow, even when role-specific items are added. */
+#sidebar.sidebar .attendigo-help-dock{
+  position:static!important;inset:auto!important;z-index:auto!important;
+  order:999!important;flex:0 0 auto;margin-top:auto;
+  display:flex;flex-direction:column;gap:7px;
+  padding:12px 7px calc(12px + env(safe-area-inset-bottom,0px));
+  background:transparent;
+  border-top:1px solid color-mix(in srgb,var(--ap-nav-ink,var(--side-ink,#fff)) 24%,transparent);
+}
+#sidebar.sidebar .attendigo-help-dock-title{
+  display:block;margin:0 9px;font-size:10px;font-weight:800;
+  color:var(--ap-nav-ink,var(--side-ink,#fff));letter-spacing:.09em;
+}
+#sidebar.sidebar .attendigo-help-dock > .attendigo-help-launcher{
+  position:relative;inset:auto;z-index:auto;display:flex;flex-direction:row;
+  align-items:center;justify-content:flex-start;
+  gap:9px;width:100%;max-width:100%;min-height:53px;margin:0;
+  padding:4px 12px 4px 7px;border:1px solid color-mix(in srgb,var(--ap-nav-ink,var(--side-ink,#fff)) 35%,transparent);
+  border-radius:12px;background:transparent;
+  color:var(--ap-nav-ink,var(--side-ink,#fff));font-family:inherit;font-size:16px;font-weight:700;
+  text-align:left;white-space:nowrap;box-shadow:none;
+  transition:background-color .15s ease;
+}
+#sidebar.sidebar .attendigo-help-dock > .attendigo-help-launcher:hover{
+  background:transparent;border-color:currentColor;transform:none;
+}
+#sidebar.sidebar .attendigo-help-dock > .attendigo-help-launcher .attendigo-help-label{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+}
+#sidebar.sidebar .attendigo-help-robot{width:43px;min-width:43px;flex:0 0 43px}
+#sidebar.sidebar .attendigo-help-dock > .attendigo-help-launcher[aria-expanded="true"]{
+  outline:2px solid currentColor;outline-offset:1px;
+}
+/* Collapsed desktop rail: only the robot remains, with the accessible name
+   and tool-tip still attached to its real button. */
+html body .portal-layout.sidebar-collapsed #sidebar.sidebar .attendigo-help-dock{
+  align-items:center;padding:10px 3px;
+}
+html body .portal-layout.sidebar-collapsed #sidebar.sidebar .attendigo-help-dock-title,
+html body .portal-layout.sidebar-collapsed #sidebar.sidebar .attendigo-help-label{
+  display:none;
+}
+html body .portal-layout.sidebar-collapsed #sidebar.sidebar .attendigo-help-dock > .attendigo-help-launcher{
+  width:46px;max-width:46px;min-height:47px;height:47px;
+  justify-content:center;padding:2px;border-radius:11px;gap:0;
+}
+/* Conversational surface is kept below the header rather than sharing the
+   crowded toolbar row. It appears only when Help is opened. */
+.attendigo-help-panel{
+  top:76px;bottom:auto;right:clamp(10px,2vw,28px);
+  max-height:min(670px,calc(100dvh - 90px));
+}
+@media (max-width:700px){
+  #sidebar.sidebar .attendigo-help-dock{padding-bottom:calc(13px + env(safe-area-inset-bottom,0px))}
+  .attendigo-help-panel{top:70px;bottom:auto;right:8px;width:calc(100vw - 16px);
+    max-height:calc(100dvh - 81px)}
+}
+
+/* Sidebar help shares the actual navigation surface, not the legacy --sidebar color. */
+@media screen {
+ html body.portal-page #sidebar#sidebar.sidebar .attendigo-help-dock {background:transparent!important;background-image:none!important;box-shadow:none!important;}
+ html body.portal-page #sidebar#sidebar.sidebar .attendigo-help-dock-title {color:var(--ap-nav-ink,var(--side-ink,#fff))!important;}
+ html body.portal-page #sidebar#sidebar.sidebar .attendigo-help-dock > .attendigo-help-launcher {background:transparent!important;background-image:none!important;color:var(--ap-nav-ink,var(--side-ink,#fff))!important;box-shadow:none!important;}
+ html body.portal-page #sidebar#sidebar.sidebar .attendigo-help-dock > .attendigo-help-launcher:focus-visible {outline:2px solid currentColor;outline-offset:2px;}
+}
+
+/* Visual guide cards and live on-screen coachmarks. No blocking backdrop. */
+.ah-visual-guide{margin:12px 0;padding:12px;border:1px solid #8ab9d7;border-radius:12px;background:#eaf5fc;color:#153b56;white-space:normal}
+.ah-visual-title{display:block;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:#0c517d}
+.ah-visual-path{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:9px 0}
+.ah-visual-parent{padding:5px 8px;border-radius:6px;background:#d8e9f6;font-size:11px;font-weight:650}
+.ah-visual-target{position:relative;padding:7px 9px;border:2px solid #ca861d;border-radius:8px;background:#fff;font-size:12px;font-weight:750}
+.ah-visual-steps{list-style:none;padding:0;margin:9px 0;display:grid;gap:6px}
+.ah-visual-step{display:flex;align-items:flex-start;gap:8px;font-size:12px}
+.ah-visual-number{display:grid;place-items:center;flex:0 0 22px;height:22px;border-radius:50%;background:#0c76a9;color:white;font-size:11px;font-weight:800}
+.ah-visual-caption{display:block;color:#4d6578;font-size:10px}
+.ah-visual-start,.ah-tour-primary{margin-top:9px;padding:9px 12px;border:1px solid #0c76a9;border-radius:9px;background:#0c76a9;color:#fff;font:inherit;font-weight:750;cursor:pointer}
+.ah-visual-start{width:100%}
+.ah-tour-ring{position:fixed;z-index:9603;pointer-events:none;border:3px solid #f6b641;border-radius:9px;box-shadow:0 0 0 3px rgba(12,118,169,.7),0 0 18px rgba(246,182,65,.55);box-sizing:border-box}
+.ah-tour-ring[hidden]{display:none}
+.ah-tour-coach{position:fixed;z-index:9604;right:max(12px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:min(355px,calc(100vw - 24px));max-height:42dvh;overflow:auto;box-sizing:border-box;padding:14px;background:#fff;color:#173a54;border:1px solid #8ab9d7;border-radius:14px;box-shadow:0 12px 38px rgba(13,38,64,.25);font:inherit}
+.ah-tour-coach.ah-tour-top{top:calc(12px + env(safe-area-inset-top));bottom:auto}
+.ah-tour-topline,.ah-tour-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ah-tour-count{font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.06em;color:#0c76a9}
+.ah-tour-close{border:0;background:transparent;color:inherit;font:inherit;font-size:24px;cursor:pointer}
+.ah-tour-title{display:block;margin-top:5px;font-size:16px}
+.ah-tour-instruction{margin:6px 0;font-size:13px;line-height:1.45}
+.ah-tour-primary,.ah-tour-secondary{min-height:38px;margin-top:6px}
+.ah-tour-secondary{border:1px solid #8ab9d7;border-radius:8px;padding:7px 12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.ah-tour-coach button:disabled{opacity:.5;cursor:not-allowed}
+.ah-tour-coach button:focus-visible,.ah-visual-start:focus-visible{outline:3px solid #f6b641;outline-offset:2px}
+html[data-theme="dark"] :is(.ah-visual-guide,.ah-tour-coach),html[data-ui-theme="dark"] :is(.ah-visual-guide,.ah-tour-coach),body:is(.dark-mode,.theme-dark) :is(.ah-visual-guide,.ah-tour-coach){background:#173348;color:#eaf6ff;border-color:#50768d}
+html[data-theme="dark"] .ah-visual-title,html[data-ui-theme="dark"] .ah-visual-title,body:is(.dark-mode,.theme-dark) .ah-visual-title{color:#d7eaf7}
+html[data-theme="dark"] .ah-visual-caption,html[data-ui-theme="dark"] .ah-visual-caption,body:is(.dark-mode,.theme-dark) .ah-visual-caption{color:#c4d9e8}
+.ah-visual-parent,.ah-visual-target{color:#153b56}
+body:has(.ctk-classroom) :is(.attendigo-help-panel,.attendigo-help-dock,.ah-tour-coach,.ah-tour-ring){display:none!important}
+
+.platform-help-center{margin:16px 0}
+.platform-help-center details{margin:10px 0;padding:10px;border:1px solid currentColor;border-radius:10px}
+.platform-help-center summary{cursor:pointer;font-weight:650}
+.platform-help-topic{margin:8px 0!important;overflow-wrap:anywhere}
+.platform-help-topic .toolbar-actions{display:flex;flex-wrap:wrap;gap:8px}
+.platform-help-center p,.platform-help-center li{overflow-wrap:anywhere}
+.platform-help-center label{min-width:0}
+.attendigo-help-chip[hidden]{display:none!important}
+
+/* Direct walkthrough discovery: primary action, not hidden in a chat answer. */
+#sidebar.sidebar .attendigo-help-dock > .ah-sidebar-tour{min-height:39px;padding:7px 9px;font-size:12px;gap:6px}
+.ah-sidebar-tour-icon{flex:0 0 25px;margin-inline:2px}
+.ah-help-actions{flex:0 0 auto;padding:8px 12px 7px;border-bottom:1px solid rgba(125,157,183,.3)}
+.ah-main-tour-entry{display:flex;align-items:center;gap:8px;margin:0;min-height:42px;text-align:left}
+.ah-main-tour-entry span:last-child{margin-left:auto;font-size:21px}
+.ah-help-actions small{display:block;font-size:10px;opacity:.8;margin:3px 2px 0}
+.ah-tour-picker{flex:1 1 auto;min-height:90px;overflow:auto;overscroll-behavior:contain;padding:10px 12px 14px;display:flex;flex-direction:column;gap:8px}
+.ah-tour-picker[hidden]{display:none!important}
+.ah-picker-open :is(.attendigo-help-messages,.attendigo-help-suggestions,.attendigo-help-form){display:none!important}
+.ah-picker-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ah-picker-heading h3{font-size:15px;margin:0}
+.ah-picker-heading button{font-size:11px;margin:0;min-height:34px;white-space:nowrap}
+.ah-tour-picker label{font-size:12px;font-weight:700}
+.ah-tour-picker input{box-sizing:border-box;min-height:40px;width:100%;font:inherit;border:1px solid #8ab9d7;border-radius:9px;padding:7px 9px;background:transparent;color:inherit}
+.ah-tour-picker p{margin:0;font-size:12px}
+.ah-tour-list{display:grid;gap:7px}
+.ah-tour-choice{position:relative;display:grid;gap:4px;text-align:left;width:100%;padding:10px 28px 10px 10px;border:1px solid #8ab9d7;border-radius:9px;background:transparent;color:inherit;cursor:pointer}
+.ah-tour-choice strong{font-size:13px}
+.ah-tour-choice small{font-size:11px;opacity:.82}
+.ah-tour-choice-arrow{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:21px}
+.ah-tour-choice:hover{border-color:#0c76a9}
+.ah-tour-picker input:focus-visible,.ah-tour-choice:focus-visible{outline:3px solid #f6b641;outline-offset:2px}
+@media(max-height:650px){.attendigo-help-panel{min-height:0;max-height:calc(100dvh - 86px)}.ah-picker-open .attendigo-help-disclosure{display:none}}
