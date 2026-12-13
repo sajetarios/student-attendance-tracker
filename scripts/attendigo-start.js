@@ -5,9 +5,10 @@ const { STAGING_RENDER_SERVICE } = require('./supabase-connection-preflight');
 
 async function verifyStagingMigrationHistory() {
   const { Pool } = require('pg');
+  const { handleIdleClientErrors } = require('../db-connection-reliability');
   const { configuredPrimaryPool } = require('../primary-database');
   const { inspectMigrationHistory } = require('./migrate');
-  const pool = new Pool({ ...configuredPrimaryPool(), max: 1, connectionTimeoutMillis: 6500 });
+  const pool = handleIdleClientErrors(new Pool({ ...configuredPrimaryPool(), max: 1, connectionTimeoutMillis: 6500 }));
   try {
     const report = await inspectMigrationHistory(pool);
     if (report.valid) return true;
@@ -30,10 +31,11 @@ async function main() {
       throw new Error('Supabase cutover refused: database connection not configured');
     }
     const { approvedSupabasePrimaryProject, inspectTarget, downloadOfficialRootCa } = require('./supabase-connection-preflight');
-    if (inspectTarget(process.env.SUPABASE_DATABASE_URL, approvedSupabasePrimaryProject()).status !== 'configured') {
+    const allowTransactionPooler = process.env.ATTENDIGO_ALLOW_TRANSACTION_POOLER === 'true';
+    if (inspectTarget(process.env.SUPABASE_DATABASE_URL, approvedSupabasePrimaryProject(), { allowTransactionPooler }).status !== 'configured') {
       throw new Error('Supabase cutover refused: unexpected database connection target');
     }
-    // Verify the official CA using HTTPS and X.509 checks before loading the app.
+    // Verify the official CA using bundled/HTTPS X.509 checks before loading the app.
     // Never use rejectUnauthorized=false or NODE_TLS_REJECT_UNAUTHORIZED=0.
     process.env.ATTENDIGO_VERIFIED_SUPABASE_ROOT_CA = await downloadOfficialRootCa();
     console.log('[Database] Verified Supabase TLS certificate for primary connection.');

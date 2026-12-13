@@ -54,7 +54,7 @@ function registerSpecialProgramRoutes(app,pool,auth){
   if(!Array.isArray(enrollmentIds)||enrollmentIds.length<1||enrollmentIds.length>200||enrollmentIds.some(id=>!validId(id))||new Set(enrollmentIds).size!==enrollmentIds.length||!['ASSIGN','REMOVE'].includes(kind)||(kind==='ASSIGN'&&!validId(programTypeId)))return res.status(400).json({error:'Choose 1–200 unique enrolled learners and a valid program action.'});
   const c=await pool.connect();
   try{await c.query('BEGIN');const changed=[],unchanged=[];for(const id of [...enrollmentIds].sort()){const e=await getEnrollment(c,req.auth.schoolId,id);if(!e)throw invalid('Enrollment not found in your school.','INVALID_YEAR');const outcome=await change(c,req.auth,e,kind,programTypeId,{allowAlreadySatisfied:true});(outcome.applied?changed:unchanged).push({enrollmentId:id,studentId:e.student_id});}await c.query('COMMIT');res.json({changed,count:changed.length,unchanged,unchangedCount:unchanged.length});}
-  catch(e){await c.query('ROLLBACK');errorReply(res,e);}finally{c.release();}
+  catch(e){await c.query('ROLLBACK').catch(()=>{});errorReply(res,e);}finally{c.release();}
  });
  app.get('/api/special-programs/requests',authenticateSchoolClient,staff,async(req,res)=>{
   if(req.auth.role!=='SCHOOL_ADMIN'&&!mayRequest(req.auth))return res.status(403).json({error:'Only Class Advisers and Department Heads may request changes.'});
@@ -84,7 +84,7 @@ function registerSpecialProgramRoutes(app,pool,auth){
    if(!(await permitted(c,req.auth,e))){await c.query('ROLLBACK');return res.status(403).json({error:'Student outside your authorized section or department.'});}
    if(kind==='ASSIGN'){const p=await c.query('SELECT 1 FROM special_program_types WHERE school_id=$1 AND program_type_id=$2 AND active=TRUE',[req.auth.schoolId,programTypeId]);if(!p.rowCount)throw invalid('Choose an active program.','INVALID_PROGRAM');}
    const r=await c.query('INSERT INTO special_program_change_requests(school_id,student_id,school_year_id,enrollment_id,requested_program_type_id,action,reason,requested_by_user_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING request_id AS "requestId"',[req.auth.schoolId,e.student_id,e.school_year_id,e.enrollment_id,kind==='ASSIGN'?programTypeId:null,kind,note,req.auth.userId]);await c.query('COMMIT');res.status(201).json({requestId:r.rows[0].requestId,status:'PENDING'});
-  }catch(e){await c.query('ROLLBACK');errorReply(res,e);}finally{c.release();}
+  }catch(e){await c.query('ROLLBACK').catch(()=>{});errorReply(res,e);}finally{c.release();}
  });
  app.post('/api/special-programs/requests/:id/review',authenticateSchoolClient,admin,async(req,res)=>{
   const decision=String(req.body?.decision||'').toUpperCase(),reviewNote=clean(req.body?.reviewNote);
@@ -98,7 +98,7 @@ function registerSpecialProgramRoutes(app,pool,auth){
    await c.query('UPDATE special_program_change_requests SET status=$3,reviewed_by_user_id=$4,reviewed_at=NOW(),review_note=$5 WHERE school_id=$1 AND request_id=$2',[req.auth.schoolId,req.params.id,status,req.auth.userId,reviewNote||null]);
    await c.query("INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details) VALUES($1,'SCHOOL',$2,$3,'special_program_change_request',$4,$5::jsonb)",[req.auth.schoolId,req.auth.userId,'SPECIAL_PROGRAM_REQUEST_'+status,req.params.id,JSON.stringify({studentId:item.student_id,action:item.action,alreadySatisfied})]);
    await c.query('COMMIT');res.json({status,alreadySatisfied});
-  }catch(e){await c.query('ROLLBACK');errorReply(res,e);}finally{c.release();}
+  }catch(e){await c.query('ROLLBACK').catch(()=>{});errorReply(res,e);}finally{c.release();}
  });
  app.get('/api/special-programs/mine',authenticateSchoolClient,async(req,res)=>{
   if(req.auth.type==='STUDENT'){

@@ -81,7 +81,7 @@ function registerSpecialProgramBatchRoutes(app,pool,auth,h){
         [req.auth.schoolId,req.auth.userId,batchId,JSON.stringify({selected:p.ids.length,submitted:created.length,skipped:skipped.map(i=>({enrollmentId:i.enrollmentId,code:i.code})),action:p.action,programTypeId:p.programTypeId})]);
       await db.query('COMMIT');
       return res.status(201).json({batchId,submitted:created.length,selected:p.ids.length,created,skipped});
-    }catch(e){await db.query('ROLLBACK');console.error('Special-program batch submit:',e.message);return errorReply(res,e);}
+    }catch(e){await db.query('ROLLBACK').catch(()=>{});console.error('Special-program batch submit:',e.message);return errorReply(res,e);}
     finally{db.release();}
   });
   app.post('/api/special-programs/batches/:id/review',authenticateSchoolClient,admin,async(req,res)=>{
@@ -119,7 +119,7 @@ function registerSpecialProgramBatchRoutes(app,pool,auth,h){
         [req.auth.schoolId,req.auth.userId,'SPECIAL_PROGRAM_BATCH_'+status,batchId,JSON.stringify({requestIds:ordered,reviewed:ordered.length,reviewNote:note,alreadySatisfiedIds})]);
       await db.query('COMMIT');
       return res.json({batchId,status,reviewed:ordered.length,requestIds:ordered,alreadySatisfied:alreadySatisfiedIds.length,applied:decision==='APPROVE'?ordered.length-alreadySatisfiedIds.length:0});
-    }catch(e){await db.query('ROLLBACK');console.error('Special-program batch review:',e.message);return errorReply(res,e);}
+    }catch(e){await db.query('ROLLBACK').catch(()=>{});console.error('Special-program batch review:',e.message);return errorReply(res,e);}
     finally{db.release();}
   });
 }

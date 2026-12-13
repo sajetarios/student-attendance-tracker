@@ -69,8 +69,10 @@ const { registerNotificationRoutes } = require('./notification-routes');
 const { registerHelpAiRoutes, providerConfig:helpProviderConfig } = require('./help-ai-routes');
 const {createHelpGovernance}=require('./help-governance');
 const { registerStartupReadinessRoute } = require('./startup-readiness-route');
+const { installAsyncRouteSafety, createExpressErrorMiddleware, installProcessFaultGuards } = require('./express-error-guard');
 
-const app = express();
+installProcessFaultGuards(console);
+const app = installAsyncRouteSafety(express());
 const migrationReadOnly = process.env.ATTENDIGO_MIGRATION_MODE === 'read_only';
 const supabasePrimary = primaryDatabaseMode() === 'supabase';
 const pool = handleIdleClientErrors(new Pool(primaryPoolOptions(configuredPrimaryPool(), { supabasePrimary })));
@@ -1078,7 +1080,7 @@ app.post('/api/class-adviser-assignments', authenticateSchoolClient, requireScho
     return res.status(201).json({ assignment: result.rows[0] });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'This section already has a Class Adviser assignment. Reload and review it before saving.' });
-    if (err.code === '23514') return res.status(400).json({ error: err.message });
+    if (err.code === '23514') return res.status(400).json({ error: 'The selected teacher, grade, or section does not satisfy school Class Adviser rules.' });
     console.error('Class adviser assignment failed:', err.message);
     return res.status(500).json({ error: 'Could not assign the Class Adviser. Please try again or contact the School Admin.' });
   }
@@ -1191,7 +1193,7 @@ app.patch('/api/class-adviser-assignments/:assignmentId', authenticateSchoolClie
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     if (err.code === '23505' || err.code === '23514') {
-      return res.status(409).json({ error: err.message || 'This class adviser assignment conflicts with another record.' });
+      return res.status(409).json({ error: 'This class adviser assignment conflicts with another record or school rule.' });
     }
     console.error('Class Adviser assignment update failed:', err.message);
     return res.status(500).json({ error: 'Could not update the Class Adviser assignment.' });
@@ -1290,10 +1292,10 @@ app.patch('/api/teachers/:userId/designations', authenticateSchoolClient, requir
     return res.json({ teacher: updated.rows[0] });
   } catch (err) {
     if (client) {
-      try { await client.query('ROLLBACK'); }
+      try { await client.query('ROLLBACK').catch(() => {}); }
       catch (rollbackError) { console.error('Teacher designation rollback failed:', rollbackError.message); }
     }
-    if (err.code === '23514') return res.status(409).json({ error: err.message });
+    if (err.code === '23514') return res.status(409).json({ error: 'Teacher designation conflicts with an existing teaching or adviser assignment.' });
     console.error('Teacher designation update failed:', err.message);
     return res.status(500).json({ error: 'Teacher designation could not be saved. No changes were committed; please try again.' });
   } finally {
@@ -1351,7 +1353,7 @@ app.post('/api/teachers', authenticateSchoolClient, requireSchoolAdmin, async (r
     await client.query('COMMIT');
     return res.status(201).json({ teacher });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     if (err.code === '23505') return res.status(409).json({ error: 'That username is already used by an account in this school.' });
     console.error('Teacher creation failed:', err.message);
     return res.status(500).json({ error: 'Could not create teacher account.' });
@@ -1419,7 +1421,7 @@ app.patch('/api/teachers/:userId', authenticateSchoolClient, requireSchoolAdmin,
     await client.query('COMMIT');
     return res.json({ teacher: updated.rows[0] });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher update failed:', err.message);
     return res.status(500).json({ error: 'Could not update teacher account.' });
   } finally {
@@ -1476,7 +1478,7 @@ app.post('/api/teachers/:userId/leave', authenticateSchoolClient, requireSchoolA
     await client.query('COMMIT');
     return res.json({ teacher: result.rows[0] });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher leave update failed:', err.message);
     return res.status(500).json({ error: 'Could not place teacher on leave.' });
   } finally {
@@ -1527,7 +1529,7 @@ app.post('/api/teachers/:userId/return', authenticateSchoolClient, requireSchool
     await client.query('COMMIT');
     return res.json({ teacher: result.rows[0], endedTemporaryCovers: endedCovers.rowCount });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher return failed:', err.message);
     return res.status(500).json({ error: 'Could not reactivate teacher account.' });
   } finally {
@@ -1795,7 +1797,7 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
       }
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Temporary teacher substitution failed:', err.message);
     return res.status(500).json({ error: 'Could not assign the temporary substitute.' });
   } finally {
@@ -1844,7 +1846,7 @@ app.delete('/api/teacher-substitutions/:substitutionId', authenticateSchoolClien
     await client.query('COMMIT');
     return res.json({ ok: true });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Temporary substitute cancellation failed:', err.message);
     return res.status(500).json({ error: 'Could not cancel the substitute assignment.' });
   } finally {
@@ -2099,7 +2101,7 @@ app.post('/api/periods/:periodId/assignments', authenticateSchoolClient, require
       period: { periodId: period.rows[0].period_id, periodName: period.rows[0].period_name }
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher schedule assignment failed:', err.message);
     return res.status(500).json({ error: 'Could not assign teacher to schedule.' });
   } finally {
@@ -2165,7 +2167,7 @@ app.delete('/api/periods/:periodId/assignments/:teacherUserId', authenticateScho
     await client.query('COMMIT');
     return res.json({ ok: true });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher schedule unassignment failed:', err.message);
     return res.status(500).json({ error: 'Could not remove teacher assignment.' });
   } finally {
@@ -3152,7 +3154,7 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
       await client.query('COMMIT');
       return res.status(201).json({ student: { ...result.rows[0], gradeLevel: cleanGrade, section: cleanSection } });
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw err;
     } finally {
       client.release();
@@ -3432,7 +3434,8 @@ app.get('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoo
   }
 });
 
-// Upload or replace a student's photo. The binary request is capped at 5 MB and verified by file signature.
+// Upload or replace a student's photo. Stored durably in official_profile_photos
+// (never lost on container restart/redeploy) while legacy disk reads remain supported.
 app.put('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoolAdminOrTeacher,
   express.raw({ type: '*/*', limit: '5mb' }), async (req, res) => {
     if (req.auth.role === 'TEACHER' && !req.auth.teacherDesignations?.includes('CLASS_ADVISER')) {
@@ -3443,6 +3446,7 @@ app.put('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoo
     if (!detected || req.headers['content-type'] !== detected.mime) {
       return res.status(415).json({ error: 'Unsupported photo. Upload a valid JPG, PNG, or WebP image.' });
     }
+    let client;
     try {
       const params = [req.auth.schoolId, req.params.studentId];
       let teacherScope = '';
@@ -3450,39 +3454,47 @@ app.put('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoo
         params.push(req.auth.userId);
         teacherScope = ` AND EXISTS (SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=s.school_id AND ca.adviser_user_id=$3 AND ca.grade_level=COALESCE((SELECT en.grade_level FROM student_enrollments en JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id WHERE en.school_id=s.school_id AND en.student_id=s.student_id AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED' ORDER BY en.created_at DESC LIMIT 1),s.grade_level) AND ca.section=COALESCE((SELECT en.section FROM student_enrollments en JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id WHERE en.school_id=s.school_id AND en.student_id=s.student_id AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED' ORDER BY en.created_at DESC LIMIT 1),s.section))`;
       }
-      const student = await pool.query(
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const student = await client.query(
         `SELECT s.student_id, s.photo_path FROM students s WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE${teacherScope}`,
         params
       );
-      if (!student.rowCount) return res.status(404).json({ error: 'Student not found in your authorized school/classes.' });
-      const schoolDir = path.join(STUDENT_PHOTO_ROOT, String(req.auth.schoolId));
-      await fsp.mkdir(schoolDir, { recursive: true });
-      const filename = `${crypto.randomUUID()}${detected.ext}`;
-      const absolute = path.join(schoolDir, filename);
-      const relative = path.join(String(req.auth.schoolId), filename);
-      await fsp.writeFile(absolute, req.body, { flag: 'wx', mode: 0o600 });
-      try {
-        await pool.query(
-          `UPDATE students SET photo_path=$3, updated_at=NOW() WHERE school_id=$1 AND student_id=$2`,
-          [req.auth.schoolId, req.params.studentId, relative]
-        );
-      } catch (dbError) {
-        await fsp.unlink(absolute).catch(() => {});
-        throw dbError;
+      if (!student.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Student not found in your authorized school/classes.' });
       }
-      if (student.rows[0].photo_path) {
+      await client.query(
+        `INSERT INTO official_profile_photos
+          (school_id, subject_kind, subject_id, original_data, image_data, thumb_data, original_mime, image_mime, modified_by_user_id)
+         VALUES($1,'STUDENT',$2,$3,$3,$3,$4,$4,$5)
+         ON CONFLICT (school_id, subject_kind, subject_id)
+         DO UPDATE SET original_data=excluded.original_data, image_data=excluded.image_data,
+           thumb_data=excluded.thumb_data, original_mime=excluded.original_mime,
+           image_mime=excluded.image_mime, modified_by_user_id=excluded.modified_by_user_id, modified_at=NOW()`,
+        [req.auth.schoolId, String(req.params.studentId), req.body, detected.mime, req.auth.userId || null]
+      );
+      await client.query(
+        `UPDATE students SET photo_path='db:official', updated_at=NOW() WHERE school_id=$1 AND student_id=$2`,
+        [req.auth.schoolId, req.params.studentId]
+      );
+      await client.query(
+        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
+         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_STUDENT_PHOTO','student',$3,$4::jsonb)`,
+        [req.auth.schoolId, req.auth.userId, req.params.studentId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length, storage: 'db:official' })]
+      );
+      await client.query('COMMIT');
+      if (student.rows[0].photo_path && student.rows[0].photo_path !== 'db:official') {
         const oldPath = path.resolve(STUDENT_PHOTO_ROOT, student.rows[0].photo_path);
         if (oldPath.startsWith(STUDENT_PHOTO_ROOT + path.sep)) await fsp.unlink(oldPath).catch(() => {});
       }
-      await pool.query(
-        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
-         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_STUDENT_PHOTO','student',$3,$4::jsonb)`,
-        [req.auth.schoolId, req.auth.userId, req.params.studentId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length })]
-      ).catch(err => console.error('Student photo audit log failed:', err.message));
       return res.json({ ok: true, photoUrl: `/api/students/${encodeURIComponent(req.params.studentId)}/photo?v=${Date.now()}` });
     } catch (err) {
+      await client?.query('ROLLBACK').catch(() => {});
       console.error('Student photo upload failed:', err.message);
       return res.status(500).json({ error: 'Could not save student photo.' });
+    } finally {
+      client?.release();
     }
   }
 );
@@ -3493,35 +3505,49 @@ app.put('/api/teachers/:userId/photo', authenticateSchoolClient, requireSchoolAd
     if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Select a JPG, PNG, or WebP teacher photo (maximum 5 MB).' });
     const detected = photoMimeFromBuffer(req.body);
     if (!detected || req.headers['content-type'] !== detected.mime) return res.status(415).json({ error: 'Unsupported photo. Upload a valid JPG, PNG, or WebP image.' });
+    let client;
     try {
-      const existing = await pool.query(
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const existing = await client.query(
         `SELECT teacher_photo_path FROM school_users WHERE school_id=$1 AND user_id=$2 AND role='TEACHER'`,
         [req.auth.schoolId, req.params.userId]
       );
-      if (!existing.rowCount) return res.status(404).json({ error: 'Teacher account not found in this school.' });
-      const schoolDir = path.join(TEACHER_PHOTO_ROOT, String(req.auth.schoolId));
-      await fsp.mkdir(schoolDir, { recursive: true });
-      const filename = `${crypto.randomUUID()}${detected.ext}`;
-      const absolute = path.join(schoolDir, filename);
-      const relative = path.join(String(req.auth.schoolId), filename);
-      await fsp.writeFile(absolute, req.body, { flag: 'wx', mode: 0o600 });
-      try {
-        await pool.query(`UPDATE school_users SET teacher_photo_path=$3, updated_at=NOW() WHERE school_id=$1 AND user_id=$2 AND role='TEACHER'`,
-          [req.auth.schoolId, req.params.userId, relative]);
-      } catch (dbError) { await fsp.unlink(absolute).catch(() => {}); throw dbError; }
-      if (existing.rows[0].teacher_photo_path) {
+      if (!existing.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Teacher account not found in this school.' });
+      }
+      await client.query(
+        `INSERT INTO official_profile_photos
+          (school_id, subject_kind, subject_id, original_data, image_data, thumb_data, original_mime, image_mime, modified_by_user_id)
+         VALUES($1,'STAFF',$2,$3,$3,$3,$4,$4,$5)
+         ON CONFLICT (school_id, subject_kind, subject_id)
+         DO UPDATE SET original_data=excluded.original_data, image_data=excluded.image_data,
+           thumb_data=excluded.thumb_data, original_mime=excluded.original_mime,
+           image_mime=excluded.image_mime, modified_by_user_id=excluded.modified_by_user_id, modified_at=NOW()`,
+        [req.auth.schoolId, String(req.params.userId), req.body, detected.mime, req.auth.userId || null]
+      );
+      await client.query(
+        `UPDATE school_users SET teacher_photo_path='db:official', updated_at=NOW() WHERE school_id=$1 AND user_id=$2 AND role='TEACHER'`,
+        [req.auth.schoolId, req.params.userId]
+      );
+      await client.query(
+        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
+         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_TEACHER_PHOTO','school_user',$3,$4::jsonb)`,
+        [req.auth.schoolId, req.auth.userId, req.params.userId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length, storage: 'db:official' })]
+      );
+      await client.query('COMMIT');
+      if (existing.rows[0].teacher_photo_path && existing.rows[0].teacher_photo_path !== 'db:official') {
         const oldPath = path.resolve(TEACHER_PHOTO_ROOT, existing.rows[0].teacher_photo_path);
         if (oldPath.startsWith(TEACHER_PHOTO_ROOT + path.sep)) await fsp.unlink(oldPath).catch(() => {});
       }
-      await pool.query(
-        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
-         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_TEACHER_PHOTO','school_user',$3,$4::jsonb)`,
-        [req.auth.schoolId, req.auth.userId, req.params.userId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length })]
-      ).catch(err => console.error('Teacher photo audit log failed:', err.message));
       return res.json({ ok: true, hasTeacherPhoto: true });
     } catch (err) {
+      await client?.query('ROLLBACK').catch(() => {});
       console.error('Teacher photo upload failed:', err.message);
       return res.status(500).json({ error: 'Could not save teacher photo.' });
+    } finally {
+      client?.release();
     }
   }
 );
@@ -4549,7 +4575,7 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
     await client.query('COMMIT');
     return res.json({ results, serverTime: new Date().toISOString() });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Attendance sync failed:', err.message);
     return res.status(500).json({ error: 'Attendance synchronization failed.' });
   } finally {
@@ -4792,6 +4818,25 @@ async function processDueTeacherReturns() {
   }
 }
 
+let httpServer = null;
+let httpsServer = null;
+const backgroundTimers = [];
+let shuttingDown = false;
+
+async function pruneExpiredSessionsAndLimits() {
+  try {
+    await pool.query("DELETE FROM user_sessions WHERE expires_at < NOW() - INTERVAL '7 days'");
+    await pool.query("DELETE FROM student_sessions WHERE expires_at < NOW() - INTERVAL '7 days'");
+    await pool.query("DELETE FROM class_qr_pin_ip_limits WHERE window_started_at < NOW() - INTERVAL '1 day'").catch(() => {});
+  } catch (err) {
+    console.error('Session cleanup worker failed:', err.code || err.name || 'UNKNOWN');
+  }
+}
+
+// Final 4-argument Express error handler for async route rejections, malformed JSON,
+// payload-too-large (413), invalid UUIDs (22P02), and database unavailability (503).
+app.use(createExpressErrorMiddleware(console));
+
 async function start() {
   console.log('Checking database migrations...');
   const migrationResult = await runMigrations(pool);
@@ -4814,13 +4859,17 @@ async function start() {
   // A maintenance instance must not run autonomous attendance or cleanup
   // workers during the database snapshot window.
   if (migrationReadOnly) {
-    app.listen(port, '0.0.0.0', () =>
-      console.log('Attendance API in secure read-only cutover maintenance mode'));
+    app.listen(port, '0.0.0.0', function onMaintenanceListen() {
+      httpServer = this;
+      console.log('Attendance API in secure read-only cutover maintenance mode');
+    });
     return;
   }
   const refreshSuspensions=singleFlight(()=>require('./suspension-policy').refreshIndefinite(pool));
   await refreshSuspensions();
-  setInterval(()=>refreshSuspensions().catch(error=>console.error('Suspension calendar refresh:',error.code)),86400000).unref();
+  const suspensionTimer = setInterval(()=>refreshSuspensions().catch(error=>console.error('Suspension calendar refresh:',error.code)),86400000);
+  suspensionTimer.unref();
+  backgroundTimers.push(suspensionTimer);
   // Safe read-only connectivity probe; never switches or writes to the target.
   void runSupabasePreflight().catch(() => console.warn('[Supabase preflight] probe_unavailable'));
 
@@ -4832,10 +4881,19 @@ async function start() {
   await purgeSchoolBackups();
   const backupRetentionTimer = setInterval(purgeSchoolBackups, 60 * 60 * 1000);
   backupRetentionTimer.unref();
+  backgroundTimers.push(backupRetentionTimer);
+
+  const pruneSessions = singleFlight(pruneExpiredSessionsAndLimits);
+  void pruneSessions();
+  const sessionCleanupTimer = setInterval(() => { void pruneSessions(); }, 60 * 60 * 1000);
+  sessionCleanupTimer.unref();
+  backgroundTimers.push(sessionCleanupTimer);
+
   const checkTeacherReturns = singleFlight(processDueTeacherReturns);
   await checkTeacherReturns();
   const teacherReturnTimer = setInterval(() => { void checkTeacherReturns(); }, 60 * 1000);
   teacherReturnTimer.unref();
+  backgroundTimers.push(teacherReturnTimer);
   // Automatically reconcile eligible existing pending OB/Leave applications with missing substitute offers.
   const { reconcilePendingProvisionalCoverage } = require('./coverage-acknowledgment');
   await reconcilePendingProvisionalCoverage(pool)
@@ -4847,7 +4905,7 @@ async function start() {
     .catch(err => console.error('Provisional class coverage reconciliation failed:', err.code || err.name || 'UNKNOWN'));
   // Student QR credentials and photo columns are maintained by versioned migrations.
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
-  app.listen(port, '0.0.0.0', attendanceListenBacklog, () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
+  httpServer = app.listen(port, '0.0.0.0', attendanceListenBacklog, () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
   systemReliability.start();
   smsWorker = startSmsWorker(pool);
   parentPushWorker = startParentPushWorker(pool);
@@ -4859,13 +4917,14 @@ async function start() {
     void syncOnce();
     const cloudSyncTimer = setInterval(() => { void syncOnce(); }, 15 * 1000);
     cloudSyncTimer.unref();
+    backgroundTimers.push(cloudSyncTimer);
   } else {
     console.log('Cloud sync polling disabled: no forwarding credentials configured.');
   }
   const certPath = path.join(__dirname, 'localhost+ip.pem');
   const keyPath = path.join(__dirname, 'localhost+ip-key.pem');
   if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
-    https.createServer({ cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }, app)
+    httpsServer = https.createServer({ cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }, app)
       .listen(httpsPort, '0.0.0.0', attendanceListenBacklog, () => console.log(`Secure HTTPS server listening on ${httpsPort}`));
   } else {
     console.warn('HTTPS certificates not found; HTTPS listener not started. Use HTTPS for non-local network deployments.');
@@ -4877,10 +4936,34 @@ start().catch(err => {
   process.exit(1);
 });
 
+function closeServerWithTimeout(srv, timeoutMs = 10000) {
+  if (!srv || typeof srv.close !== 'function') return Promise.resolve();
+  return new Promise(resolve => {
+    const deadline = setTimeout(() => {
+      try { srv.closeAllConnections?.(); } catch {}
+      resolve();
+    }, timeoutMs);
+    deadline.unref?.();
+    srv.close(() => {
+      clearTimeout(deadline);
+      resolve();
+    });
+  });
+}
+
 async function shutdownGracefully() {
-  if (parentPushWorker) parentPushWorker.stop();
-  if (smsWorker) await smsWorker.stop();
-  await pool.end();
+  if (shuttingDown) return;
+  shuttingDown = true;
+  for (const timer of backgroundTimers) clearInterval(timer);
+  backgroundTimers.length = 0;
+  try { systemReliability.stop?.(); } catch {}
+  await Promise.all([
+    closeServerWithTimeout(httpServer, 10000),
+    closeServerWithTimeout(httpsServer, 10000)
+  ]);
+  if (parentPushWorker) await Promise.resolve(parentPushWorker.stop()).catch(() => {});
+  if (smsWorker) await Promise.resolve(smsWorker.stop()).catch(() => {});
+  await pool.end().catch(() => {});
   process.exit(0);
 }
 process.on('SIGINT', () => { void shutdownGracefully(); });

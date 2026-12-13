@@ -31,7 +31,7 @@ function startSmsWorker(pool,{env=process.env,fetchImpl=fetch,interval=5000,logg
     JOIN school_sms_settings cfg ON cfg.school_id=e.school_id AND cfg.enabled=TRUE
     WHERE o.status='PENDING' AND o.next_attempt_at<=NOW() ORDER BY o.created_at FOR UPDATE OF o SKIP LOCKED LIMIT 1`);
    row=r.rows[0];if(row)await c.query("UPDATE sms_outbox SET status='SENDING',claimed_at=NOW(),attempts=attempts+1 WHERE id=$1",[row.id]);await c.query('COMMIT');
-  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+  }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
   if(!row)return;
   let result;
   const scopeKey={SCHOOL:'school_events',CLASS:'class_events',ADVISORY:'advisory_events'}[row.attendance_scope];

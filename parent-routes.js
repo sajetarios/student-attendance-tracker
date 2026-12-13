@@ -153,7 +153,7 @@ function registerParentRoutes(app, pool, auth) {
       await client.query('COMMIT');
       return res.status(201).json({ parent });
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(()=>{});
       if (err.code === '23505') return res.status(409).json({ error: 'That username is already used in this school.' });
       console.error('Parent creation failed:', err.message); return res.status(500).json({ error: 'Could not create parent account.' });
     } finally { client.release(); }
@@ -170,7 +170,7 @@ function registerParentRoutes(app, pool, auth) {
       if (!links.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'No pending student relationship was found for this parent.' }); }
       await audit(client, req.auth.schoolId, 'SCHOOL', req.auth.userId, 'SCHOOL_ADMIN_APPROVE_PARENT', 'school_user', req.params.userId, { approvedLinks: links.rowCount });
       await client.query('COMMIT'); return res.json({ ok: true });
-    } catch (err) { await client.query('ROLLBACK'); console.error('Parent approval failed:', err.message); return res.status(500).json({ error: 'Could not approve parent.' }); }
+    } catch (err) { await client.query('ROLLBACK').catch(()=>{}); console.error('Parent approval failed:', err.message); return res.status(500).json({ error: 'Could not approve parent.' }); }
     finally { client.release(); }
   });
 
@@ -185,7 +185,7 @@ function registerParentRoutes(app, pool, auth) {
       await client.query(`UPDATE user_sessions SET revoked_at=NOW() WHERE principal_type='SCHOOL' AND school_id=$1 AND school_user_id=$2 AND revoked_at IS NULL`, [req.auth.schoolId, req.params.userId]);
       await audit(client, req.auth.schoolId, 'SCHOOL', req.auth.userId, 'SCHOOL_ADMIN_REJECT_PARENT', 'school_user', req.params.userId);
       await client.query('COMMIT'); return res.json({ ok: true });
-    } catch (err) { await client.query('ROLLBACK'); console.error('Parent rejection failed:', err.message); return res.status(500).json({ error: 'Could not reject registration.' }); }
+    } catch (err) { await client.query('ROLLBACK').catch(()=>{}); console.error('Parent rejection failed:', err.message); return res.status(500).json({ error: 'Could not reject registration.' }); }
     finally { client.release(); }
   });
 
@@ -227,7 +227,7 @@ function registerParentRoutes(app, pool, auth) {
       if (!req.body.active) await client.query(`UPDATE user_sessions SET revoked_at=NOW() WHERE principal_type='SCHOOL' AND school_id=$1 AND school_user_id=$2 AND revoked_at IS NULL`, [req.auth.schoolId, req.params.userId]);
       await audit(client, req.auth.schoolId, 'SCHOOL', req.auth.userId, 'SCHOOL_ADMIN_UPDATE_PARENT', 'school_user', req.params.userId, { active: req.body.active });
       await client.query('COMMIT'); return res.json({ parent: result.rows[0] });
-    } catch (err) { await client.query('ROLLBACK'); console.error('Parent update failed:', err.message); return res.status(500).json({ error: 'Could not update parent account.' }); }
+    } catch (err) { await client.query('ROLLBACK').catch(()=>{}); console.error('Parent update failed:', err.message); return res.status(500).json({ error: 'Could not update parent account.' }); }
     finally { client.release(); }
   });
 

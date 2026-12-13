@@ -893,21 +893,36 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       return res.status(403).json({ error: 'Only a designated Class Adviser may submit the official monthly SF2 for an assigned section.' });
     }
     let client;
-    let revisionLocked = false;
     try {
+      // Read the authoritative SF2 snapshot via a pooled connection and release it
+      // BEFORE CPU-intensive ExcelJS compression so Supabase connections are not pinned.
       client = await pool.connect();
-      await client.query('SELECT pg_advisory_lock(hashtext($1),hashtext($2))', [String(req.auth.schoolId), `${month}|${gradeLevel}|${section}`]);
-      revisionLocked = true;
-      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-      const { access, data } = await getAccessAndData(req, month, gradeLevel, section, 'OFFICIAL', client);
-      if (!access.canSubmit || access.mode !== 'OFFICIAL') { await client.query('ROLLBACK'); return res.status(403).json({ error: 'This section is not assigned to you as Class Adviser.' }); }
-      const buffer = await buildOfficialWorkbook(req, month, gradeLevel, section, data, false, client);
+      const preflight = await getAccessAndData(req, month, gradeLevel, section, 'OFFICIAL', client);
+      client.release();
+      client = null;
+      if (!preflight.access.canSubmit || preflight.access.mode !== 'OFFICIAL') {
+        return res.status(403).json({ error: 'This section is not assigned to you as Class Adviser.' });
+      }
+      const buffer = await buildOfficialWorkbook(req, month, gradeLevel, section, preflight.data, false, pool);
       const safeFilename = `SF2-Preparation-${safePart(gradeLevel)}-${safePart(section)}-${month}`;
       if (!Buffer.isBuffer(buffer) || buffer.length === 0 || buffer.length > MAX_OFFICIAL_SF2_BYTES) {
-        await client.query('ROLLBACK');
         return res.status(413).json({error:'The official SF2 file is empty or exceeds the 8 MB submission limit.'});
       }
       const fileSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+
+      client = await pool.connect();
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [String(req.auth.schoolId), `${month}|${gradeLevel}|${section}`]);
+      const { access, data } = await getAccessAndData(req, month, gradeLevel, section, 'OFFICIAL', client);
+      if (!access.canSubmit || access.mode !== 'OFFICIAL') {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'This section is not assigned to you as Class Adviser.' });
+      }
+      if (JSON.stringify(data.summary) !== JSON.stringify(preflight.data.summary) ||
+          data.students.length !== preflight.data.students.length) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Attendance changed while preparing the SF2 file. Please submit again to capture the latest figures.' });
+      }
 
       const revisionResult = await client.query(
         `SELECT COALESCE(MAX(revision),0)::int AS revision FROM sf2_submissions
@@ -948,12 +963,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       const failure = publicSf2Failure(err, 'Could not submit the official SF2.');
       return res.status(failure.status).json({ error: failure.error });
     } finally {
-      let discard = false;
-      if (client && revisionLocked) {
-        try { await client.query('SELECT pg_advisory_unlock(hashtext($1),hashtext($2))', [String(req.auth.schoolId), `${month}|${gradeLevel}|${section}`]); }
-        catch { discard = true; }
-      }
-      client?.release(discard);
+      client?.release();
     }
   });
 

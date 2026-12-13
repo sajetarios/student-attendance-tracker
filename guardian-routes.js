@@ -41,7 +41,7 @@ function registerGuardianRoutes(app,pool,{authenticateSchoolClient,requireSchool
    await client.query(`INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
     VALUES($1,'SCHOOL',$2,'GUARDIAN_CHANGE_REQUESTED','student',$3,$4::jsonb)`,[req.auth.schoolId,req.auth.userId,req.params.studentId,JSON.stringify({requestId:q.rows[0].requestId,requestType})]);
    await client.query('COMMIT');res.status(201).json({request:q.rows[0],portalAccessChanged:false});
-  }catch(e){await client.query('ROLLBACK');console.error('Guardian request:',e.message);res.status(500).json({error:'Could not submit request.'});}finally{client.release();}
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});console.error('Guardian request:',e.message);res.status(500).json({error:'Could not submit request.'});}finally{client.release();}
  });
  app.get('/api/guardians/requests',authenticateSchoolClient,admin,async(req,res)=>{
   try{const q=await pool.query(`SELECT request_id AS "requestId",student_id AS "studentId",request_type AS "requestType",proposed_name AS "proposedName",proposed_mobile AS "proposedMobile",relationship,reason,status,previous_name AS "previousName",previous_mobile AS "previousMobile",created_at AS "createdAt",review_note AS "reviewNote",reviewed_at AS "reviewedAt"
@@ -76,7 +76,7 @@ function registerGuardianRoutes(app,pool,{authenticateSchoolClient,requireSchool
    await client.query(`INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
     VALUES($1,'SCHOOL',$2,'GUARDIAN_CHANGE_REVIEWED','student',$3,$4::jsonb)`,[req.auth.schoolId,req.auth.userId,r.student_id,JSON.stringify({requestId:r.request_id,decision,requestType:r.request_type,previousName:r.previous_name,newName:r.proposed_name,note:note.trim(),portalAccessChanged:false})]);
    await client.query('COMMIT');res.json({status:decision,portalAccessChanged:false});
-  }catch(e){await client.query('ROLLBACK');console.error('Guardian review:',e.message);res.status(500).json({error:'Could not review request.'});}finally{client.release();}
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});console.error('Guardian review:',e.message);res.status(500).json({error:'Could not review request.'});}finally{client.release();}
  });
 }
 module.exports={registerGuardianRoutes};

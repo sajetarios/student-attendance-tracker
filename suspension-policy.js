@@ -25,7 +25,7 @@ async function refreshIndefinite(pool){
  for(const row of rows.rows){
   const c=await pool.connect();
   try{await c.query('BEGIN');await lockSchool(c,row.school_id);await project(c,row.school_id,row.memo_id);await c.query('COMMIT');}
-  catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+  catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
  }
 }
 async function endPolicy(db,school,actor,id,date,reason,time=null){

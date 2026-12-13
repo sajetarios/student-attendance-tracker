@@ -73,13 +73,14 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
   if(!event.rowCount){await client.query('ROLLBACK');return {duplicate:true};}
   await client.query('COMMIT');
   return {status,checkedInAt:event.rows[0].checked_in_at,eventId:id};
- }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
+ }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
 }
 function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  const staff=requireSchoolRoles('SCHOOL_ADMIN','TEACHER');
  const teacher=requireSchoolRoles(...rolesForOperation('classQr.present'));
  const admin=requireSchoolRoles(...rolesForOperation('classQr.monitor'));
  const emergencyClose=requireSchoolRoles(...rolesForOperation('classQr.emergencyClose'));
+ const MAX_CHECKIN_LIMIT_KEYS=10000;
  const checkinAttempts=new Map();
  function checkinLimit(req,res,next){
   if(req.auth?.type!=='STUDENT'||req.auth.mustChangePassword)return next();
@@ -93,7 +94,14 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   const entry=checkinAttempts.get(key);
   if(entry?.count>=12)return res.status(429).json({error:'Too many check-in attempts. Try again shortly.'});
   if(entry)entry.count++;
-  else checkinAttempts.set(key,{count:1,until:now+60000});
+  else {
+   while(checkinAttempts.size>=MAX_CHECKIN_LIMIT_KEYS){
+    const oldest=checkinAttempts.keys().next().value;
+    if(oldest===undefined)break;
+    checkinAttempts.delete(oldest);
+   }
+   checkinAttempts.set(key,{count:1,until:now+60000});
+  }
   next();
  }
  // Keep student portal and passwordless QR identity separate.

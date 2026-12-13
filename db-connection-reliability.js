@@ -8,6 +8,7 @@
 const SUPABASE_APP_POOL_MAX = 4;
 const SUPABASE_CONNECT_TIMEOUT_MS = 8000;
 const SUPABASE_IDLE_TIMEOUT_MS = 10000;
+const SUPABASE_QUERY_TIMEOUT_MS = 15000;
 
 function primaryPoolOptions(base, { supabasePrimary = false } = {}) {
   if (!base || typeof base !== 'object') throw new TypeError('Database pool options are required');
@@ -17,8 +18,20 @@ function primaryPoolOptions(base, { supabasePrimary = false } = {}) {
     max: SUPABASE_APP_POOL_MAX,
     connectionTimeoutMillis: SUPABASE_CONNECT_TIMEOUT_MS,
     idleTimeoutMillis: SUPABASE_IDLE_TIMEOUT_MS,
+    query_timeout: SUPABASE_QUERY_TIMEOUT_MS,
     keepAlive: true
   };
+}
+
+async function safeRollback(client) {
+  if (!client) return null;
+  try {
+    await client.query('ROLLBACK');
+    return client;
+  } catch (rollbackError) {
+    try { client.release(rollbackError); } catch {}
+    return null;
+  }
 }
 
 function diagnosticCode(error) {
@@ -76,6 +89,6 @@ function createDatabaseReadiness(pool, logger = console) {
 }
 
 module.exports = {
-  primaryPoolOptions, diagnosticCode, handleIdleClientErrors,
-  singleFlight, createDatabaseReadiness, SUPABASE_APP_POOL_MAX
+  primaryPoolOptions, diagnosticCode, handleIdleClientErrors, safeRollback,
+  singleFlight, createDatabaseReadiness, SUPABASE_APP_POOL_MAX, SUPABASE_QUERY_TIMEOUT_MS
 };

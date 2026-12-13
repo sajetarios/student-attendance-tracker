@@ -308,7 +308,7 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
    const memo=await suspension.endPolicy(db,schoolId,userId,req.params.id,date,reason,time);
    await notifyResumption(db,schoolId,req.params.id,memo,date,time,reason);
    await db.query('COMMIT');return res.json({resumedOn:date});
-  }catch(e){await db.query('ROLLBACK');if(e.policyStatus)return res.status(e.policyStatus).json({error:e.message});return fail(res,e);}finally{db.release();}
+  }catch(e){await db.query('ROLLBACK').catch(()=>{});if(e.policyStatus)return res.status(e.policyStatus).json({error:e.message});return fail(res,e);}finally{db.release();}
  });
  app.get('/api/school-memos/:id/file',...read,async(req,res)=>{
   privateResponse(res);
