@@ -358,5 +358,6 @@ test('Phase 3: Finalization, suspension next-day resumption, missing-scan suspen
   assert.match(missing, /personnel_suspension\(\$1,\$2,\$3::date\)/);
 
   const lunch = fs.readFileSync('staff-lunch-redemption.js', 'utf8');
-  assert.match(lunch, /if \(config\?\.windows != null\) \{\s*if \(!withinWindow\(config\.windows, challenge\.dtr_slot, time\)\) reasons\.push\('OUTSIDE_DEPARTMENT_QR_WINDOW'\);\s*\}\s*scheduled\.push/);
+  assert.match(lunch, /if \(config\?\.windows != null\) \{\s*const time = localTime\(new Date\(now\)\);\s*if \(!withinWindow\(config\.windows, challenge\.dtr_slot, time\)\) reasons\.push\('OUTSIDE_DEPARTMENT_QR_WINDOW'\);\s*scheduled\.push/);
+  assert.match(lunch, /SLOT_CHRONOLOGY_CONFLICT/);
 });
