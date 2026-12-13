@@ -4,8 +4,8 @@ body.login-page.attendigo-cinema-ready{background:#080e27;min-height:100dvh;over
 body.attendigo-cinema-ready .attendigo-cinema{display:block;position:fixed;inset:0;z-index:0;background:radial-gradient(ellipse at 75% 40%,#3e237c 0%,transparent 46%),linear-gradient(125deg,#0b2253 0%,#0b1437 55%,#100b32 100%);color:#fff;isolation:isolate;overflow:hidden}
 .attendigo-cinema:before{content:"";position:absolute;inset:-10%;background:linear-gradient(110deg,transparent 30%,rgba(58,222,217,.14) 49%,transparent 65%);animation:attendigo-cinema-drift 13s ease-in-out infinite alternate;pointer-events:none}
 @keyframes attendigo-cinema-drift{to{transform:translateX(20%) rotate(5deg)}}
-.attendigo-cinema-video{position:absolute;width:100%;height:100%;object-fit:cover;inset:0;opacity:0;transition:opacity 1s}
-.attendigo-cinema-video.is-playing{opacity:.94}
+.attendigo-cinema-video{position:absolute;width:100%;height:100%;object-fit:cover;inset:0;opacity:0;transition:none}
+.attendigo-cinema-video.is-playing{opacity:1}
 .attendigo-cinema-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,12,32,.75),rgba(5,12,32,.25) 65%,rgba(5,12,32,.45))}
 .attendigo-cinema-header{position:absolute;z-index:1;top:clamp(18px,4vh,46px);left:clamp(18px,4vw,70px);right:clamp(18px,4vw,70px);display:flex;align-items:center;justify-content:space-between;gap:16px}
 .attendigo-cinema-header img{display:block;width:clamp(150px,17vw,225px);height:auto;filter:drop-shadow(0 5px 18px rgba(0,0,0,.16))}
@@ -19,8 +19,8 @@ body.attendigo-cinema-ready .attendigo-cinema{display:block;position:fixed;inset
 .attendigo-cinema-caption{position:absolute;z-index:1;bottom:24px;left:clamp(20px,6vw,90px);font-size:13px;color:#b7c7e4}
 /* Lay out the form before the first tap, keeping it out of focus and hit testing. */
 body.attendigo-cinema-ready:not(.attendigo-cinema-opened) .login-shell {
-  visibility:hidden;
-  pointer-events:none;
+  visibility:hidden!important;
+  pointer-events:none!important;
 }
 body.attendigo-cinema-ready .login-shell{display:flex!important;position:fixed!important;inset:0;z-index:10;align-items:center;justify-content:center;margin:0!important;padding:20px!important;max-width:none!important;min-height:0!important;width:100%;height:100dvh;overflow-y:auto;background:rgba(5,10,28,.62);backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);box-sizing:border-box}
 body.attendigo-cinema-ready .login-shell>.login-art{display:none!important}
@@ -223,8 +223,18 @@ body.attendigo-cinema-ready .attendigo-cinema-close {
   body.attendigo-cinema-ready .attendigo-cinema-video {transition:none!important}
 }
 
-.attendigo-cinema-preview img, .attendigo-cinema-motion {
+
+/* One opaque media layer. The sign-in sheet never shows a paused frame. */
+.attendigo-cinema-motion {
   position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
 }
-.attendigo-cinema:has(.is-playing) .attendigo-cinema-preview {visibility:hidden}
-.attendigo-cinema-opened .attendigo-cinema-motion {display:none}
+body.attendigo-cinema-opened .attendigo-cinema {visibility:hidden}
+.attendigo-cinema:not(.has-media)::after {
+  content:"";position:absolute;left:50%;top:50%;width:clamp(64px,12vw,110px);
+  aspect-ratio:1;background:url("/assets/attendigo-symbol-transparent.svg?v=5") center/contain no-repeat;
+  transform:translate(-50%,-50%);pointer-events:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .attendigo-cinema:not(.has-media)::after {animation:attendigo-welcome-pulse 1.3s ease-in-out infinite alternate}
+  @keyframes attendigo-welcome-pulse {from{opacity:.55}to{opacity:1}}
+}

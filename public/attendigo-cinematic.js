@@ -16,7 +16,7 @@
     const previouslyFocused = { element: null };
     const pause = () => { if (video) video.pause(); };
     const openLogin = () => {
-      previouslyFocused.element = document.activeElement;
+      previouslyFocused.element = open;
       document.body.classList.add('attendigo-cinema-opened');
       shell.setAttribute('role', 'dialog');
       shell.setAttribute('aria-modal', 'true');
@@ -123,7 +123,13 @@
       const img = document.createElement('img');
       img.alt = '';
       img.className = 'attendigo-cinema-motion';
-      img.addEventListener('error', () => img.remove(), { once: true });
+      img.addEventListener('load', () => {
+        if (img === motion) root.classList.add('has-media');
+      }, { once: true });
+      img.addEventListener('error', () => {
+        img.remove();
+        if (motion === img) motion = null;
+      }, { once: true });
       img.src = currentPath === portrait ? '/media/attendigo-preview-portrait.webp' :
         '/media/attendigo-preview-landscape.webp';
       root.insertBefore(img, video);
@@ -144,6 +150,7 @@
       currentPath = path;
       mediaAvailable = false;
       video.pause();
+      root.classList.remove('has-media');
       video.classList.remove('is-playing');
       if (activeBlobUrl) {
         video.removeAttribute('src');
@@ -169,6 +176,7 @@
         return;
       }
       mediaAvailable = true;
+      root.classList.add('has-media');
       video.classList.add('is-playing');
       clearPreview();
       if (!activeBlobUrl) void saveForOffline(currentPath);
@@ -176,6 +184,7 @@
     video.addEventListener('error', async () => {
       const token = generation;
       mediaAvailable = false;
+      root.classList.remove('has-media');
       video.classList.remove('is-playing');
       if (!activeBlobUrl && await loadCachedVideo(currentPath, token)) return;
       if (token !== generation) return;
@@ -196,7 +205,8 @@
     });
     document.body.classList.add('attendigo-cinema-ready');
     void loadVideo(choosePath());
-    if (location.search.includes('signin=1') || !navigator.onLine) openLogin();
+    if (loginOpen() || location.search.includes('signin=1') || !navigator.onLine) openLogin();
+    document.body.classList.add('attendigo-cinema-bound');
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
