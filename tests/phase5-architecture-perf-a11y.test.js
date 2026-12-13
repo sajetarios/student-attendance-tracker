@@ -61,6 +61,58 @@ test('Phase 5: http-compression middleware compresses >=1KB JSON with brotli/gzi
   }
 });
 
+test('Phase 5: http-compression streams multi-chunk express.static assets without backpressure hang', async () => {
+  const { createCompressionMiddleware } = require('../http-compression');
+  const expected = fs.readFileSync(path.join(root, 'public', 'portal.js'));
+  assert.ok(expected.length > 64 * 1024, 'expected multi-chunk portal.js asset');
+
+  const app = express();
+  app.use(createCompressionMiddleware({ threshold: 1024 }));
+  app.use(express.static(path.join(root, 'public')));
+  const server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  const requestAsset = (acceptEncoding) => new Promise((resolve, reject) => {
+    const req = http.request(`http://127.0.0.1:${port}/portal.js?v=297`, {
+      headers: { 'Accept-Encoding': acceptEncoding }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => resolve({
+        status: res.statusCode,
+        headers: res.headers,
+        body: Buffer.concat(chunks)
+      }));
+    });
+    req.setTimeout(3000, () => req.destroy(new Error(`Timed out streaming portal.js (${acceptEncoding})`)));
+    req.on('error', reject);
+    req.end();
+  });
+
+  try {
+    const start = Date.now();
+    for (const encoding of ['br', 'gzip', 'identity']) {
+      const res = await requestAsset(encoding);
+      assert.equal(res.status, 200);
+      let decoded = res.body;
+      if (encoding === 'br') {
+        assert.equal(res.headers['content-encoding'], 'br');
+        decoded = zlib.brotliDecompressSync(res.body);
+      } else if (encoding === 'gzip') {
+        assert.equal(res.headers['content-encoding'], 'gzip');
+        decoded = zlib.gunzipSync(res.body);
+      } else {
+        assert.equal(res.headers['content-encoding'], undefined);
+      }
+      assert.equal(Buffer.compare(decoded, expected), 0, `decoded payload mismatch for ${encoding}`);
+    }
+    assert.ok(Date.now() - start < 3000, 'all multi-chunk static streams should complete quickly');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('Phase 5: server.js mounts compression, caches only versioned static assets, and keeps HTML/SW/API no-store', () => {
   const serverSrc = read('server.js');
   assert.match(serverSrc, /createCompressionMiddleware/);

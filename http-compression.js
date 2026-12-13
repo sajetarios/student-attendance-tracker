@@ -44,8 +44,22 @@ function createCompressionMiddleware({ minBytes = MIN_BYTES } = {}) {
     let passthrough = false;
     let buffered = [];
     let bufferedBytes = 0;
+    let streamPaused = false;
+    let emittingDrain = false;
+    let ended = false;
+
+    function emitDrain() {
+      if (emittingDrain || ended) return;
+      emittingDrain = true;
+      try {
+        res.emit('drain');
+      } finally {
+        emittingDrain = false;
+      }
+    }
 
     function shouldSkip() {
+      if (res.headersSent) return true;
       if (res.statusCode === 204 || res.statusCode === 304) return true;
       if (res.getHeader('Content-Encoding')) return true;
       if (String(res.getHeader('Cache-Control') || '').includes('no-transform')) return true;
@@ -65,12 +79,33 @@ function createCompressionMiddleware({ minBytes = MIN_BYTES } = {}) {
         ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
         : zlib.createGzip({ level: 6 });
       stream.on('data', chunk => {
-        if (!origWrite(chunk)) stream.pause();
+        if (origWrite(chunk) === false) {
+          streamPaused = true;
+          stream.pause();
+        }
       });
-      origOn('drain', () => { if (stream) stream.resume(); });
-      stream.on('end', () => origEnd());
-      stream.on('error', () => {
+      stream.on('drain', () => {
+        if (!streamPaused) emitDrain();
+      });
+      origOn('drain', () => {
+        if (emittingDrain || !stream) return;
+        if (streamPaused) {
+          streamPaused = false;
+          stream.resume();
+        }
+        if (!stream.writableNeedDrain) emitDrain();
+      });
+      stream.on('end', () => {
+        ended = true;
         if (!res.writableEnded) origEnd();
+      });
+      stream.on('error', () => {
+        ended = true;
+        if (!res.writableEnded) origEnd();
+      });
+      origOn('close', () => {
+        ended = true;
+        if (stream && !res.writableEnded && !stream.destroyed) stream.destroy();
       });
       for (const part of buffered) stream.write(part);
       buffered = [];
@@ -84,20 +119,24 @@ function createCompressionMiddleware({ minBytes = MIN_BYTES } = {}) {
     }
 
     res.write = function wrappedWrite(chunk, enc, cb) {
+      const callback = typeof enc === 'function' ? enc : cb;
+      const encArg = typeof enc === 'string' ? enc : undefined;
       if (passthrough) return origWrite(chunk, enc, cb);
-      if (stream) return stream.write(chunk, enc, cb);
+      if (stream) return stream.write(chunk, encArg, callback) && !streamPaused;
       if (chunk == null) return true;
-      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), typeof enc === 'string' ? enc : 'utf8');
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), encArg || 'utf8');
       if (!decided && shouldSkip()) {
         flushPassthrough();
-        return origWrite(buf, undefined, typeof enc === 'function' ? enc : cb);
+        return origWrite(buf, undefined, callback);
       }
       buffered.push(buf);
       bufferedBytes += buf.length;
       if (bufferedBytes >= minBytes) {
         startCompression();
+        const ready = !stream.writableNeedDrain && !streamPaused;
+        if (typeof callback === 'function') callback();
+        return ready;
       }
-      const callback = typeof enc === 'function' ? enc : cb;
       if (typeof callback === 'function') callback();
       return true;
     };
