@@ -17,8 +17,12 @@ body.attendigo-cinema-ready .attendigo-cinema{display:block;position:fixed;inset
 .attendigo-cinema-copy h1 em{font-style:normal;color:#7ff9e1}
 .attendigo-cinema-copy p{font-size:clamp(15px,1.5vw,20px);line-height:1.6;color:#dce9ff;max-width:510px}
 .attendigo-cinema-caption{position:absolute;z-index:1;bottom:24px;left:clamp(20px,6vw,90px);font-size:13px;color:#b7c7e4}
-body.attendigo-cinema-ready .login-shell{display:none!important}
-body.attendigo-cinema-ready.attendigo-cinema-opened .login-shell{display:flex!important;position:fixed!important;inset:0;z-index:10;align-items:center;justify-content:center;margin:0!important;padding:20px!important;max-width:none!important;min-height:0!important;width:100%;height:100dvh;overflow-y:auto;background:rgba(5,10,28,.62);backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);box-sizing:border-box}
+/* Lay out the form before the first tap, keeping it out of focus and hit testing. */
+body.attendigo-cinema-ready:not(.attendigo-cinema-opened) .login-shell {
+  visibility:hidden;
+  pointer-events:none;
+}
+body.attendigo-cinema-ready .login-shell{display:flex!important;position:fixed!important;inset:0;z-index:10;align-items:center;justify-content:center;margin:0!important;padding:20px!important;max-width:none!important;min-height:0!important;width:100%;height:100dvh;overflow-y:auto;background:rgba(5,10,28,.62);backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);box-sizing:border-box}
 body.attendigo-cinema-ready .login-shell>.login-art{display:none!important}
 body.attendigo-cinema-ready .login-shell>.login-panel{display:block!important;position:relative;flex:0 1 525px!important;width:min(525px,100%)!important;max-width:525px!important;max-height:calc(100dvh - 40px);overflow-y:auto;border-radius:25px!important;background:rgba(251,253,255,.97)!important;box-shadow:0 30px 100px rgba(0,0,0,.43)!important}
 body.attendigo-cinema-ready .login-shell>.login-panel .login-panel-inner{padding-top:52px!important}
@@ -31,7 +35,7 @@ body.attendigo-cinema-opened{overflow:hidden}
  .attendigo-cinema-copy{left:24px;right:20px;bottom:100px}
  .attendigo-cinema-copy h1{font-size:clamp(36px,10vw,54px)!important}
  .attendigo-cinema-copy p{font-size:15px}
- body.attendigo-cinema-ready.attendigo-cinema-opened .login-shell{align-items:flex-end;padding:0!important}
+ body.attendigo-cinema-ready .login-shell{align-items:flex-end;padding:0!important}
  body.attendigo-cinema-ready .login-shell>.login-panel{width:100%!important;max-width:none!important;flex-basis:100%!important;max-height:94dvh;border-radius:25px 25px 0 0!important}
  .attendigo-cinema-close{top:10px}
 }
@@ -103,7 +107,7 @@ body.attendigo-cinema-ready .attendigo-cinema-open {
   box-shadow:0 8px 25px rgba(4,17,50,.3)!important;
   font:700 15px/1.2 inherit;
 }
-body.attendigo-cinema-ready.attendigo-cinema-opened .login-shell {
+body.attendigo-cinema-ready .login-shell {
   display:flex!important;
   position:fixed!important;
   inset:0!important;
@@ -146,7 +150,6 @@ body.attendigo-cinema-ready .login-shell>.login-panel {
   transform:none!important;
   transition:none!important;
   scroll-behavior:auto!important;
-  -webkit-overflow-scrolling:touch;
 }
 body.attendigo-cinema-ready .login-shell>.login-panel .login-panel-inner {
   width:100%!important;
@@ -196,7 +199,11 @@ body.attendigo-cinema-ready .attendigo-cinema-close {
     min-height:43px;
     font-size:14px!important;
   }
-  body.attendigo-cinema-ready.attendigo-cinema-opened .login-shell {
+  body.attendigo-cinema-ready .login-shell {
+    /* Avoid compositing a full-screen video blur under the scrolling sheet. */
+    backdrop-filter:none;
+    -webkit-backdrop-filter:none;
+    background:rgba(6,12,29,.82)!important;
     align-items:flex-end!important;
     padding:0!important;
   }
