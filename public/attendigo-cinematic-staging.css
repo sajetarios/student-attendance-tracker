@@ -36,3 +36,6 @@ body.attendigo-cinema-opened{overflow:hidden}
  .attendigo-cinema-close{top:10px}
 }
 @media(prefers-reduced-motion:reduce){.attendigo-cinema:before{animation:none}.attendigo-cinema-video{transition:none}}
+
+.attendigo-cinema-status{position:absolute;z-index:3;bottom:18px;right:clamp(16px,4vw,55px);max-width:310px;padding:9px 12px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(9,20,47,.75);font-size:12px;color:#e8f2ff;line-height:1.35;pointer-events:none}
+.attendigo-cinema-status[hidden]{display:none}
