@@ -39,3 +39,179 @@ body.attendigo-cinema-opened{overflow:hidden}
 
 .attendigo-cinema-status{position:absolute;z-index:3;bottom:18px;right:clamp(16px,4vw,55px);max-width:310px;padding:9px 12px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(9,20,47,.75);font-size:12px;color:#e8f2ff;line-height:1.35;pointer-events:none}
 .attendigo-cinema-status[hidden]{display:none}
+
+/* Option A: keep the film unobstructed and the sign-in sheet completely stationary. */
+body.login-page.attendigo-cinema-ready {
+  display:block!important;
+  padding:0!important;
+  margin:0!important;
+  overflow:hidden!important;
+}
+body.attendigo-cinema-ready .attendigo-cinema {
+  inset:0!important;
+}
+body.attendigo-cinema-ready .attendigo-cinema-copy,
+body.attendigo-cinema-ready .attendigo-cinema-caption {
+  display:none!important;
+}
+body.attendigo-cinema-ready .attendigo-cinema:before {
+  opacity:.18;
+  animation:none!important;
+}
+body.attendigo-cinema-ready .attendigo-cinema-shade {
+  background:linear-gradient(180deg,rgba(6,14,39,.70),transparent 20%,transparent 76%,rgba(6,14,39,.25))!important;
+}
+.attendigo-cinema-header {
+  z-index:5;
+  align-items:center;
+}
+.attendigo-cinema-brand {
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  color:#fff;
+  text-shadow:0 1px 9px rgba(1,9,32,.55);
+}
+.attendigo-cinema-header .attendigo-cinema-brand img {
+  display:block;
+  width:clamp(38px,4.8vw,56px);
+  height:clamp(38px,4.8vw,56px);
+  object-fit:contain;
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.2));
+}
+.attendigo-cinema-brand-copy {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:0;
+  line-height:1.12;
+}
+.attendigo-cinema-brand-copy strong {
+  font-size:clamp(19px,2.1vw,29px);
+  letter-spacing:-.035em;
+  font-weight:800;
+}
+.attendigo-cinema-brand-copy small {
+  margin-top:2px;
+  font-size:clamp(10px,.9vw,12px);
+  font-style:italic;
+}
+body.attendigo-cinema-ready .attendigo-cinema-open {
+  flex-shrink:0;
+  background:linear-gradient(105deg,#5732dd,#137ad9)!important;
+  color:white;
+  box-shadow:0 8px 25px rgba(4,17,50,.3)!important;
+  font:700 15px/1.2 inherit;
+}
+body.attendigo-cinema-ready.attendigo-cinema-opened .login-shell {
+  display:flex!important;
+  position:fixed!important;
+  inset:0!important;
+  width:100%!important;
+  height:100%!important;
+  min-height:0!important;
+  max-height:none!important;
+  margin:0!important;
+  padding:16px!important;
+  overflow:hidden!important;
+  box-sizing:border-box!important;
+  align-items:center!important;
+  justify-content:center!important;
+  background:rgba(6,12,29,.68)!important;
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+  animation:none!important;
+  transform:none!important;
+  transition:none!important;
+}
+body.attendigo-cinema-ready .login-shell>.login-panel {
+  position:relative!important;
+  box-sizing:border-box!important;
+  width:min(510px,100%)!important;
+  flex:0 1 510px!important;
+  min-width:0!important;
+  min-height:0!important;
+  max-width:510px!important;
+  max-height:calc(100svh - 32px)!important;
+  margin:0!important;
+  padding:45px 22px 20px!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  border-radius:24px!important;
+  background:#f9fbff!important;
+  box-shadow:0 24px 85px rgba(0,0,0,.36)!important;
+  justify-content:flex-start!important;
+  animation:none!important;
+  transform:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+  -webkit-overflow-scrolling:touch;
+}
+body.attendigo-cinema-ready .login-shell>.login-panel .login-panel-inner {
+  width:100%!important;
+  max-width:440px!important;
+  margin:0 auto!important;
+  padding:0!important;
+  min-height:0!important;
+  animation:none!important;
+  transform:none!important;
+  transition:none!important;
+}
+body.attendigo-cinema-ready .login-panel .mobile-brand {
+  display:none!important;
+}
+body.attendigo-cinema-ready .login-panel h2 {
+  font-size:clamp(26px,4vw,31px)!important;
+}
+body.attendigo-cinema-ready .login-panel .field-group input {
+  font-size:16px!important;
+  min-height:44px;
+}
+body.attendigo-cinema-ready .attendigo-cinema-close {
+  position:absolute!important;
+  top:12px!important;
+  right:12px!important;
+  margin:0!important;
+  float:none!important;
+  z-index:15!important;
+  transform:none!important;
+  transition:none!important;
+}
+@media (max-width:650px) {
+  .attendigo-cinema-header {
+    top:max(17px,env(safe-area-inset-top));
+    left:18px;
+    right:18px;
+    gap:12px;
+  }
+  .attendigo-cinema-header .attendigo-cinema-brand img {
+    width:37px;
+    height:37px;
+  }
+  .attendigo-cinema-brand-copy strong {font-size:20px}
+  .attendigo-cinema-brand-copy small {font-size:10px}
+  body.attendigo-cinema-ready .attendigo-cinema-open {
+    padding:11px 18px!important;
+    min-height:43px;
+    font-size:14px!important;
+  }
+  body.attendigo-cinema-ready.attendigo-cinema-opened .login-shell {
+    align-items:flex-end!important;
+    padding:0!important;
+  }
+  body.attendigo-cinema-ready .login-shell>.login-panel {
+    flex:0 0 100%!important;
+    width:100%!important;
+    max-width:100%!important;
+    max-height:min(88svh,780px)!important;
+    min-height:0!important;
+    margin:0!important;
+    border-radius:24px 24px 0 0!important;
+    padding:47px 20px max(22px,env(safe-area-inset-bottom))!important;
+    align-self:flex-end!important;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  body.attendigo-cinema-ready .attendigo-cinema-video {transition:none!important}
+}
