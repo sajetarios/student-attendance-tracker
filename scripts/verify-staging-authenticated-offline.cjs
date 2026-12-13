@@ -118,6 +118,8 @@ async function main() {
         phase = 'sign-in';
         await page.goto(origin + '/portal-login.html' + (platform ? '?mode=platform' : ''), { waitUntil: 'domcontentloaded', timeout: 60000 });
         assert.ok(new URL(page.url()).origin === origin, 'Staging sign-in must stay on the configured origin');
+        const openCinema = page.locator('#attendigoCinemaOpen');
+        if (await openCinema.count() && await openCinema.isVisible()) await openCinema.click();
         await page.locator('#signInButton:not([disabled])').waitFor({ state: 'visible', timeout: 20000 });
         assert.equal(await page.locator('#loginFactorGroup').isVisible(), false, 'Second-factor entry is hidden before a verified challenge');
         if (role === 'STUDENT') await page.click('#studentMode');

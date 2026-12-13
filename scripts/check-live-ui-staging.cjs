@@ -58,6 +58,8 @@ async function waitCandidate(){
      const page=await context.newPage();
      await page.goto(origin+'/',{waitUntil:'domcontentloaded',timeout:90000});
      await page.waitForURL(url=>url.origin===origin&&url.pathname==='/portal-login.html',{timeout:30000});
+     const openCinema=page.locator('#attendigoCinemaOpen');
+     if(await openCinema.count()&&await openCinema.isVisible()){await openCinema.click();}
      await page.locator('#loginForm').waitFor({state:'visible'});
      assert.equal(await page.locator('link[href="'+version+'"]').count(),1);
      for(const selector of ['#schoolCode','#username','#password','#signInButton','#studentMode','#schoolMode'])assert.ok(await page.locator(selector).isVisible(),selector+' '+width);
