@@ -195,7 +195,12 @@ async function main() {
           const target = page.locator(step.nav ? '#' + step.nav : step.selector);
           await target.waitFor({ state: 'visible', timeout: 15000 });
           await page.locator('.ah-tour-ring').waitFor({ state: 'visible', timeout: 15000 });
-          await tour.getByRole('button', { name: index === steps.length - 1 ? 'Finish' : 'Next', exact: true }).click({ timeout: 15000 });
+          const advance = tour.getByRole('button', { name: index === steps.length - 1 ? 'Finish' : 'Next', exact: true });
+          if (step.nav && await advance.isDisabled()) {
+            await target.click({ timeout: 15000 });
+          } else {
+            await advance.click({ timeout: 15000 });
+          }
           verifiedGuideSteps++;
         }
         await tour.waitFor({ state: 'detached', timeout: 15000 });
