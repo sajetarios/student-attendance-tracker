@@ -4,6 +4,7 @@
   "private": true,
   "description": "Responsive school attendance PWA with role-specific dashboards and student self-service portal",
   "scripts": {
+    "postinstall": "node scripts/assemble-login-media.cjs",
     "start": "node scripts/attendigo-start.js",
     "worker": "node sms-worker.js",
     "test": "node --test tests/*.test.js",
