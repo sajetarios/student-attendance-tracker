@@ -23,7 +23,9 @@ services:
         sync: false
       - key: ATTENDIGO_OFFLINE_SIGNING_KEY
         sync: false
-      - key: ATTENDIGO_MFA_ENCRYPTION_KEY
+      - key: ATTENDIGO_MFA_KEY_BASE64
+        sync: false
+      - key: ATTENDIGO_ENABLE_MFA_ENROLLMENT
         sync: false
       - key: ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY
         sync: false
@@ -63,5 +65,7 @@ services:
         sync: false
       - key: ATTENDIGO_OFFLINE_SIGNING_KEY
         sync: false
-      - key: ATTENDIGO_MFA_ENCRYPTION_KEY
+      - key: ATTENDIGO_MFA_KEY_BASE64
+        sync: false
+      - key: ATTENDIGO_ENABLE_MFA_ENROLLMENT
         sync: false
