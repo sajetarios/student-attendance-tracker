@@ -49,8 +49,8 @@
     });
     // Optional offline cinema cache is separate from Attendigo's critical
     // attendance/authorization service-worker caches. Failure is non-fatal.
-    const landscape = '/media/A4EA502B-1DFF-4846-8646-20F346491DB3.mp4';
-    const portrait = '/media/A3704C52-8A31-45B8-A268-5181421CDFBF.mov';
+    const landscape = '/media/Attendigo-4K-Landscape.mp4';
+    const portrait = '/media/Attendigo-4K-Portrait.mp4';
     const cinemaCacheName = 'attendigo-optional-cinema-v1';
     const status = document.createElement('p');
     status.className = 'attendigo-cinema-status';
@@ -72,7 +72,9 @@
     };
     const loadCachedVideo = async (path, token) => {
       const cache = await openCinemaCache();
-      const cached = cache && await cache.match(path).catch(() => null);
+      if (!cache) return false;
+      const cached = await cache.match(path).catch(() => null) ||
+        await cache.match(path === portrait ? landscape : portrait).catch(() => null);
       if (!cached || token !== generation) return false;
       const blob = await cached.blob().catch(() => null);
       if (!blob || !blob.size || token !== generation) return false;
@@ -96,15 +98,15 @@
         if (navigator.storage?.estimate) {
           const info = await navigator.storage.estimate();
           if (info.quota && info.usage &&
-              info.quota - info.usage < 45 * 1024 * 1024) return;
+              info.quota - info.usage < 96 * 1024 * 1024) return;
         }
         const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store' });
         if (!response.ok || response.status !== 200) return;
         const size = Number(response.headers.get('content-length')) || 0;
-        if (size > 25 * 1024 * 1024) return;
+        if (size > 48 * 1024 * 1024) return;
         const buffer = await response.arrayBuffer();
-        if (!buffer.byteLength || buffer.byteLength > 25 * 1024 * 1024) return;
-        const type = path.endsWith('.mov') ? 'video/quicktime' : 'video/mp4';
+        if (!buffer.byteLength || buffer.byteLength > 48 * 1024 * 1024) return;
+        const type = 'video/mp4';
         await cache.put(path, new Response(buffer, { headers: { 'Content-Type': type } }));
         for (const request of await cache.keys()) {
           if (new URL(request.url).pathname !== path) await cache.delete(request);
@@ -160,7 +162,9 @@
       if (token !== generation) return;
       setStatus('No saved offline video on this device. Sign in is still available.');
     });
-    window.addEventListener('orientationchange', () => { void loadVideo(choosePath()); });
+    window.matchMedia('(orientation: portrait)').addEventListener('change', () => {
+      if (choosePath() !== currentPath) void loadVideo(choosePath());
+    });
     window.addEventListener('online', () => {
       if (!mediaAvailable) void loadVideo(choosePath());
       else if (!document.body.classList.contains('attendigo-cinema-opened')) tryPlay();
