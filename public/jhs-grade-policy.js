@@ -22,7 +22,7 @@ function breakdown(activities,id,w,{omitST2=false}={}){
  if(totals.some((t,i)=>!Number.isFinite(t[0])||!Number.isFinite(t[1])||(!t[1]&&!(omitST2&&i===3))))return null;
  const [written,performance,s1,s2,exam]=totals.map(([n,d])=>d?n/d:0);
  const examParts=hundredths(s1*30)+hundredths(exam*40)+(omitST2?0:hundredths(s2*30));
- const examPercent=examParts/(omitST2?70:100);
+ const examPercent=omitST2?hundredths(examParts/70)/100:examParts/100;
  const weighted=[hundredths(written*100)/100,hundredths(performance*100)/100,examPercent]
   .map((percent,i)=>hundredths(percent*w[i]/100));
  const initial=weighted.reduce((total,value)=>total+value,0);
@@ -127,13 +127,19 @@ function evaluateSubmissionReadiness({roster=[],activities=[],weights=null,submi
 }
 // DepEd Order No. 015, s. 2026 Academic Excellence Award evaluator.
 // Uses ONLY graded academic learning areas and verified general average;
-// learning interventions (ARAL) and guidance programs are never included.
+// learning interventions (ARAL), guidance programs, and MAPEH subcomponents
+// (when composite MAPEH is evaluated) are excluded from the minimum-grade floor.
+const MAPEH_SUBCOMPONENT_LABELS=new Set([
+ 'music and arts','physical education and health','music','arts','physical education','health'
+]);
 function evaluateAcademicHonors(progress){
  if(!progress||!Array.isArray(progress.areas)||!Number.isInteger(progress.average)){
   return {eligible:false,status:'PENDING',generalAverage:progress?.average??null,lowestAcademicGrade:null,policy:'DepEd Order No. 015, s. 2026'};
  }
+ const hasCompositeMapeh=progress.areas.some(a=>String(a?.label||'').trim().toLowerCase()==='mapeh'&&Number.isInteger(a.final));
  const academicFinals=progress.areas
   .filter(a=>!a.subjectCategory||a.subjectCategory==='ACADEMIC_SUBJECT')
+  .filter(a=>!(hasCompositeMapeh&&MAPEH_SUBCOMPONENT_LABELS.has(String(a?.label||'').trim().toLowerCase())))
   .map(a=>a.final)
   .filter(Number.isInteger);
  if(!academicFinals.length){

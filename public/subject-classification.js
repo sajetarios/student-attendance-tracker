@@ -122,8 +122,9 @@
       };
     }
 
-    // Explicitly guard Araling Panlipunan so it is NEVER mistaken for ARAL.
-    if (/\baraling\s+panlipunan\b/i.test(lower)) {
+    // Explicitly guard Araling Panlipunan (including common DepEd abbreviations
+    // "Aral. Pan." / "Aral Pan") so it is NEVER mistaken for ARAL.
+    if (/\baraling\s+panlipunan\b|\baral\.?\s*[-/]?\s*pan\.?(?:$|[^a-z])/i.test(lower)) {
       return {
         category: SUBJECT_CATEGORIES.ACADEMIC_SUBJECT,
         confidence: 'STANDARD',

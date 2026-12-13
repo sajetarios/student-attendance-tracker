@@ -33,7 +33,8 @@ function configuredPrimaryPool(env = process.env) {
 function requireSupabaseTarget(env) {
   const value = env.SUPABASE_DATABASE_URL;
   if (!value) throw Error('SUPABASE_DATABASE_URL is required for the Supabase primary.');
-  if (inspectTarget(value, approvedSupabasePrimaryProject(env)).status !== 'configured') throw Error('Supabase primary refused: target is not the approved Attendigo project.');
+  const allowTransactionPooler = env.ATTENDIGO_ALLOW_TRANSACTION_POOLER === 'true';
+  if (inspectTarget(value, approvedSupabasePrimaryProject(env), { allowTransactionPooler }).status !== 'configured') throw Error('Supabase primary refused: target is not the approved Attendigo project.');
 }
 
 function supabasePoolOptions(connectionString, ca) {

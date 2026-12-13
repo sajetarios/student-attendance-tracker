@@ -10,38 +10,69 @@ const path=require('node:path');
 const Excel=require('exceljs');
 const Zip=require('jszip');
 const labels=['Filipino','English','Mathematics','Science','Araling Panlipunan','Values Education','TLE','MAPEH','Music and Arts','Physical Education and Health'];
-const aliases=[['filipino'],['english'],['math','mathematics'],['science'],['ap','araling panlipunan'],['values education','gmrc','gmrc ve','gmrc values education','ve','esp','es p','edukasyon sa pagpapakatao'],['tle','epp','epp tle','technology and livelihood education','technology livelihood education'],['mapeh'],['music and arts','music arts'],['physical education and health','pe and health','pe health','physical education health']];
+const aliases=[['filipino'],['english'],['math','mathematics'],['science'],['ap','araling panlipunan','aral pan'],['values education','gmrc','gmrc ve','gmrc values education','ve','esp','es p','edukasyon sa pagpapakatao'],['tle','epp','epp tle','technology and livelihood education','technology livelihood education'],['mapeh'],['music and arts','music arts'],['physical education and health','pe and health','pe health','physical education health']];
+const fourCompMapehLabels=['Music','Arts','Physical Education','Health'];
+const fourCompMapehAliases=[['music'],['arts','art'],['physical education','pe'],['health']];
 function key(subject){return subject.toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(?:grade|g)?\s*(?:7|8|9|10)\b/g,'').trim().replace(/\s+/g,' ');}
 const mean=xs=>xs.every(Number.isInteger)?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length):null;
 function learningProgress(entries,acceptArea=()=>true){
  const groups=labels.map(()=>[]);
+ const fourCompGroups=fourCompMapehLabels.map(()=>[]);
  const review=[];
  for(const entry of entries){
   // Strictly exclude non-academic subjects (Learning Interventions / Guidance Programs)
   // from SF9 academic learning areas, review blockers, general average, and honors.
   if(entry.subjectCategory&&!isAcademicSubject(entry.subjectCategory))continue;
-  const indexes=[...new Set([entry.subject,...(entry.aliases||[])].map(name=>aliases.findIndex(names=>names.includes(key(name)))).filter(i=>i>=0))];
+  const candidateKeys=[entry.subject,...(entry.aliases||[])].map(key);
+  const indexes=[...new Set(candidateKeys.map(k=>aliases.findIndex(names=>names.includes(k))).filter(i=>i>=0))];
   const index=indexes.length===1?indexes[0]:-1;
-  if(index<0||!acceptArea(labels[index],entry))review.push(entry);
-  else groups[index].push(entry);
+  if(index>=0&&acceptArea(labels[index],entry)){
+   groups[index].push(entry);
+   continue;
+  }
+  const fourIdx=[...new Set(candidateKeys.map(k=>fourCompMapehAliases.findIndex(names=>names.includes(k))).filter(i=>i>=0))];
+  if(fourIdx.length===1&&acceptArea(fourCompMapehLabels[fourIdx[0]],entry)){
+   fourCompGroups[fourIdx[0]].push(entry);
+   continue;
+  }
+  review.push(entry);
  }
  const values=groups.map(group=>{
   if(group.length===1)return group[0].terms.slice();
   if(group.length>1)review.push(...group);
   return [null,null,null];
  });
- const components=groups[8].length>0||groups[9].length>0;
- if(components){
+ const twoComp=groups[8].length>0||groups[9].length>0;
+ const fourComp=fourCompGroups.some(g=>g.length>0);
+ const fourCompValues=fourCompGroups.map(group=>{
+  if(group.length===1)return group[0].terms.slice();
+  if(group.length>1)review.push(...group);
+  return [null,null,null];
+ });
+ if(twoComp&&fourComp){
+  // Mixed 2-component and 4-component MAPEH in the same section requires adviser review.
+  for(const g of fourCompGroups)review.push(...g);
+ }else if(twoComp){
   if(groups[7].length===1)review.push(groups[7][0]);
   values[7]=values[8].map((grade,t)=>mean([grade,values[9][t]]));
+ }else if(fourComp){
+  if(groups[7].length===1)review.push(groups[7][0]);
+  values[7]=[0,1,2].map(t=>mean(fourCompValues.map(v=>v[t])));
  }
  const finals=values.map(mean);
- const mapehReady=components?(groups[8].length===1&&groups[9].length===1):groups[7].length===1;
+ const mapehReady=twoComp&&!fourComp?(groups[8].length===1&&groups[9].length===1)
+  :fourComp&&!twoComp?fourCompGroups.every(g=>g.length===1)
+  :groups[7].length===1;
  const average=mapehReady&&!review.length?mean(finals.slice(0,8)):null;
- const areas=labels.map((label,i)=>({label,terms:values[i],final:finals[i]}));
+ const areas=fourComp&&!twoComp
+  ?[
+     ...labels.slice(0,8).map((label,i)=>({label,terms:values[i],final:finals[i]})),
+     ...fourCompMapehLabels.map((label,i)=>({label,terms:fourCompValues[i],final:mean(fourCompValues[i])}))
+   ]
+  :labels.map((label,i)=>({label,terms:values[i],final:finals[i]}));
  return {areas,average,review,honors:evaluateAcademicHonors({areas,average})};
 }
-async function loadNonAcademicSf9Summaries(client,[schoolId,yearId,grade,section,studentId],interventionEntries,guidanceEntries){
+async function loadNonAcademicSf9Summaries(client,[schoolId,yearId,grade,section,studentId],interventionEntries,guidanceEntries,yearRange=null){
  const interventions=[];
  const guidancePrograms=[];
  if(interventionEntries.length){
@@ -60,6 +91,8 @@ async function loadNonAcademicSf9Summaries(client,[schoolId,yearId,grade,section
     recordsBySubj=new Map(recRes.rows.map(r=>[r.subjectId,r]));
    }catch{}
    try{
+    const startDate=yearRange?.startDate||null;
+    const endDate=yearRange?.endDate||null;
     const attRes=await client.query(
      `WITH target_periods AS (
         SELECT period_id,subject_id::text AS subject_id FROM class_periods
@@ -68,10 +101,14 @@ async function loadNonAcademicSf9Summaries(client,[schoolId,yearId,grade,section
         SELECT tp.subject_id,m.school_date,m.period_id,m.status FROM manual_attendance_marks m
         JOIN target_periods tp ON tp.period_id=m.period_id
         WHERE m.school_id=$1 AND m.student_id=$5
+          AND ($6::date IS NULL OR m.school_date >= $6::date)
+          AND ($7::date IS NULL OR m.school_date <= $7::date)
       ), qr_days AS (
         SELECT tp.subject_id,e.school_date,e.period_id,CASE WHEN bool_or(e.late) THEN 'LATE' ELSE 'PRESENT' END AS status
         FROM attendance_events e JOIN target_periods tp ON tp.period_id=e.period_id
         WHERE e.school_id=$1 AND e.student_id=$5 AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN' AND e.sync_status='ACCEPTED'
+          AND ($6::date IS NULL OR e.school_date >= $6::date)
+          AND ($7::date IS NULL OR e.school_date <= $7::date)
         GROUP BY tp.subject_id,e.school_date,e.period_id
       ), combined AS (
         SELECT COALESCE(m.subject_id,q.subject_id) AS subject_id,COALESCE(q.status,m.status) AS status
@@ -82,7 +119,7 @@ async function loadNonAcademicSf9Summaries(client,[schoolId,yearId,grade,section
              count(*) FILTER (WHERE status IN ('PRESENT','LATE'))::int AS attended,
              count(*) FILTER (WHERE status='ABSENT')::int AS absent
       FROM combined GROUP BY subject_id`,
-     [schoolId,grade,section,subjectIds,studentId]);
+     [schoolId,grade,section,subjectIds,studentId,startDate,endDate]);
     attBySubj=new Map(attRes.rows.map(r=>[r.subjectId,{
      totalSessions:Number(r.totalSessions||0),
      attended:Number(r.attended||0),
@@ -138,7 +175,7 @@ async function loadNonAcademicSf9Summaries(client,[schoolId,yearId,grade,section
  }
  return {interventions,guidancePrograms};
 }
-async function reportProgress(client,args,program){
+async function reportProgress(client,args,program,yearRange=null){
  const result=await client.query(`WITH expected AS (
    SELECT DISTINCT trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id,
           p.subject_id::text AS subject_id,ss.subject_category
@@ -171,7 +208,7 @@ async function reportProgress(client,args,program){
  report.review.push(...academicIdentityReview);
  if(academicIdentityReview.length)report.average=null;
  report.honors=evaluateAcademicHonors(report);
- const nonAcademic=await loadNonAcademicSf9Summaries(client,args,interventionEntries,guidanceEntries);
+ const nonAcademic=await loadNonAcademicSf9Summaries(client,args,interventionEntries,guidanceEntries,yearRange);
  report.interventions=nonAcademic.interventions;
  report.guidancePrograms=nonAcademic.guidancePrograms;
  // The adviser may inspect these normalized submitted entries; they are not
@@ -209,15 +246,19 @@ async function workbook(student,progress,remarks,months,adviser,schoolHead=null,
  for(const [cell,value] of Object.entries({B7:student.brand?.region,B8:student.brand?.division,B9:null,B10:student.brand?.address,B12:student.school,B15:'School Year '+student.year,B14:"LEARNER’S PERFORMANCE REPORT · DRAFT",C17:student.name,C18:student.lrn,I17:student.age,K17:student.sex,I18:student.grade,K18:student.section,B27:printedHead,H27:adviser,Q41:printedHead,X40:adviser}))put(cell,value);
  if(schoolHead&&schoolHeadPosition)for(const address of ['B27','Q41']){const cell=s.getCell(address);cell.alignment={...cell.alignment,wrapText:false,shrinkToFit:true};}
  const averageRow=32+progress.areas.length;
- if(averageRow===43){
-  for(const range of ['B42:H43','I42:I43','J42:K43'])s.unMergeCells(range);
-  for(let col=2;col<=11;col++)s.getCell(42,col).style={...s.getCell(41,col).style};
-  for(const range of ['B42:E42','J42:K42','B43:H43','J43:K43'])s.mergeCells(range);
-  put('B43','General Average');
+ if(averageRow>=43){
+  for(const range of ['B42:H43','I42:I43','J42:K43'])try{s.unMergeCells(range);}catch{}
+  for(let r=42;r<averageRow;r++){
+   for(let col=2;col<=11;col++)s.getCell(r,col).style={...s.getCell(41,col).style};
+   for(const range of [`B${r}:E${r}`,`J${r}:K${r}`])try{s.mergeCells(range);}catch{}
+  }
+  for(let col=2;col<=11;col++)s.getCell(averageRow,col).style={...s.getCell(42,col).style};
+  for(const range of [`B${averageRow}:H${averageRow}`,`J${averageRow}:K${averageRow}`])try{s.mergeCells(range);}catch{}
+  put('B'+averageRow,'General Average');
  }
  progress.areas.forEach(({label,terms,final},i)=>{
   const row=32+i;
-  if(averageRow===43&&i>=6)put('B'+row,label);
+  if(averageRow>=43&&i>=6)put('B'+row,label);
   terms.forEach((grade,t)=>put('FGH'[t]+row,grade));
   put('I'+row,final);
   put('J'+row,final==null?null:final>=75?'Passed':'Failed');
@@ -227,7 +268,7 @@ async function workbook(student,progress,remarks,months,adviser,schoolHead=null,
  for(let t=1;t<=3;t++){const c=s.getCell('Q'+(11+t*4));const text=remarks.find(x=>x.term===t)?.remark;c.value='Term '+t+(text?'\n'+text:'');c.alignment={...c.alignment,vertical:'top',wrapText:true,shrinkToFit:true};}
  const totals=[0,0,0];const recorded=new Set();
  for(const m of months){const offset=(m.month+6)%12;if(offset>10||recorded.has(offset))continue;recorded.add(offset);[m.days,m.present,m.absent].forEach((v,i)=>{s.getCell([5,7,9][i],18+offset).value=v;totals[i]+=v;});}
- if(recorded.size===11)totals.forEach((v,i)=>put('AC'+[5,7,9][i],v));
+ if(recorded.size>0)totals.forEach((v,i)=>put('AC'+[5,7,9][i],v));
  // Internal curriculum review remains in the adviser API/workspace, not the parent-facing workbook.
  // ExcelJS rewrites the template image anchor with an attribute that is
  // invalid for oneCellAnchor. Keep the original drawing with its image link.
@@ -251,18 +292,19 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
   try{
    c=await pool.connect();
    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+   const isReadOnly=req.method==='GET';
    const scope=await c.query(`SELECT s.full_name name,s.lrn,s.sex,extract(year from age((NOW() AT TIME ZONE 'Asia/Manila')::date,s.birth_date))::int age,
-     e.grade_level grade,e.section,y.school_year_label AS "year",y.start_date,y.end_date,k.school_name school,k.document_branding brand
+     e.grade_level grade,e.section,y.school_year_label AS "year",y.status AS "yearStatus",y.start_date,y.end_date,k.school_name school,k.document_branding brand
      FROM student_enrollments e JOIN students s USING(school_id,student_id) JOIN schools k USING(school_id)
      JOIN school_years y USING(school_id,school_year_id) WHERE e.school_id=$1 AND e.school_year_id=$3 AND e.student_id=$4
-     AND y.status='ACTIVE' AND e.enrollment_status='ENROLLED' AND s.active AND e.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'
+     AND (${isReadOnly?"y.status IN ('ACTIVE','CLOSED')":"y.status='ACTIVE'"}) AND e.enrollment_status='ENROLLED' AND s.active AND e.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'
      AND EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=e.school_id AND a.adviser_user_id=$2 AND a.grade_level=e.grade_level AND a.section=e.section)`,args);
    const fail=(status,msg)=>{throw Object.assign(new Error(msg),{status});};
    const student=scope.rows[0];if(!student)fail(403,'This learner is outside your active advisory section.');
    const signatories=await reportSignatories(c,schoolId,req.auth.displayName);
    const recordArgs=[schoolId,q.year,student.grade,student.section,q.student];
    const program=await tuveraProgram(c,recordArgs);
-   const {report:progress,entries,identityReview}=await reportProgress(c,recordArgs,program);
+   const {report:progress,entries,identityReview}=await reportProgress(c,recordArgs,program,{startDate:student.start_date,endDate:student.end_date});
    if(req.path.endsWith('/share')){
     if(![1,2,3].includes(q.term))fail(400,'Choose a grading period.');
     const hasTermConflict=list=>list.some(entry=>Array.isArray(entry.terms)&&Number.isInteger(entry.terms[q.term-1]));

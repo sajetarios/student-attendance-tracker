@@ -258,7 +258,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    }
    await lockStaffAuthorization(c,req.auth.schoolId,row.staff_user_id);
    let plan;try{plan=await coverage.validatePlan(c,req.auth.schoolId,row,req.auth.userId,choices);}
-   catch(e){if(e.code)throw e;await c.query('ROLLBACK');return res.status(409).json({error:e.message});}
+   catch(e){if(e.code)throw e;await c.query('ROLLBACK').catch(()=>{});return res.status(409).json({error:e.message});}
    const session=await coverage.sessionFor(c,req.auth.schoolId,row);
    const provisional=row.status!=='APPROVED';
    const result=await coverage.applyPlan(c,req.auth.schoolId,row,req.auth.userId,plan,session,false,null,{provisional});
@@ -286,7 +286,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    if(step==='HEAD'&&decision==='FORWARD'&&choices.length){
     await closeStale(c,req.auth.schoolId);
     try{coveragePlan=await coverage.validatePlan(c,req.auth.schoolId,row,req.auth.userId,choices);}
-    catch(e){if(e.code)throw e;await c.query('ROLLBACK');return res.status(409).json({error:e.message});}
+    catch(e){if(e.code)throw e;await c.query('ROLLBACK').catch(()=>{});return res.status(409).json({error:e.message});}
    }
    // Department Heads may stop an application from progressing internally but cannot issue a final official leave disapproval.
    // A positive recommendation proceeds to the Principal, while an internal decline closes this workflow.

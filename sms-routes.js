@@ -11,7 +11,11 @@ function registerSmsRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles
    VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $2 THEN NOW() ELSE NULL END,$8)
    ON CONFLICT(school_id) DO UPDATE SET enabled=$2,school_events=$3,class_events=$4,advisory_events=$5,time_in=$6,time_out=$7,
    enabled_at=CASE WHEN $2 AND NOT school_sms_settings.enabled THEN NOW() ELSE school_sms_settings.enabled_at END,updated_by=$8,updated_at=NOW() RETURNING *`,
-   [req.auth.schoolId,v.enabled,v.school_events,v.class_events,v.advisory_events,v.time_in,v.time_out,req.auth.userId]);res.json({settings:r.rows[0]});}catch(e){res.status(500).json({error:'Could not save SMS settings.'});}
+   [req.auth.schoolId,v.enabled,v.school_events,v.class_events,v.advisory_events,v.time_in,v.time_out,req.auth.userId]);
+   await pool.query(`INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
+    VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_UPDATE_SMS_SETTINGS','school_sms_settings',$1::text,$3::jsonb)`,
+    [req.auth.schoolId,req.auth.userId,JSON.stringify(v)]).catch(()=>{});
+   res.json({settings:r.rows[0]});}catch(e){res.status(500).json({error:'Could not save SMS settings.'});}
  });
  app.get('/api/sms/messages',...guards,async(req,res)=>{try{
   const status=['PENDING','SENDING','SENT','FAILED'].includes(req.query.status)?req.query.status:null;

@@ -3,6 +3,7 @@
 // the running Attendigo server. Never fall back from Supabase to Render.
 require('dotenv').config();
 const { Pool } = require('pg');
+const { handleIdleClientErrors } = require('../db-connection-reliability');
 const { runMigrations, inspectMigrationHistory } = require('./migrate');
 const { resolvePrimaryPoolOptions: resolveMigrationPoolOptions } = require('../primary-database');
 async function main(){
@@ -10,7 +11,7 @@ async function main(){
  const check=args.length===1&&args[0]==='--check';
  if(args.length&&!check){console.error('Usage: npm run db:migrate -- [--check]');process.exitCode=2;return;}
  const options=await resolveMigrationPoolOptions();
- const pool=new Pool(options);
+ const pool=handleIdleClientErrors(new Pool(options));
  try{
   if(check){
    const report=await inspectMigrationHistory(pool);

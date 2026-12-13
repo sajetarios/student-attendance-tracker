@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v631-department-mobile-spacing";
+const CACHE = "attendigo-v632-comprehensive-remediation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -18,6 +18,7 @@ const OFFLINE_REQUIRED = [
   "/offline-authorization-store.js?v=2",
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
+  "/offline-qr-render.js?v=1",
   "/offline-dashboard-runtime.js?v=8",
   "/offline-inline.js?v=5",
   "/session-guard.js?v=11",
@@ -57,6 +58,7 @@ const OFFLINE_REQUIRED = [
 ];
 
 const SHELL = [
+  "/modal-focus-trap.js?v=1",
   "/attendigo-revamp.css?v=6",
   "/attendigo-role-workspaces.js?v=10",
   "/attendigo-revamp.css?v=9",
@@ -157,7 +159,7 @@ const SHELL = [
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
-  "/attendigo-help-topics.js?v=22",
+  "/attendigo-help-topics.js?v=23",
   "/attendigo-help-guide.js?v=16",
   "/attendigo-help-guide.js?v=17",
   "/attendigo-help-guide.js?v=18",

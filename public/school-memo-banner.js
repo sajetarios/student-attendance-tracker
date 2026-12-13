@@ -515,6 +515,17 @@
   if(documentId.test(String(id||'')))void open(id);
   else void refresh();
  }
+ async function readOfflineSnapshotMemos(){
+  const inline=window.AttendigoInlineOffline?.getContext?.()?.snapshot?.data?.activeMemoranda;
+  if(Array.isArray(inline))return inline;
+  try{
+   const role=state.role||null;
+   const claims=role?await window.AttendigoOfflineAuthorizationStore?.authorize?.(role):null;
+   if(!claims)return null;
+   const snap=await window.AttendigoOfflineSnapshots?.read?.(claims);
+   return Array.isArray(snap?.data?.activeMemoranda)?snap.data.activeMemoranda:null;
+  }catch{return null;}
+ }
  async function refresh(options={}){
   if(!build())return;
   if(state.open){if(options.published){view='home';state.memoId='';selectedMemo=null;}await load();return;}
@@ -522,7 +533,10 @@
    const payload=await request('/api/school-memos?limit=50');
    state.memos=Array.isArray(payload.memoranda)?payload.memoranda:[];
    banner();
-  }catch(_){/* An unavailable memo feed must not interrupt dashboard operations. */}
+  }catch(_){
+   const cached=await readOfflineSnapshotMemos();
+   if(Array.isArray(cached)){state.memos=cached;banner();}
+  }
  }
  window.AttendigoSchoolMemos={open,refresh};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});

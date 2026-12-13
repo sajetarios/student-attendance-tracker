@@ -81,9 +81,15 @@ function registerPlatformBootstrapRoutes(app, pool) {
         await client.query('ROLLBACK');
         return res.status(410).json({error:'The private setup window has expired.'});
       }
-      await client.query(
-        'INSERT INTO platform_users (username,display_name,password_hash) VALUES ($1,$2,$3)',
+      const inserted = await client.query(
+        'INSERT INTO platform_users (username,display_name,password_hash) VALUES ($1,$2,$3) RETURNING user_id',
         [name,display,digest]
+      );
+      const createdUserId = inserted?.rows?.[0]?.user_id || null;
+      await client.query(
+        `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
+         VALUES(NULL,'PLATFORM',$1,'PLATFORM_BOOTSTRAP_FIRST_ADMIN','platform_user',$2,$3::jsonb)`,
+        [createdUserId, createdUserId ? String(createdUserId) : name, JSON.stringify({ username: name })]
       );
       await client.query('COMMIT');
       return res.status(201).json({created:true,username:name});

@@ -264,8 +264,15 @@ async function checkServerClassSchedulePolicy(db, schoolId, periodId, date) {
   );
   if (!res || !res.rowCount) return null;
   const row = res.rows[0];
+  const manilaParts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date())
+      .map(p => [p.type, p.value])
+  );
+  const serverDate = `${manilaParts.year}-${manilaParts.month}-${manilaParts.day}`;
   return evaluateClassSchedulePolicy({
     date,
+    serverDate,
     effectiveFrom: row.effectiveFrom,
     effectiveTo: row.effectiveTo,
     effectiveStartTime: row.effectiveStartTime,

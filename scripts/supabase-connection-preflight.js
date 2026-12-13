@@ -2,9 +2,12 @@
 
 // Opt-in read-only connection check. Never log credentials, connection strings,
 // server error messages, personal data, or SQL results containing user records.
+const fs = require('node:fs');
+const path = require('node:path');
 const https = require('node:https');
 const { X509Certificate } = require('node:crypto');
 const { Pool } = require('pg');
+const { handleIdleClientErrors } = require('../db-connection-reliability');
 
 const PROJECT_REF = 'phnsdwinavsvhfuwltkw';
 const PRODUCTION_RENDER_SERVICE = 'srv-dbq25k6k1f9s73dd36i0';
@@ -12,6 +15,7 @@ const STAGING_RENDER_SERVICE = 'srv-dbvkgbu1egvs73aiivi0';
 const SESSION_POOLER_HOST = /^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$/i;
 const SUPABASE_ROOT_CA_URL =
   'https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt';
+const BUNDLED_ROOT_CA_PATH = path.resolve(__dirname, '..', 'certs', 'supabase-prod-ca-2021.crt');
 
 function approvedSupabasePrimaryProject(env = process.env) {
   const stagingProject = env.ATTENDIGO_STAGING_SUPABASE_PROJECT_REF;
@@ -27,7 +31,7 @@ function approvedSupabasePrimaryProject(env = process.env) {
   return PROJECT_REF;
 }
 
-function inspectTarget(connectionString, projectRef = PROJECT_REF) {
+function inspectTarget(connectionString, projectRef = PROJECT_REF, { allowTransactionPooler = false } = {}) {
   if (typeof connectionString !== 'string' || !connectionString.trim()) {
     return { status: 'not_configured' };
   }
@@ -37,17 +41,20 @@ function inspectTarget(connectionString, projectRef = PROJECT_REF) {
   if (uri.protocol !== 'postgres:' && uri.protocol !== 'postgresql:') {
     return { status: 'invalid_target' };
   }
-  if (uri.pathname !== '/postgres' || (uri.port && uri.port !== '5432')) {
+  const port = uri.port || '5432';
+  const validPort = port === '5432' || (allowTransactionPooler && port === '6543');
+  if (uri.pathname !== '/postgres' || !validPort) {
     return { status: 'invalid_target' };
   }
   const username = uri.username;
   const isPooler = SESSION_POOLER_HOST.test(uri.hostname) &&
     username.endsWith('.' + projectRef);
   const isDirect = uri.hostname === 'db.' + projectRef + '.supabase.co' &&
-    username.length > 0;
+    username.length > 0 && port === '5432';
   if (!isPooler && !isDirect) return { status: 'invalid_target' };
   if (!uri.password) return { status: 'invalid_target' };
-  return { status: 'configured', method: isPooler ? 'session_pooler' : 'direct' };
+  const method = isPooler ? (port === '6543' ? 'transaction_pooler' : 'session_pooler') : 'direct';
+  return { status: 'configured', method };
 }
 
 function validateOfficialRootCa(pem) {
@@ -66,9 +73,19 @@ function validateOfficialRootCa(pem) {
   return pem;
 }
 
-// The certificate is public and fetched over normal, fully verified HTTPS
-// from Supabase's published downloads bucket. Never downgrade TLS checks.
+function loadBundledRootCa(filePath = BUNDLED_ROOT_CA_PATH) {
+  const pem = fs.readFileSync(filePath, 'utf8');
+  return validateOfficialRootCa(pem);
+}
+
+// Use the bundled X.509-verified Supabase Root 2021 CA first so cold starts
+// never fail on an external S3 outage; fall back to HTTPS fetch only if absent.
 async function downloadOfficialRootCa() {
+  try {
+    return loadBundledRootCa();
+  } catch {
+    // Fall through to official HTTPS fetch if local bundle is missing/expired.
+  }
   const pem = await new Promise((resolve, reject) => {
     const req = https.get(SUPABASE_ROOT_CA_URL, { timeout: 7000 }, response => {
       if (response.statusCode !== 200) {
@@ -100,7 +117,12 @@ async function runSupabasePreflight({
   logger = console,
   getRootCa = downloadOfficialRootCa
 } = {}) {
-  const target = inspectTarget(connectionString, connectionString ? approvedSupabasePrimaryProject(env) : undefined);
+  const allowTransactionPooler = env.ATTENDIGO_ALLOW_TRANSACTION_POOLER === 'true';
+  const target = inspectTarget(
+    connectionString,
+    connectionString ? approvedSupabasePrimaryProject(env) : undefined,
+    { allowTransactionPooler }
+  );
   if (target.status !== 'configured') {
     logger.warn('[Supabase preflight] ' + target.status);
     return { status: target.status };
@@ -126,6 +148,7 @@ async function runSupabasePreflight({
       max: 1,
       ssl: { ca, rejectUnauthorized: true }
     });
+    if (typeof targetPool.on === 'function') handleIdleClientErrors(targetPool, logger);
     // Always read-only. Never modifies attendance, DTR, users or sessions.
     const result = await targetPool.query(
       'SELECT current_database() AS db_name, ' +
@@ -162,4 +185,4 @@ async function runSupabasePreflight({
   }
 }
 
-module.exports = { PRODUCTION_RENDER_SERVICE, STAGING_RENDER_SERVICE, approvedSupabasePrimaryProject, inspectTarget, validateOfficialRootCa, downloadOfficialRootCa, runSupabasePreflight };
+module.exports = { PRODUCTION_RENDER_SERVICE, STAGING_RENDER_SERVICE, approvedSupabasePrimaryProject, inspectTarget, validateOfficialRootCa, loadBundledRootCa, downloadOfficialRootCa, runSupabasePreflight };

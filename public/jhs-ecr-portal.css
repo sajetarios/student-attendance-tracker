@@ -193,7 +193,13 @@
 :is(#ecrView,#sf9View) select:focus,:is(#ecrView,#sf9View) input:focus{
   border-color:var(--ecr-blue-accent);
   box-shadow:0 0 0 3px var(--ecr-navy-soft);
+}
+:is(#ecrView,#sf9View) select:focus:not(:focus-visible),:is(#ecrView,#sf9View) input:focus:not(:focus-visible){
   outline:none;
+}
+:is(#ecrView,#sf9View) select:focus-visible,:is(#ecrView,#sf9View) input:focus-visible{
+  outline:2px solid var(--ecr-blue-accent);
+  outline-offset:2px;
 }
 :is(#ecrView,#sf9View) input[type=number]{width:6.25rem}
 :is(#ecrWork,#sf9Work) label{margin:0 .65rem .6rem 0}

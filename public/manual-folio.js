@@ -32,9 +32,10 @@ window.attendigoStaffIdentity.then(user => {
    return r.json();
  }
  const key=()=>['attendigo.manual.v1',scope,state.period?.periodId||'none',state.date].join(':');
- const rosterKey=()=>['attendigo.manual.roster.v1',scope].join(':');
- function draftSave(){if(!state.period)return;try{localStorage.setItem(key(),JSON.stringify({marks:state.marks,notes:state.notes,updatedAt:new Date().toISOString()}));setSyncPill('local','Saved on device','A local draft exists. Choose Save Attendance to confirm it in school records.');}catch{setSyncPill('review','Save unavailable','This browser could not retain the attendance draft. Check device storage.');}}
- function draftLoad(){let raw={};try{raw=JSON.parse(localStorage.getItem(key())||'{}')}catch{}state.marks=raw.marks||{};state.notes=raw.notes||'';}
+ try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&(k.startsWith('attendigo.manual.roster.v1:')||k.startsWith('attendigo.manual.v1:')))localStorage.removeItem(k);}}catch{}
+ const draftStore=()=>window.sessionStorage;
+ function draftSave(){if(!state.period)return;try{draftStore().setItem(key(),JSON.stringify({marks:state.marks,notes:state.notes,updatedAt:new Date().toISOString()}));setSyncPill('local','Saved on device','A local draft exists. Choose Save Attendance to confirm it in school records.');}catch{setSyncPill('review','Save unavailable','This browser could not retain the attendance draft. Check device storage.');}}
+ function draftLoad(){let raw={};try{raw=JSON.parse(draftStore().getItem(key())||'{}')}catch{}state.marks=raw.marks||{};state.notes=raw.notes||'';}
  function periodRosterEntry(){
    if(!state.period)return {found:false,learners:[],meta:null};
    const teacher=state.snapshot?.data?.teacher;
@@ -194,12 +195,12 @@ window.attendigoStaffIdentity.then(user => {
    const prefix=['attendigo.manual.v1',scope,state.period.periodId].join(':')+':';
    const drafts=[];
    try{
-     for(let i=0;i<localStorage.length;i++){
-       const k=localStorage.key(i);
+     for(let i=0;i<sessionStorage.length;i++){
+       const k=sessionStorage.key(i);
        if(!k||!k.startsWith(prefix))continue;
        const date=k.slice(prefix.length);
        if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
-       const doc=JSON.parse(localStorage.getItem(k)||'{}');
+       const doc=JSON.parse(sessionStorage.getItem(k)||'{}');
        if(typeof doc.notes==='string'&&doc.notes.trim())drafts.push({date,body:doc.notes.trim()});
      }
    }catch(e){return notice('Could not read previous device notes: '+e.message,true)}
@@ -350,6 +351,9 @@ window.attendigoStaffIdentity.then(user => {
      btn.type='button';
      btn.className='manual-btn primary';
      btn.textContent='Generate signed offline class QR';
+     const qrGraphic=document.createElement('div');
+     qrGraphic.id='mfOfflineQrGraphic';
+     qrGraphic.style.cssText='margin-top:10px;display:flex;justify-content:center';
      const out=document.createElement('textarea');
      out.id='mfOfflineQrPayload';
      out.readOnly=true;
@@ -363,6 +367,7 @@ window.attendigoStaffIdentity.then(user => {
        if(btn.disabled)return;
        btn.disabled=true;
        out.value='';
+       qrGraphic.replaceChildren();
        try{
          const now=await refreshOfflineCaptureNow();
          if(now==null){fb.textContent='Offline authorization is unavailable or expired. Reconnect before generating a class QR.';return;}
@@ -378,11 +383,12 @@ window.attendigoStaffIdentity.then(user => {
            signBytes:bytes=>window.AttendigoOfflineAuthorizationStore.signWithDeviceKey('TEACHER',bytes,qrClaims)
          });
          out.value=signed.raw;
-         fb.textContent='Signed offline class QR generated. Students can scan or paste it in their native Student Portal.';
+         try{window.AttendigoOfflineQrRender?.renderToContainer(qrGraphic,signed.raw,{size:264,label:'Signed offline class QR code'});}catch{}
+         fb.textContent='Signed offline class QR generated. Students can scan the QR code or paste the fallback code in their Student Portal.';
        }catch(err){fb.textContent=err.message||'Unable to sign offline class QR.';}
        finally{btn.disabled=false;}
      });
-     box.append(note,btn,out,fb);
+     box.append(note,btn,qrGraphic,out,fb);
    }else{
      const p=document.createElement('p');
      p.textContent=grantStatus?.message||'No active offline QR grant cached for this period today. Reconnect before or during the scheduled class window.';
@@ -504,7 +510,7 @@ window.attendigoStaffIdentity.then(user => {
      const policy=getOfflinePolicyForCurrentPeriod();
      if(policy&&!policy.eligible){notice(policy.reason||'Attendance cannot be recorded for this class today.',true);return false;}
    }
-   const allowed=new Set(visibleLearners().map(s=>s.studentId));
+   const allowed=new Set(roster().map(s=>s.studentId));
    const marks=Object.entries(state.marks).filter(([id,m])=>allowed.has(id)&&statuses.includes(m.status))
      .map(([studentId,m])=>({studentId,status:m.status,note:m.note||'',expectedRevision:Number(state.synced[studentId]?.revision||0)}));
    if(!marks.length){notice('No manually marked learners to synchronize.');return true;}
@@ -546,7 +552,6 @@ window.attendigoStaffIdentity.then(user => {
        // Authorization is always rechecked server-side.
        state.students=ss.students||[];
        loadedOnline=true;
-       try{localStorage.setItem(rosterKey(),JSON.stringify({periods:state.periods,students:state.students}))}catch{}
      }catch(e){
        window.AttendigoConnectivity?.reportTransportFailure?.('MANUAL_FOLIO_INIT');
      }
@@ -675,7 +680,7 @@ window.attendigoStaffIdentity.then(user => {
      await api('/api/manual-attendance/conflicts/resolve',{method:'POST',body:JSON.stringify({periodId:state.period.periodId,studentId,date,status})});
      // Keep the on-device draft from reverting the server correction.
      const draftKey=['attendigo.manual.v1',scope,state.period.periodId,date].join(':');
-     try{const draft=JSON.parse(localStorage.getItem(draftKey)||'{}');if(draft.marks?.[studentId]){draft.marks[studentId].status=status;localStorage.setItem(draftKey,JSON.stringify(draft));}}catch{}
+     try{const draft=JSON.parse(sessionStorage.getItem(draftKey)||'{}');if(draft.marks?.[studentId]){draft.marks[studentId].status=status;sessionStorage.setItem(draftKey,JSON.stringify(draft));}}catch{}
      if(date===state.date){state.marks[studentId]={...state.marks[studentId],status};state.synced[studentId]={...state.synced[studentId],status};draftSave();render();}
      state.historyLoadedFor=null;
      await refreshConflicts(conflictPage);

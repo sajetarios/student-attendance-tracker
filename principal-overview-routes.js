@@ -181,12 +181,15 @@ function registerPrincipalRoutes(app,pool,{authenticateSchoolClient,requireSchoo
       GROUP BY staff_user_id
     )
     SELECT u.display_name AS name,d.department_name AS department,
-      to_char(f.first_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS "arrivalTime"
+      to_char(f.first_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS "arrivalTime",
+      to_char(COALESCE(NULLIF(es.regular_hours->>'AM_IN','')::time,NULLIF(sd.regular_hours->>'AM_IN','')::time,TIME '07:00'),'HH24:MI') AS "scheduledStart"
     FROM first_entries f
     JOIN school_users u ON u.school_id=$1 AND u.user_id=f.staff_user_id
      AND u.active=TRUE AND u.role IN ('TEACHER','DEPARTMENT_HEAD')
     LEFT JOIN school_departments d ON d.school_id=u.school_id AND d.department_id=u.department_id
-    WHERE (f.first_at AT TIME ZONE 'Asia/Manila')::time < TIME '07:00'
+    LEFT JOIN staff_form48_employee_schedules es ON es.school_id=u.school_id AND es.staff_user_id=u.user_id
+    LEFT JOIN staff_form48_school_defaults sd ON sd.school_id=u.school_id
+    WHERE (f.first_at AT TIME ZONE 'Asia/Manila')::time < COALESCE(NULLIF(es.regular_hours->>'AM_IN','')::time,NULLIF(sd.regular_hours->>'AM_IN','')::time,TIME '07:00')
       AND ($3::uuid IS NULL OR u.department_id=$3::uuid)
       AND NOT EXISTS (
        SELECT 1 FROM staff_form48_approved_leaves leave_record
@@ -196,7 +199,8 @@ function registerPrincipalRoutes(app,pool,{authenticateSchoolClient,requireSchoo
       )
     ORDER BY f.first_at ASC,u.display_name ASC LIMIT 8`,values),
     // Provisional Watch Recognition eligibility. The 30-day count includes
-    // ONLY distinct dates of photo-verified first gate entry before 07:00.
+    // ONLY distinct dates of photo-verified first gate entry before the employee's
+    // configured AM_IN schedule (or 07:00 default when unconfigured).
     // Never penalize missing scans or infer punctuality, attendance or conduct.
     pool.query(`WITH physical_entries AS (
       SELECT e.staff_user_id,e.school_date,e.occurred_at
@@ -221,7 +225,9 @@ function registerPrincipalRoutes(app,pool,{authenticateSchoolClient,requireSchoo
     ), qualified_days AS (
       SELECT f.staff_user_id,f.school_date,f.first_at
       FROM daily_first f
-      WHERE (f.first_at AT TIME ZONE 'Asia/Manila')::time < TIME '07:00'
+      LEFT JOIN staff_form48_employee_schedules es ON es.school_id=$1 AND es.staff_user_id=f.staff_user_id
+      LEFT JOIN staff_form48_school_defaults sd ON sd.school_id=$1
+      WHERE (f.first_at AT TIME ZONE 'Asia/Manila')::time < COALESCE(NULLIF(es.regular_hours->>'AM_IN','')::time,NULLIF(sd.regular_hours->>'AM_IN','')::time,TIME '07:00')
         AND NOT EXISTS (
           SELECT 1 FROM staff_form48_approved_leaves l
           WHERE l.school_id=$1 AND l.staff_user_id=f.staff_user_id

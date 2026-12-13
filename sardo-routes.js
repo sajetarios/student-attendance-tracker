@@ -86,6 +86,86 @@ function computeAlerts(days, absenceRows, recentSchoolDays = RECENT_SCHOOL_DAYS)
   return { alerts, conflicts };
 }
 
+function computeRiskIndicators(days, absenceRows, tardyRows = [], recentSchoolDays = RECENT_SCHOOL_DAYS) {
+  const recentWindow = days.slice(-Math.min(days.length, recentSchoolDays));
+  const recentSet = new Set(recentWindow);
+  const windowDays = recentWindow.length;
+  const byStudent = new Map();
+  const ensure = item => {
+    const id = String(item.studentId);
+    if (!byStudent.has(id)) {
+      byStudent.set(id, {
+        studentId: id,
+        fullName: item.fullName,
+        gradeLevel: item.gradeLevel,
+        section: item.section,
+        unexcusedRecent: new Set(),
+        confirmedRecent: new Set(),
+        tardyRecent: new Set(),
+        daily: new Map()
+      });
+    }
+    return byStudent.get(id);
+  };
+  for (const item of absenceRows || []) {
+    if (item.hasPresence) continue;
+    const rec = ensure(item);
+    const d = String(item.date).slice(0, 10);
+    rec.daily.set(d, item.absenceType);
+    if (recentSet.has(d)) {
+      rec.confirmedRecent.add(d);
+      if (item.absenceType === 'UNEXCUSED') rec.unexcusedRecent.add(d);
+    }
+  }
+  for (const item of tardyRows || []) {
+    const rec = ensure(item);
+    const d = String(item.date).slice(0, 10);
+    if (recentSet.has(d)) rec.tardyRecent.add(d);
+  }
+  const indicators = [];
+  for (const rec of byStudent.values()) {
+    let maxStreak = 0, run = 0;
+    for (const d of recentWindow) {
+      if (rec.daily.get(d) === 'UNEXCUSED') { run++; if (run > maxStreak) maxStreak = run; }
+      else run = 0;
+    }
+    const confirmedAbsences = rec.confirmedRecent.size;
+    const unexcusedAbsences = rec.unexcusedRecent.size;
+    const tardyDays = rec.tardyRecent.size;
+    const absenceRate = windowDays > 0 ? Number((confirmedAbsences / windowDays).toFixed(4)) : 0;
+    const factors = [];
+    if (maxStreak >= 3 && maxStreak < MIN_STREAK) {
+      factors.push({ code: 'APPROACHING_FIVE_DAY_STREAK', label: `${maxStreak} consecutive confirmed unexcused absences` });
+    }
+    if (confirmedAbsences >= 3 && (absenceRate >= 0.10 || unexcusedAbsences >= 3)) {
+      factors.push({ code: 'ELEVATED_ABSENCE_RATE', label: `${confirmedAbsences} confirmed absences in ${windowDays} school days (${Math.round(absenceRate * 100)}%)` });
+    }
+    if (tardyDays >= 5) {
+      factors.push({ code: 'FREQUENT_TARDINESS', label: `${tardyDays} verified late arrivals in ${windowDays} school days` });
+    }
+    if (!factors.length) continue;
+    const riskLevel = (maxStreak >= 4 || absenceRate >= 0.15 || (confirmedAbsences >= 3 && tardyDays >= 5)) ? 'HIGH' : 'MODERATE';
+    indicators.push({
+      studentId: rec.studentId,
+      fullName: rec.fullName,
+      gradeLevel: rec.gradeLevel,
+      section: rec.section,
+      riskLevel,
+      maxUnexcusedStreak: maxStreak,
+      confirmedAbsences,
+      tardyDays,
+      absenceRate,
+      factors,
+      recommendedAction: riskLevel === 'HIGH'
+        ? 'Adviser home-visit or parent/guardian conference recommended before a 5-day SARDO threshold is crossed.'
+        : 'Monitor daily attendance and coordinate an early check-in with the learner and guardian.'
+    });
+  }
+  indicators.sort((a, b) => (a.riskLevel === b.riskLevel ? 0 : a.riskLevel === 'HIGH' ? -1 : 1)
+    || b.confirmedAbsences - a.confirmedAbsences || b.tardyDays - a.tardyDays || a.fullName.localeCompare(b.fullName));
+  return indicators;
+}
+
 function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles }) {
   const monitor = [authenticateSchoolClient, requireSchoolRoles(...rolesForOperation('sardo.monitor'))];
   const followup = [authenticateSchoolClient, requireSchoolRoles(...rolesForOperation('sardo.followup'))];
@@ -101,7 +181,11 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
     const cutoff = new Date(today + 'T00:00:00Z');
     cutoff.setUTCDate(cutoff.getUTCDate() - LOOKBACK_CALENDAR_DAYS);
     const from = cutoff.toISOString().slice(0, 10);
-    const [operating, exceptions, absences] = await Promise.all([
+    const recentCutoff = new Date(today + 'T00:00:00Z');
+    recentCutoff.setUTCDate(recentCutoff.getUTCDate() - 60);
+    const recentFrom = recentCutoff.toISOString().slice(0, 10);
+    const deptParam = role === 'DEPARTMENT_HEAD' ? departmentId : null;
+    const [operating, exceptions, absences, tardies] = await Promise.all([
       db.query(`SELECT weekday, is_operating_day AS "isOperatingDay"
                   FROM school_operating_days WHERE school_id=$1`, [schoolId]),
       db.query(`SELECT calendar_date::text AS date, exception_type AS type,to_char(resumption_time,'HH24:MI') AS "resumptionTime", to_char(suspension_time,'HH24:MI') AS "suspensionTime"
@@ -140,10 +224,41 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
                        school: 'o.school_id', grade: 'COALESCE(en.grade_level,s.grade_level)',
                        section: 'COALESCE(en.section,s.section)', department: '$4'
                      })})
-                   ORDER BY o.student_id,o.school_date`, [schoolId, from, today, role === 'DEPARTMENT_HEAD' ? departmentId : null])
+                   ORDER BY o.student_id,o.school_date`, [schoolId, from, today, deptParam]),
+      db.query(`SELECT t.student_id AS "studentId", t.school_date::text AS date,
+                        s.full_name AS "fullName",
+                        COALESCE(en.grade_level,s.grade_level) AS "gradeLevel",
+                        COALESCE(en.section,s.section) AS section
+                   FROM (
+                     SELECT ae.student_id, ae.school_date
+                     FROM attendance_events ae
+                     WHERE ae.school_id=$1 AND ae.school_date >= $2::date AND ae.school_date < $3::date
+                       AND ae.attendance_scope IN ('SCHOOL','CLASS','ADVISORY')
+                       AND ae.event_type='TIME_IN' AND ae.late=TRUE
+                       AND COALESCE(ae.sync_status,'ACCEPTED')='ACCEPTED'
+                     UNION
+                     SELECT lm.student_id, lm.school_date
+                     FROM manual_attendance_marks lm
+                     WHERE lm.school_id=$1 AND lm.school_date >= $2::date AND lm.school_date < $3::date
+                       AND lm.status='LATE'
+                   ) t
+                   JOIN students s ON s.school_id=$1 AND s.student_id=t.student_id AND s.active=TRUE
+                   LEFT JOIN LATERAL (
+                     SELECT e.grade_level,e.section FROM student_enrollments e
+                     JOIN school_years y ON y.school_id=e.school_id AND y.school_year_id=e.school_year_id
+                     WHERE e.school_id=s.school_id AND e.student_id=s.student_id
+                       AND y.status='ACTIVE' AND e.enrollment_status='ENROLLED'
+                     ORDER BY e.created_at DESC LIMIT 1
+                   ) en ON TRUE
+                   WHERE ($4::uuid IS NULL OR ${departmentAdviserSectionScope({
+                     school: 's.school_id', grade: 'COALESCE(en.grade_level,s.grade_level)',
+                     section: 'COALESCE(en.section,s.section)', department: '$4'
+                   })})`, [schoolId, recentFrom, today, deptParam]).catch(() => ({ rows: [] }))
     ]);
     const dates = schoolDays(today, operating.rows, exceptions.rows);
     const calculated = computeAlerts(dates, absences.rows);
+    const alertIds = new Set(calculated.alerts.map(a => a.studentId));
+    const riskIndicators = computeRiskIndicators(dates, absences.rows, tardies.rows).filter(item => !alertIds.has(item.studentId));
     const followups = calculated.alerts.length
       ? await db.query(`SELECT student_id AS "studentId",streak_start::text AS "streakStart",
                                state,note,updated_at AS "updatedAt"
@@ -159,12 +274,16 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
       monitoringEnabled: true, alerts, totalAlerts: alerts.length,
       openAlerts: alerts.filter(item => item.state !== 'RESOLVED').length,
       resolvedAlerts: alerts.filter(item => item.state === 'RESOLVED').length,
+      riskIndicators,
+      earlyWarningCount: riskIndicators.length,
       conflictingDays: calculated.conflicts,
       throughDate: dates.at(-1) || null,
       lookbackSchoolDays: Math.min(dates.length, RECENT_SCHOOL_DAYS),
       message: alerts.length
         ? `${alerts.filter(item => item.state !== 'RESOLVED').length} learners have a recent confirmed five-day unexcused absence streak.`
-        : 'No confirmed five-day unexcused absence streaks in the recent monitoring window.'
+        : riskIndicators.length
+          ? `No five-day unexcused streaks; ${riskIndicators.length} learner(s) show early multi-factor attendance risk indicators.`
+          : 'No confirmed five-day unexcused absence streaks in the recent monitoring window.'
     };
   }
 
@@ -222,4 +341,4 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
   });
 }
 
-module.exports = { registerSardoRoutes, manilaToday, schoolDays, computeAlerts };
+module.exports = { registerSardoRoutes, manilaToday, schoolDays, computeAlerts, computeRiskIndicators };

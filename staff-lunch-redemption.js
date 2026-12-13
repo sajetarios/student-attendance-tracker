@@ -95,7 +95,7 @@ function challengeDenial(request, challenge) {
 async function readScanContext(client, schoolId, inputs) {
   // Resolve date-wide conditions once. A possible memo still goes through the
   // canonical personnel policy for each employee and the exact cutoff time.
-  const { rows } = await client.query(`WITH scan AS MATERIALIZED (SELECT input.user_id,input.school_date,
+  const { rows } = await client.query(`WITH scan AS MATERIALIZED (SELECT input.user_id,input.school_date,input.slot,
     (SELECT verification_status FROM staff_attendance_events e
        WHERE e.school_id=$1 AND e.staff_user_id=input.user_id AND e.school_date=input.school_date
          AND e.dtr_slot=input.slot AND e.event_kind='DTR_SLOT'
@@ -149,7 +149,12 @@ async function readScanContext(client, schoolId, inputs) {
       ELSE FALSE END AS suspended,
     (SELECT day_reviews->>scan.school_date::text FROM staff_form48_monthly_reviews
       WHERE school_id=$1 AND staff_user_id=scan.user_id
-        AND report_month=date_trunc('month',scan.school_date)::date) AS review_status
+        AND report_month=date_trunc('month',scan.school_date)::date) AS review_status,
+    EXISTS (SELECT 1 FROM staff_attendance_events e
+      WHERE e.school_id=$1 AND e.staff_user_id=scan.user_id AND e.school_date=scan.school_date
+        AND e.event_kind='DTR_SLOT' AND e.verification_status='VERIFIED'
+        AND ((scan.slot='AM_OUT' AND e.dtr_slot IN ('PM_IN','PM_OUT'))
+          OR (scan.slot='PM_IN' AND e.dtr_slot='PM_OUT'))) AS chronology_conflict
     WHERE scan.existing_status IS NULL AND NOT scan.prior_redemption
       AND scan.config->'enabled' IS DISTINCT FROM 'false'::jsonb
     ) policy ON TRUE`, [schoolId, JSON.stringify(inputs)]);
@@ -271,6 +276,7 @@ async function redeemBatch(pool, schoolId, batch) {
     for (const { request, challenge, presence, reasons, policy } of ready) {
       const scheduleReason = scheduleDecisions.get(request.userId);
       if (scheduleReason) reasons.push(scheduleReason);
+      if (policy.chronology_conflict) reasons.push('SLOT_CHRONOLOGY_CONFLICT');
       if (policy.leave_session && !(['AM', 'PM'].includes(policy.leave_session) &&
           await partialDutySlotAllowed(client, schoolId, request.userId, challenge.school_date, challenge.dtr_slot))) {
         reasons.push('APPROVED_LEAVE_CONFLICT');

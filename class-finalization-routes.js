@@ -45,7 +45,7 @@ function registerClassFinalizationRoutes(app,pool,{authenticateSchoolClient,requ
         WHERE p.school_id=$1 AND p.period_id=$2 AND p.active=TRUE AND (
           EXISTS(SELECT 1 FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$3)
           OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$3 AND ts.status='ACTIVE' AND $4::date BETWEEN ts.start_date AND ts.end_date)
-          OR EXISTS(SELECT 1 FROM schedule_day_adjustments da WHERE da.school_id=p.school_id AND da.period_id=p.period_id AND da.teacher_user_id=$3 AND da.school_date=$4::date)
+          OR EXISTS(SELECT 1 FROM schedule_day_adjustments da WHERE da.school_id=p.school_id AND da.period_id=p.period_id AND da.teacher_user_id=$3 AND da.school_date=$4::date AND da.adjustment_type<>'CANCEL' AND COALESCE(da.coverage_ack_status,'ACCEPTED') NOT IN ('PENDING','DECLINED'))
           OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$3 AND ca.grade_level=p.grade_level AND ca.section=p.section)
         )`,[req.auth.schoolId,periodId,req.auth.userId,date]);
       if(!assigned.rowCount){await client.query('ROLLBACK');return res.status(403).json({error:'This class is not assigned to you.'});}
@@ -53,6 +53,20 @@ function registerClassFinalizationRoutes(app,pool,{authenticateSchoolClient,requ
         [req.auth.schoolId,periodId,date]);
       if(action==='REOPEN'){
         if(!signed.rows[0]?.finalized){await client.query('ROLLBACK');return res.status(409).json({error:'This register is not finalized.'});}
+        const sf2Submitted = await client.query(
+          `SELECT 1 FROM sf2_submissions
+           WHERE school_id=$1 AND reporting_month=date_trunc('month',$2::date)::date
+             AND grade_level=$3 AND section=$4 AND is_current=TRUE AND status IN ('SUBMITTED','APPROVED')
+           LIMIT 1`,
+          [req.auth.schoolId, date, assigned.rows[0].grade_level, assigned.rows[0].section]
+        ).catch(() => ({ rowCount: 0 }));
+        if (sf2Submitted?.rowCount) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({
+            error: 'Official SF2 has already been submitted for this month and section. Request a School Admin SF2 revision review before reopening.',
+            code: 'SF2_ALREADY_SUBMITTED'
+          });
+        }
         await client.query('UPDATE class_attendance_finalizations SET finalized=FALSE,reopened_by_user_id=$4,reopened_at=NOW() WHERE school_id=$1 AND period_id=$2 AND school_date=$3',
           [req.auth.schoolId,periodId,date,req.auth.userId]);
         await client.query(`INSERT INTO class_attendance_finalization_events

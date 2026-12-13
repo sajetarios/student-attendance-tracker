@@ -20,7 +20,8 @@ test('class attendance presents only Save Attendance and Finalize Day',()=>{
 
 test('marking attendance still saves a local draft automatically',()=>{
  assert.match(js,/function setMark\(control\)[\s\S]*?draftSave\(\);/);
- assert.match(js,/localStorage\.setItem\(key\(\),JSON\.stringify\(\{marks:state\.marks/);
+ assert.match(js,/const draftStore=\(\)=>window\.sessionStorage;/);
+ assert.match(js,/draftStore\(\)\.setItem\(key\(\),JSON\.stringify\(\{marks:state\.marks/);
  assert.doesNotMatch(js,/el\('mfSave'\)/);
 });
 

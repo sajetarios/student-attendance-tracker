@@ -28,9 +28,9 @@
     (row.gateEvidence||[]).some(g=>g.direction==='IN'&&g.time<'12:00'));
   const cells=data.records.map(row=>{
    const v=row.slots||{},a=assess.get(row.date);
-   const early=a&&a.undertimeMinutes>0&&a.scheduled;
-   const hours=early?Math.floor(a.undertimeMinutes/60):'';
-   const mins=early?a.undertimeMinutes%60:'';
+   const combinedMin=a&&a.scheduled?(Number(a.lateMinutes||0)+Number(a.undertimeMinutes||0)):0;
+   const hours=combinedMin>0?Math.floor(combinedMin/60):'';
+   const mins=combinedMin>0?combinedMin%60:'';
    const gateArrival=(row.gateEvidence||[]).find(g=>g.direction==='IN'&&g.time<'12:00');
    return '<tr><td>'+row.day+'</td>'+slots.map(k=>'<td>'+
     (v[k]?esc(formatTime(v[k])):k==='AM_IN'&&gateArrival
@@ -85,6 +85,9 @@
   }
   const suspensionMarkup=[...suspended].map(([title,days])=>'<div>'+esc(title)+' · '+esc(days.join(', '))+'</div>').join('');
   const s=analysis.summary||{};
+  const totalDeductMin=s.tardyMinutes!=null&&s.undertimeMinutes!=null?(Number(s.tardyMinutes)+Number(s.undertimeMinutes)):null;
+  const totalHoursCell=totalDeductMin!=null?(totalDeductMin>0?Math.floor(totalDeductMin/60):0):'';
+  const totalMinsCell=totalDeductMin!=null?(totalDeductMin>0?totalDeductMin%60:0):'';
   const verifiedName=analysis.signatories?.verifiedBy||'',approvedName=analysis.signatories?.approvedBy||'';
   const verifiedPosition=analysis.signatories?.verifiedPosition||'',approvedPosition=analysis.signatories?.approvedPosition||'';
   const lastDay=new Date(Date.UTC(Number(data.month.slice(0,4)),Number(data.month.slice(5,7)),0))
@@ -105,7 +108,9 @@
    '<table class="form48-sheet"><thead>'+
    '<tr><th rowspan="2">Day</th><th colspan="2">A M</th><th colspan="2">P M</th><th colspan="2">UNDERTIME</th></tr>'+
    '<tr><th>Arrival</th><th>Departure</th><th>Arrival</th><th>Departure</th><th>Hours</th><th>Minutes</th></tr>'+
-   '</thead><tbody>'+cells+'</tbody></table>'+
+   '</thead><tbody>'+cells+'</tbody><tfoot>'+
+   '<tr class="form48-total-row"><th colspan="5">TOTAL</th><td>'+esc(totalHoursCell)+'</td><td>'+esc(totalMinsCell)+'</td></tr>'+
+   '</tfoot></table>'+
    (gateEvidenceShown?'<div class="form48-gate-note">* Verified physical gate arrival only — official DTR punch not recorded; excluded from calculated DTR totals pending authorized verification.</div>':'')+
    '<div class="form48-certify">I certify on my honor that the above is a true and correct report of the hours of work performed, record of which was made daily at the time of arrival and departure from office.</div>'+
    '<div class="form48-signature"><span>Employee signature</span></div>'+
@@ -119,7 +124,7 @@
    '<span>Days present (complete verified sessions): '+esc(s.daysPresent)+'</span>'+
    '<span>Days absent (confirmed): '+esc(s.daysAbsent)+esc(gapText)+'</span>'+ 
    '<span>Approved leave days: '+esc(s.approvedLeaveDays||0)+'</span>'+ 
-   '<span>Tardy: '+esc(duration(s.tardyMinutes))+'</span>'+
+   '<span>Tardy: '+esc(duration(s.tardyMinutes))+(s.tardyDays?' ('+esc(s.tardyDays)+' day(s))':'')+'</span>'+
    '<span>Undertime: '+esc(duration(s.undertimeMinutes))+'</span>'+
    '</div>'+
    '<div class="form48-signature form48-approval"><strong>'+esc(approvedName)+'</strong>'+
@@ -320,14 +325,21 @@ const standalonePrintCss = [
   const renderReviews=analysis=>{
    const list=(analysis.assessments||[]).filter(a=>a.needsReview||
     a.status==='MISSING_REVIEW'||a.status==='CONFIRMED_ABSENT'||a.status==='EXCUSED'||
-    a.status==='APPROVED_OB_REVIEW'||a.status==='LEAVE_REVIEW'||
+    a.status==='APPROVED_OB_REVIEW'||a.status==='APPROVED_OB_VERIFIED'||a.status==='PARTIAL_LEAVE_VERIFIED'||a.status==='LEAVE_REVIEW'||
     a.status==='INCOMPLETE_DTR'||a.status==='TIME_SLOT_REVIEW'||a.status==='LEAVE_PUNCH_CONFLICT'||
     a.status==='SICK_LEAVE_PENDING'||a.status==='SICK_LEAVE_REVIEW_CONFLICT'||a.status==='OB_LEAVE_CONFLICT');
    reviewHost.hidden=!list.length;
    reviewHost.innerHTML=list.length?'<h4>Attendance exceptions and review</h4>'+
-    '<p>Review missing evidence, partial-day leave, OB and conflicting authorizations together. Only confirmed missing workdays may be classified here; changes to authorizations require their signed workflow.</p>'+
+    '<p>Review missing evidence, partial-day leave, OB and conflicting authorizations together. Only confirmed missing workdays or conflict-free OB/partial-leave verifications may be classified here; changes to authorizations require their signed workflow.</p>'+
     '<div class="form48-review-list">'+list.map(item=>{
      const selected=state.review?.dayReviews?.[item.date]||'PENDING';
+     const canVerifyObOrPartial=['APPROVED_OB_REVIEW','APPROVED_OB_VERIFIED','PARTIAL_LEAVE_REVIEW','PARTIAL_LEAVE_VERIFIED'].includes(item.status)&&!item.authorizationConflict&&!item.offlineReview&&!item.sickLeavePending&&!item.otherLeavePending;
+     if(canVerifyObOrPartial)return '<label>'+esc(item.date)+' · '+
+      (item.partialLeave?'Partial-day leave: verify prescribed session or remaining attendance':'Approved OB: verify duty completion and uncovered timing gaps')+
+      '<select data-form48-review="'+esc(item.date)+'">'+
+      ['PENDING','REVIEWED'].map(v=>'<option value="'+v+'"'+(selected===v?' selected':'')+'>'+
+       ({PENDING:'Needs review',REVIEWED:'Reviewed & verified (OB / partial leave)'}[v])+'</option>').join('')+
+      '</select></label>';
      const recordReview=['INCOMPLETE_DTR','TIME_SLOT_REVIEW','LEAVE_PUNCH_CONFLICT',
       'SICK_LEAVE_PENDING','SICK_LEAVE_REVIEW_CONFLICT','OB_LEAVE_CONFLICT','PARTIAL_LEAVE_REVIEW','UNSCHEDULED_PUNCH','APPROVED_OB_REVIEW','LEAVE_REVIEW','SCHEDULE_REVIEW'].includes(item.status)||item.partialLeave||item.offlineReview;
      if(recordReview)return '<label>'+esc(item.date)+' · '+

@@ -26,7 +26,7 @@ html[data-ui-theme="dark"] .portal-page :is(
   border-color:var(--night-border)!important;
 }
 html[data-ui-theme="dark"] .portal-page :is(
-  .student-header h1,.parent-head h1,.parent-card h2,.child-card h3,
+  .student-header h1,.parent-head h1,.parent-head h2,.parent-card h2,.child-card h3,
   .section-toolbar h3,.student-card h2,.student-card h3,
   .student-summary-item strong,.student-profile-item strong,
   .metric-value,.stat-value

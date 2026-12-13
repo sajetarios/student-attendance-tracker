@@ -118,6 +118,8 @@ async function main() {
         phase = 'sign-in';
         await page.goto(origin + '/portal-login.html' + (platform ? '?mode=platform' : ''), { waitUntil: 'domcontentloaded', timeout: 60000 });
         assert.ok(new URL(page.url()).origin === origin, 'Staging sign-in must stay on the configured origin');
+        const openCinema = page.locator('#attendigoCinemaOpen');
+        if (await openCinema.count() && await openCinema.isVisible()) await openCinema.click();
         await page.locator('#signInButton:not([disabled])').waitFor({ state: 'visible', timeout: 20000 });
         assert.equal(await page.locator('#loginFactorGroup').isVisible(), false, 'Second-factor entry is hidden before a verified challenge');
         if (role === 'STUDENT') await page.click('#studentMode');
@@ -193,7 +195,12 @@ async function main() {
           const target = page.locator(step.nav ? '#' + step.nav : step.selector);
           await target.waitFor({ state: 'visible', timeout: 15000 });
           await page.locator('.ah-tour-ring').waitFor({ state: 'visible', timeout: 15000 });
-          await tour.getByRole('button', { name: index === steps.length - 1 ? 'Finish' : 'Next', exact: true }).click({ timeout: 15000 });
+          const advance = tour.getByRole('button', { name: index === steps.length - 1 ? 'Finish' : 'Next', exact: true });
+          if (step.nav && await advance.isDisabled()) {
+            await target.click({ timeout: 15000 });
+          } else {
+            await advance.click({ timeout: 15000 });
+          }
           verifiedGuideSteps++;
         }
         await tour.waitFor({ state: 'detached', timeout: 15000 });

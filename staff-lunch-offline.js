@@ -151,6 +151,7 @@ function registerStaffLunchOfflineRoutes(app,pool,{authenticateSchoolClient,requ
    const presence=classifyDepartmentPresence(trusted,item.location,capture.getTime());
    const flags=['OFFLINE_CAPTURE_REQUIRES_INDEPENDENT_REVIEW'];
    if(config.enabled===false)flags.push('LUNCH_QR_DISABLED');
+   if(challenge.presenter_user_id===auth.userId)flags.push('SELF_SCAN_BY_PRESENTER');
    if(!withinWindow(config.windows,challenge.dtr_slot,localTime(capture)))flags.push('OUTSIDE_DEPARTMENT_QR_WINDOW');
    if(!presence.verified)flags.push(presence.reason);
    const schedule=await officialScheduleDecision(client,{schoolId:auth.schoolId,staffUserId:auth.userId,

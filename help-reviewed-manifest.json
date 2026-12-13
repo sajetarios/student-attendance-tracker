@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged. 2026-12-12: Reviewed the liquid-card and semantic-icon release against production c36d2eee. Refreshed only the 18 workflow reviews affected by four role-matched dashboard icon assignments, decorative leave navigation icons, the expanded Official Business Reviews label, and the Gatekeeper page stylesheet version. Tour instructions, role plans, navigation and form locators, authorization dependencies, QR capture/retry and reconciliation behavior remain unchanged. Rechecked the SF1 Students navigation icon separately; import preview, commit controls and adviser scope are unchanged. Reviewed the Department Head mobile spacing fix: the Gatekeeper offline page only advances its shared stylesheet URL from v10 to v11; the new selectors cannot match that page. Refreshed only that source digest in gatekeeper-scan; guide steps, anchors, authorization, capture/retry behavior and governance scopes are unchanged.",
+  "review": "2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged. 2026-12-12: Reviewed the liquid-card and semantic-icon release against production c36d2eee. Refreshed only the 18 workflow reviews affected by four role-matched dashboard icon assignments, decorative leave navigation icons, the expanded Official Business Reviews label, and the Gatekeeper page stylesheet version. Tour instructions, role plans, navigation and form locators, authorization dependencies, QR capture/retry and reconciliation behavior remain unchanged. Rechecked the SF1 Students navigation icon separately; import preview, commit controls and adviser scope are unchanged. Reviewed the Department Head mobile spacing fix: the Gatekeeper offline page only advances its shared stylesheet URL from v10 to v11; the new selectors cannot match that page. Refreshed only that source digest in gatekeeper-scan; guide steps, anchors, authorization, capture/retry behavior and governance scopes are unchanged. 2026-12-13: Reviewed Phases 1-5 comprehensive remediation across all 49 help topics (cookie-only browser auth, MFA lockout/rotation, tenant isolation, async error/pool resilience, SY 2026+ ECR & SF1/SF2/SF9/Form 48/Lunch QR accuracy, offline QR renderer & snapshot parity, WCAG 2.1 AA accessibility & sanitized Help AI question passthrough). All role boundaries, navigation anchors, and step instructions remain accurate and unchanged. 2026-12-13: Updated Principal workspace walkthrough nav anchor from refreshDashboard to principalOverviewNav so launching Ask Attendigo from the Principal Help & Support panel highlights Overview navigation cleanly instead of hidden filter controls, bumped attendigo-help-topics.js cache version to v=23 across portals and service worker.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -29,37 +29,37 @@
     "lunch-self"
   ],
   "files": {
-    "auth-middleware.js": "c4f64370e762acc202fd001e0394a82139d5e754",
-    "public/attendigo-help-topics.js": "562432f41ba703b6ac639ac42704d6a9c32bf610",
+    "auth-middleware.js": "e27c8b589ee379f598171841fa126ae8ff487d65",
+    "public/attendigo-help-topics.js": "0c03f1c6544102c486047d8669e7768473f6d412",
     "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
-    "public/classroom-live-activities.js": "d957d4caf1f118068f7d576f0f229d8c6b77546a",
-    "public/classroom-toolkit.js": "0e56d95cd977b5862390d3e459bd095cff4688b1",
-    "public/form48-bulk-ui.js": "046c92540bec68a0ad6de22dc0c114e3130b9d7d",
-    "public/form48-report.js": "f75a4be25cb71cba8de4b5d9ad027784e1d8198f",
-    "public/guardian-ui.js": "3bd2f2e77c240edc94bde8dc0b430ac5becce120",
-    "public/leave-approval-inbox.js": "97c3ab497703a7671216750b4f52e0f2b3427c54",
-    "public/manual-folio.js": "eb17541da0828e15c303998f9f9045f8b23d6d6d",
-    "public/offline-lifecycle.js": "a2ca4d984c22c1d4c9037ff1317f9f673d8cb74c",
-    "public/portal.html": "77011b6dd6d51783b42081d1ac5be042951bec93",
-    "public/portal.js": "1fd581b1ac2e8602905d1ea636d4c0fee6d52c53",
-    "public/schedule-workspace-ui.js": "7f495b97b64a0c1eb1566ee53711dee7b3ac7e18",
-    "public/session-guard.js": "22e7f5c4860c06eeffda140d69f33fb051cf2229",
-    "public/staff-leave-ui.js": "4bd851584215838829dd8889ef4f746976d603cb",
-    "public/staff-lunch-ui.js": "185bb428888bfdfab542824e297059f0712dfc64",
-    "public/staff-ob-ui.js": "18e904afe2e1f28586c862083f1f3b56e0cf9790",
+    "public/classroom-live-activities.js": "9fa0c7b388165393a65d18546bc1418f7be20162",
+    "public/classroom-toolkit.js": "53c094d5610dbea6f9e0a5c091942e0cd61a4f9e",
+    "public/form48-bulk-ui.js": "49381694d30b651b499fbf6c33f4316a7e289a5d",
+    "public/form48-report.js": "c73b3b6fb14e8f81e695b2d48d0aa89de7e052aa",
+    "public/guardian-ui.js": "cf7a2095b3b747b124a84f019a9ad6fc2c18f426",
+    "public/leave-approval-inbox.js": "817a790f387ed889477bc5d38ce8bca297da2902",
+    "public/manual-folio.js": "c303beb2d92f250e1692d2dc8c877d9a97f257f7",
+    "public/offline-lifecycle.js": "1256a76e4ec9904055fc75b151d2ee135e0efaac",
+    "public/portal.html": "72e62c18e0b182e6b88cbcb19127204c0de0b5e7",
+    "public/portal.js": "8451184c253477bf87b89ef541d8125ac851af89",
+    "public/schedule-workspace-ui.js": "debc3f7483d179258fb407daab515f18717e32e7",
+    "public/session-guard.js": "0d429ffd93790e96079c88b712759d2cdb7b0f60",
+    "public/staff-leave-ui.js": "4d1cc7d1f61a5996c2c33ca136ce7dde68bff625",
+    "public/staff-lunch-ui.js": "3cdf22af33102ebc34d3650066f6927b9c4a6fc7",
+    "public/staff-ob-ui.js": "66483427b37c7dc229656d5f7abc4f5f59a93fc0",
     "public/student-portal-accounts.js": "022ba2378e5fa8a2a4a0286e72d7df723697a135",
-    "role-permissions.js": "84d882c6ca4fa79107084a964f235b1d7bc2b67b",
-    "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c",
-    "sf2-routes.js": "0a5e3d0af117324eb62943d9bb5266880ec8578d",
-    "staff-gate-dtr-routes.js": "f9e74dd4b0b5ca402600a59041cb09dd2880f08b",
+    "role-permissions.js": "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75",
+    "sf1-import-routes.js": "0e52c8fc1db477eeea9477cff44ffbc6a51b6416",
+    "sf2-routes.js": "46dec677802cc49c72f237682b11c71e878371a8",
+    "staff-gate-dtr-routes.js": "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c",
     "staff-lunch-presenter-self.js": "814bb17377b12a575654900d4849eade88ea4318",
-    "staff-lunch-routes.js": "8bce9e4f89a67f05bf96bcb837aa0f17702dadc2"
+    "staff-lunch-routes.js": "fc282b5af14babaa9f454295cafd49a00e0bc31c"
   },
   "scopedTopics": {
     "sf1-import": {
-      "review": "2026-12-10: rechecked the merged Students navigation, workspace access policy and Class Adviser checks. SF2 submission collection moved to Department Heads. SF1 preview and explicit commit rules are unchanged. Current leave routing and independently reviewed module plans updated without changing SF1 controls. 2026-12-12: Reviewed the Students navigation graduation icon and decorative aria annotation. The navigation ID, Students label, management header, full import modal, preview/commit controls and role/authorization sources are unchanged; refreshed only the scoped portal HTML digest.",
+      "review": "2026-12-10: rechecked the merged Students navigation, workspace access policy and Class Adviser checks. SF2 submission collection moved to Department Heads. SF1 preview and explicit commit rules are unchanged. Current leave routing and independently reviewed module plans updated without changing SF1 controls. 2026-12-12: Reviewed the Students navigation graduation icon and decorative aria annotation. The navigation ID, Students label, management header, full import modal, preview/commit controls and role/authorization sources are unchanged; refreshed only the scoped portal HTML digest. 2026-12-13: Reviewed Phase 1-5 remediation changes (cookie-only auth, tenant-scoped SF1 job polling, Excel Date/4-part suffix/PDF sex fixes, and portal WCAG labels). SF1 preview/commit controls, anchors and Class Adviser boundaries are unchanged.",
       "files": {
-        "auth-middleware.js": "fabf6677405125ac44843969c7460eb76b97acae",
+        "auth-middleware.js": "21b692423dec7c5766fa445e0e3187ed72a58273",
         "help-feature-contracts.js": "cc91cbcce41c7ca07d58c390d3e5fa488fe847d9",
         "public/attendigo-help-topics.js": "ff2620a929ec687daaaf350d2fd550223586d4d0",
         "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
@@ -67,19 +67,19 @@
         "public/portal.js": "1cc4284055a520e9a01dc1066c88693f8d215ad7",
         "public/workspace-policy.js": "aae513fbad3ea911b79d9aac21ce52b4102a7f4a",
         "role-permissions.js": "78ae6f4dc5c6604cd69d2dbe401eb54eb9fd23b8",
-        "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c"
+        "sf1-import-routes.js": "0e52c8fc1db477eeea9477cff44ffbc6a51b6416"
       }
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "13ca5927d1548a7bd867b55253bdb30c33e43172572f4014dd70aaee942f4d0e",
-    "workspace-school-admin": "2a8a09d052a92a1c87f4aece9bf515f88cd5414446c3f0ad1d78827bb5705d55",
-    "workspace-principal": "14e979cbe860e108baee24ccec3e1ff7df27fc296562f720d312edf539d3d945",
-    "workspace-department-head": "da2aae0fc78b3fb172d76b9f110e597ee02c1389317c997e11becb273b810ece",
-    "workspace-teacher": "391ed4fb181c169d0e67810d97404ee6900ca42fe8d4704f85dd0c31ff6516b2",
-    "workspace-gatekeeper": "20b10337b1412fe9c42938a77e5d51c87ed95d53a2e54e475dc04030b77508dd",
-    "workspace-student": "fc5d0cba0d6f657b3cfaa6ace8fbfebeca8b760fd1cf62c4b2c11b2d9bd5fd89",
-    "workspace-parent": "b57d948e822814b1a19031415e237dafffdd3cd43ffcb37e9e3abf4eae6146a9"
+    "workspace-platform": "56a6970685b69baee2566a3fa86125d197dc2b70337d494019635683b7c80323",
+    "workspace-school-admin": "5660fef7a1f92dcfe6186916b58b1ef8d24bc3970a728a4c1f33754b802b64f5",
+    "workspace-principal": "a95ab30772c2be9227547627b147767299f7c217c4dd2faa29526e3707c640a2",
+    "workspace-department-head": "903a15962d60e7238df55267a6b8f4992f4f26787fbea59b69002a088e95be43",
+    "workspace-teacher": "cacc6375ca1552fdf2aa15f1ff7f234dffcf7172bd099590bb34374b0e9a7f6f",
+    "workspace-gatekeeper": "82adea98bd53b604ef76ff6b05dfeedcddb021806f52e43c8982ac02ec8d0838",
+    "workspace-student": "846e7435dac0ba365a1181b75d62950ef4c2a5d5b74003f4564e6a2f3d3b444d",
+    "workspace-parent": "59899f1dd3a26f0f2ed0f04614071913b99c93785f719b863f9f0c98c067a505"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -207,19 +207,19 @@
       [
         [
           "class-finalization-routes.js",
-          "bc7444540ec17b5ccedc971c1c8713a7b6d4db11"
+          "f68e0ccd02630699ca18ea698fd5e92a0748bb27"
         ],
         [
           "class-qr-routes.js",
-          "dbda2f3cf60c92961a7f3ed138ce374af598cbd4"
+          "5f58d0b82cb3e8a7e6f41920e43b3a6558b1d74e"
         ],
         [
           "manual-attendance-routes.js",
-          "9f9a67ac2bafab29e5958e6be525e60c8c8f0bb8"
+          "202f8dd05b2131978ad734480584be04220fb4a8"
         ],
         [
           "offline-sync-routes.js",
-          "22f0bca18a6aee17915c902c4c14eaa837ebcadd"
+          "83990694d35f01dabfbb8d9975152fdf18a0a0b2"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -227,7 +227,7 @@
         ],
         [
           "public/manual-folio.js",
-          "a56d93dd57937c2bc2ac10589a9926765c2ffea0"
+          "c303beb2d92f250e1692d2dc8c877d9a97f257f7"
         ],
         [
           "public/workspace-policy.js",
@@ -241,11 +241,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -342,7 +342,7 @@
         ],
         [
           "offline-sync-routes.js",
-          "22f0bca18a6aee17915c902c4c14eaa837ebcadd"
+          "83990694d35f01dabfbb8d9975152fdf18a0a0b2"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -366,7 +366,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/workspace-policy.js",
@@ -384,11 +384,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -466,7 +466,7 @@
       [
         [
           "class-qr-routes.js",
-          "dbda2f3cf60c92961a7f3ed138ce374af598cbd4"
+          "5f58d0b82cb3e8a7e6f41920e43b3a6558b1d74e"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -488,11 +488,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -595,7 +595,7 @@
         ],
         [
           "staff-leave-routes.js",
-          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+          "e1978105fc27d586ca1d4c77e3b976d13a1e1235"
         ]
       ],
       [
@@ -605,11 +605,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -734,7 +734,7 @@
         ],
         [
           "staff-ob-routes.js",
-          "cc0e03c4779051024d939678e5cee0f21219f632"
+          "f5a0940d372ba6b8e8e385ebad64e1431c270e13"
         ]
       ],
       [
@@ -744,11 +744,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -906,7 +906,7 @@
       [
         [
           "jhs-ecr.js",
-          "4c1c2e1ed35d28a47e0fde9ef950910496eed91c"
+          "ddf8ae8b30124cdf7bdcfde0a95d3ae701f6c08b"
         ],
         [
           "offline-receipt.js",
@@ -918,15 +918,15 @@
         ],
         [
           "public/jhs-ecr-ui.js",
-          "0b02d50c2c8e6a9942f32982f55672591cfc121b"
+          "5bb6f58be6d1c1d0c5a162d853475da58d277557"
         ],
         [
           "public/jhs-grade-policy.js",
-          "6b563e83c38500bb2f609325d2ef2ebb1268da5f"
+          "ed11397e37a33b2764e73d8e003a55fb95de26c8"
         ],
         [
           "public/subject-classification.js",
-          "a32bc825f2a355bb5a16c937fd98525d95233a36"
+          "e0b658334b829d29d06d88f8356031dd9babbae5"
         ],
         [
           "public/workspace-policy.js",
@@ -940,11 +940,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -1049,7 +1049,7 @@
       [
         [
           "jhs-ecr.js",
-          "4c1c2e1ed35d28a47e0fde9ef950910496eed91c"
+          "ddf8ae8b30124cdf7bdcfde0a95d3ae701f6c08b"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -1057,11 +1057,11 @@
         ],
         [
           "public/jhs-ecr-ui.js",
-          "0b02d50c2c8e6a9942f32982f55672591cfc121b"
+          "5bb6f58be6d1c1d0c5a162d853475da58d277557"
         ],
         [
           "public/jhs-grade-policy.js",
-          "6b563e83c38500bb2f609325d2ef2ebb1268da5f"
+          "ed11397e37a33b2764e73d8e003a55fb95de26c8"
         ],
         [
           "public/workspace-policy.js",
@@ -1075,11 +1075,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -1185,7 +1185,7 @@
       [
         [
           "jhs-ecr.js",
-          "4c1c2e1ed35d28a47e0fde9ef950910496eed91c"
+          "ddf8ae8b30124cdf7bdcfde0a95d3ae701f6c08b"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -1193,11 +1193,11 @@
         ],
         [
           "public/jhs-ecr-ui.js",
-          "0b02d50c2c8e6a9942f32982f55672591cfc121b"
+          "5bb6f58be6d1c1d0c5a162d853475da58d277557"
         ],
         [
           "public/jhs-grade-policy.js",
-          "6b563e83c38500bb2f609325d2ef2ebb1268da5f"
+          "ed11397e37a33b2764e73d8e003a55fb95de26c8"
         ],
         [
           "public/workspace-policy.js",
@@ -1205,7 +1205,7 @@
         ],
         [
           "sf9-report.js",
-          "6afab718aeb1d621c0897466b15985a512a04b65"
+          "da252a72760007c92baffebdbcbde4e6d86a0d46"
         ],
         [
           "sf9-tuvera.js",
@@ -1219,11 +1219,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -1375,7 +1375,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/workspace-policy.js",
@@ -1393,11 +1393,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -1550,11 +1550,11 @@
         ],
         [
           "public/form48-report.js",
-          "33e1243fe15afdea2955d23f480cff059946c6ac"
+          "c73b3b6fb14e8f81e695b2d48d0aa89de7e052aa"
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/workspace-policy.js",
@@ -1572,11 +1572,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -1717,7 +1717,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/workspace-policy.js",
@@ -1725,7 +1725,7 @@
         ],
         [
           "sf2-routes.js",
-          "b5bb13092d738baa69eca3975145b7298cc2fc10"
+          "46dec677802cc49c72f237682b11c71e878371a8"
         ]
       ],
       [
@@ -1735,11 +1735,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -1833,7 +1833,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/workspace-policy.js",
@@ -1841,7 +1841,7 @@
         ],
         [
           "sf2-routes.js",
-          "b5bb13092d738baa69eca3975145b7298cc2fc10"
+          "46dec677802cc49c72f237682b11c71e878371a8"
         ]
       ],
       [
@@ -1851,11 +1851,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -1958,11 +1958,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -2068,11 +2068,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -2178,11 +2178,11 @@
       [
         [
           "class-qr-routes.js",
-          "0b2858576efb0beb8247b5506b4ae4600c4b7fc2"
+          "576762a79e68be9a84238b9c43195793b45f3338"
         ],
         [
           "offline-sync-routes.js",
-          "22f0bca18a6aee17915c902c4c14eaa837ebcadd"
+          "83990694d35f01dabfbb8d9975152fdf18a0a0b2"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -2202,7 +2202,7 @@
         ],
         [
           "public/offline-qr-client.js",
-          "077fd519fdbc2ad6f78da1f454cd0edcdbf6d55e"
+          "49e947c90e43706a8629026605ed47ab49ee536d"
         ],
         [
           "public/student-portal.js",
@@ -2232,11 +2232,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -2329,7 +2329,7 @@
       [
         [
           "parent-routes.js",
-          "7d86ed032bb0170a4812e03d5176989a4df243b3"
+          "fdb377fbc37258ed8ff6fea3c53491a3acf288cf"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -2349,7 +2349,7 @@
         ],
         [
           "sf9-report.js",
-          "6afab718aeb1d621c0897466b15985a512a04b65"
+          "da252a72760007c92baffebdbcbde4e6d86a0d46"
         ]
       ],
       [
@@ -2359,11 +2359,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -2492,7 +2492,7 @@
         ],
         [
           "public/staff-leave-ui.js",
-          "2946843bc9c58ce0f917fe142be1302faa3c620f"
+          "4d1cc7d1f61a5996c2c33ca136ce7dde68bff625"
         ],
         [
           "public/workspace-policy.js",
@@ -2508,7 +2508,7 @@
         ],
         [
           "staff-leave-routes.js",
-          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+          "e1978105fc27d586ca1d4c77e3b976d13a1e1235"
         ]
       ],
       [
@@ -2518,11 +2518,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -2614,7 +2614,7 @@
         ],
         [
           "public/staff-leave-ui.js",
-          "2946843bc9c58ce0f917fe142be1302faa3c620f"
+          "4d1cc7d1f61a5996c2c33ca136ce7dde68bff625"
         ],
         [
           "public/workspace-policy.js",
@@ -2630,7 +2630,7 @@
         ],
         [
           "staff-leave-routes.js",
-          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+          "e1978105fc27d586ca1d4c77e3b976d13a1e1235"
         ]
       ],
       [
@@ -2640,11 +2640,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -2737,7 +2737,7 @@
         ],
         [
           "public/staff-leave-ui.js",
-          "2946843bc9c58ce0f917fe142be1302faa3c620f"
+          "4d1cc7d1f61a5996c2c33ca136ce7dde68bff625"
         ],
         [
           "public/workspace-policy.js",
@@ -2753,7 +2753,7 @@
         ],
         [
           "staff-leave-routes.js",
-          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+          "e1978105fc27d586ca1d4c77e3b976d13a1e1235"
         ]
       ],
       [
@@ -2763,11 +2763,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -2882,7 +2882,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -2894,7 +2894,7 @@
         ],
         [
           "server.js",
-          "f278a0b929d574416fb088f07fe9e250bb5f8df1"
+          "76f5c0dd2ff692c45e514fb29cf87850b68c8e35"
         ]
       ],
       [
@@ -2904,11 +2904,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -3037,7 +3037,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3055,11 +3055,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -3170,7 +3170,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/workspace-policy.js",
@@ -3178,7 +3178,7 @@
         ],
         [
           "system-reliability.js",
-          "b399dc437363cd27949f816ce53114abcc4aae63"
+          "b9fb9849bee53e6b6759c1e0c267dc6180febcc2"
         ]
       ],
       [
@@ -3188,11 +3188,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -3276,7 +3276,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/workspace-policy.js",
@@ -3290,11 +3290,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -3406,7 +3406,7 @@
       [
         [
           "form48-review-routes.js",
-          "f1e37b74ddedccfa9bb0745401d5b0fda0e163f1"
+          "41465560fbcc79f2c1226213dea3f6f4ba82a32b"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -3418,7 +3418,7 @@
         ],
         [
           "public/form48-report.js",
-          "33e1243fe15afdea2955d23f480cff059946c6ac"
+          "c73b3b6fb14e8f81e695b2d48d0aa89de7e052aa"
         ],
         [
           "public/workspace-policy.js",
@@ -3436,11 +3436,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -3571,7 +3571,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3583,7 +3583,7 @@
         ],
         [
           "staff-ob-routes.js",
-          "cc0e03c4779051024d939678e5cee0f21219f632"
+          "f5a0940d372ba6b8e8e385ebad64e1431c270e13"
         ]
       ],
       [
@@ -3593,11 +3593,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -3753,7 +3753,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3775,11 +3775,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -3874,7 +3874,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3886,7 +3886,7 @@
         ],
         [
           "staff-ob-routes.js",
-          "cc0e03c4779051024d939678e5cee0f21219f632"
+          "f5a0940d372ba6b8e8e385ebad64e1431c270e13"
         ]
       ],
       [
@@ -3896,11 +3896,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -3978,7 +3978,7 @@
       [
         [
           "class-qr-routes.js",
-          "dbda2f3cf60c92961a7f3ed138ce374af598cbd4"
+          "5f58d0b82cb3e8a7e6f41920e43b3a6558b1d74e"
         ],
         [
           "public/app-dialog.js",
@@ -3990,7 +3990,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -4002,7 +4002,7 @@
         ],
         [
           "server.js",
-          "f278a0b929d574416fb088f07fe9e250bb5f8df1"
+          "76f5c0dd2ff692c45e514fb29cf87850b68c8e35"
         ]
       ],
       [
@@ -4012,11 +4012,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -4139,7 +4139,7 @@
         ],
         [
           "public/staff-leave-ui.js",
-          "2946843bc9c58ce0f917fe142be1302faa3c620f"
+          "4d1cc7d1f61a5996c2c33ca136ce7dde68bff625"
         ],
         [
           "public/workspace-policy.js",
@@ -4147,7 +4147,7 @@
         ],
         [
           "staff-leave-routes.js",
-          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+          "e1978105fc27d586ca1d4c77e3b976d13a1e1235"
         ]
       ],
       [
@@ -4157,11 +4157,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -4374,7 +4374,7 @@
         ],
         [
           "public/portal.js",
-          "ef1f70ae0f42a3c4123f5aec3672f2aedea71c4a"
+          "8451184c253477bf87b89ef541d8125ac851af89"
         ],
         [
           "public/workspace-policy.js",
@@ -4382,7 +4382,7 @@
         ],
         [
           "student-management-routes.js",
-          "874698d20f5f5bc675fbc41a5686b48f0eb88ef8"
+          "a2445e70ebf1be223b19780515a79724a4d9dbd9"
         ]
       ],
       [
@@ -4392,11 +4392,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -4560,11 +4560,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -4705,11 +4705,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -4865,7 +4865,7 @@
       [
         [
           "guardian-routes.js",
-          "d705be0bc7146d0b8dfd5b139fdeafc37992fc59"
+          "c609541879c8782d910876b25bfccc9e2018edc2"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -4887,11 +4887,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -5110,7 +5110,7 @@
       [
         [
           "account-routes.js",
-          "d2768ad12fad7b7030e4534bb9957c357dcbf98b"
+          "528f9fa2788d7e19bd895fca0aef8039f202fda0"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -5118,7 +5118,7 @@
         ],
         [
           "public/portal-login.js",
-          "9d3c563b7b12f291ee46f0bd0bf4cbf4da72e4be"
+          "9c5dd3f7b2b5f07978aae2cdb9b28c689bb7808d"
         ],
         [
           "public/portal.js",
@@ -5140,11 +5140,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -5367,7 +5367,7 @@
       [
         [
           "offline-sync-routes.js",
-          "22f0bca18a6aee17915c902c4c14eaa837ebcadd"
+          "83990694d35f01dabfbb8d9975152fdf18a0a0b2"
         ],
         [
           "public/attendance-sync-center.js",
@@ -5387,7 +5387,7 @@
         ],
         [
           "public/offline-lifecycle.js",
-          "45641ca70866c34799af3f526f1c82bc649b4dd9"
+          "1256a76e4ec9904055fc75b151d2ee135e0efaac"
         ],
         [
           "public/workspace-policy.js",
@@ -5401,11 +5401,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -5503,11 +5503,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -5616,11 +5616,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -5751,11 +5751,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -5885,11 +5885,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",
@@ -6065,11 +6065,11 @@
         ],
         [
           "staff-lunch-offline.js",
-          "77e2cead92565524b6aa7335c9c0377835340525"
+          "7bb526d1396364681fbd871ffd23ce95bf2d358a"
         ],
         [
           "staff-lunch-redemption.js",
-          "075fe48970b5d53b88d36323a94beaed0a0a22dd"
+          "6508c5abd73c582a7a6f479877cd1436df3ce627"
         ],
         [
           "staff-lunch-routes.js",
@@ -6083,11 +6083,11 @@
         ],
         [
           "help-ai-routes.js",
-          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+          "a6f894f19e629e56a5599bfd1105687e5eb79fd3"
         ],
         [
           "auth-middleware.js",
-          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+          "e27c8b589ee379f598171841fa126ae8ff487d65"
         ],
         [
           "role-permissions.js",

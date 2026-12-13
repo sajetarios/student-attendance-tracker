@@ -45,22 +45,32 @@ async function checkProduction({
 }) {
   const expectedCache = expectedWorker.toString().match(workerVersion)?.[1];
   assert.ok(expectedCache, 'Expected production worker has a cache version.');
+  const probes = [];
 
-  function request(path, options = {}) {
-    return fetcher(productionOrigin + path, {
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(20000),
-      ...options
-    });
+  async function request(path, options = {}) {
+    const started = Date.now();
+    const probe = { kind: 'production_probe', at: new Date(started).toISOString(),
+      path: path.split('?')[0], method: options.method || 'GET' };
+    try {
+      const response = await fetcher(productionOrigin + path, {
+        cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20000), ...options
+      });
+      probes.push({ ...probe, httpStatus: response.status, responseHeadersMs: Date.now() - started });
+      log(JSON.stringify(probes.at(-1)));
+      return response;
+    } catch {
+      const failure = { ...probe, outcome: 'REQUEST_FAILED', elapsedMs: Date.now() - started };
+      probes.push(failure);log(JSON.stringify(failure));
+      throw new Error('Production probe failed: ' + probe.method + ' ' + probe.path);
+    }
   }
 
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const started = Date.now();
     const healthResponse = await request('/health');
-    const healthMs = Date.now() - started;
     assert.equal(healthResponse.status, 200, '/health HTTP status');
     const health = await healthResponse.json();
+    const healthMs = Date.now() - started;
     assert.equal(health.ok, true, '/health ok');
     assert.equal(health.database, 'reachable', '/health database reachable');
 
@@ -90,7 +100,7 @@ async function checkProduction({
     if (observedWorker.equals(expectedWorker)) {
       return {
         status: 'HEALTHY', commit, healthMs, observedCache, dbAvailable: true,
-        offlineSigningConfigured: true, authBoundariesVerified: protectedRoutes.length
+        offlineSigningConfigured: true, authBoundariesVerified: protectedRoutes.length, probes
       };
     }
 
@@ -103,7 +113,7 @@ async function checkProduction({
       await sleep(retryDelayMs);
       continue;
     }
-    if (rollout) return { status, commit, expectedCache, observedCache };
+    if (rollout) return { status, commit, expectedCache, observedCache, probes };
     throw new Error('The production worker differs from the expected revision after release verification.');
   }
 }

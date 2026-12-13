@@ -59,44 +59,62 @@ function registerQrPinCheckin(app,pool,{saveAttendance}){
     RETURNING attempt_count`,[networkKey]);
    if(rate.rows[0]?.attempt_count>MAX_PER_NETWORK_AND_SESSION)
     return res.status(429).json({error:'Too many check-in requests from this network. Ask the teacher for assistance.'});
-   const db=await pool.connect();
-   let verified=false;
+   let lookup;
+   const readDb=await pool.connect();
    try{
-    await db.query('BEGIN');
-    const credential=await db.query(`SELECT sap.pin_hash,sap.failed_attempts,sap.locked_until
+    lookup=await readDb.query(`SELECT sap.pin_hash,sap.failed_attempts,sap.locked_until
       FROM student_attendance_pins sap
       JOIN students st ON st.school_id=sap.school_id AND st.student_id=sap.student_id
         AND st.active=TRUE AND st.archived_at IS NULL
       JOIN student_accounts sa ON sa.school_id=st.school_id AND sa.student_id=st.student_id
         AND sa.active=TRUE AND sa.must_change_password=FALSE
       JOIN schools school ON school.school_id=st.school_id AND school.active=TRUE
-      WHERE sap.school_id=$1 AND sap.student_id=$2 FOR UPDATE OF sap`,
+      WHERE sap.school_id=$1 AND sap.student_id=$2 LIMIT 1`,
       [s.school_id,studentId]);
-    const row=credential.rows[0];
-    if(!row){
-     await verifyAttendancePin(pin,await dummyHash);
-    }else if(!row.locked_until||new Date(row.locked_until).getTime()<=Date.now()){
-     const correct=await verifyAttendancePin(pin,row.pin_hash);
-     if(correct){
-      const eligible=await db.query(`SELECT 1 FROM student_enrollments en
-       JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id
-       WHERE en.school_id=$1 AND en.student_id=$2 AND en.enrollment_status='ENROLLED'
-         AND sy.status='ACTIVE' AND en.grade_level=$3 AND LOWER(en.section)=LOWER($4) LIMIT 1`,
-       [s.school_id,studentId,s.grade_level,s.section]);
-      verified=eligible.rowCount>0;
-      if(verified)await db.query('UPDATE student_attendance_pins SET failed_attempts=0,locked_until=NULL,updated_at=NOW() WHERE school_id=$1 AND student_id=$2',[s.school_id,studentId]);
-     }else{
-      await db.query(`UPDATE student_attendance_pins SET
-        failed_attempts=CASE WHEN locked_until IS NOT NULL AND locked_until<=NOW() THEN 1 ELSE LEAST(failed_attempts+1,5) END,
-        locked_until=CASE WHEN locked_until IS NOT NULL AND locked_until<=NOW() THEN NULL
-          WHEN failed_attempts+1>=5 THEN NOW()+INTERVAL '15 minutes' ELSE locked_until END,
-        updated_at=NOW()
-        WHERE school_id=$1 AND student_id=$2`,[s.school_id,studentId]);
+   }finally{readDb.release();}
+   const snapshot=lookup.rows[0];
+   const lockedAtLookup=Boolean(snapshot?.locked_until&&new Date(snapshot.locked_until).getTime()>Date.now());
+   const pinMatches=lockedAtLookup
+     ? false
+     : await verifyAttendancePin(pin,snapshot?snapshot.pin_hash:await dummyHash);
+   let verified=false;
+   if(snapshot&&!lockedAtLookup){
+    const db=await pool.connect();
+    try{
+     await db.query('BEGIN');
+     const credential=await db.query(`SELECT sap.pin_hash,sap.failed_attempts,sap.locked_until
+       FROM student_attendance_pins sap
+       JOIN students st ON st.school_id=sap.school_id AND st.student_id=sap.student_id
+         AND st.active=TRUE AND st.archived_at IS NULL
+       JOIN student_accounts sa ON sa.school_id=st.school_id AND sa.student_id=st.student_id
+         AND sa.active=TRUE AND sa.must_change_password=FALSE
+       JOIN schools school ON school.school_id=st.school_id AND school.active=TRUE
+       WHERE sap.school_id=$1 AND sap.student_id=$2 FOR UPDATE OF sap`,
+       [s.school_id,studentId]);
+     const row=credential.rows[0];
+     if(row&&(!row.locked_until||new Date(row.locked_until).getTime()<=Date.now())){
+      const correct=row.pin_hash===snapshot.pin_hash?pinMatches:false;
+      if(correct){
+       const eligible=await db.query(`SELECT 1 FROM student_enrollments en
+        JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id
+        WHERE en.school_id=$1 AND en.student_id=$2 AND en.enrollment_status='ENROLLED'
+          AND sy.status='ACTIVE' AND en.grade_level=$3 AND LOWER(en.section)=LOWER($4) LIMIT 1`,
+        [s.school_id,studentId,s.grade_level,s.section]);
+       verified=eligible.rowCount>0;
+       if(verified)await db.query('UPDATE student_attendance_pins SET failed_attempts=0,locked_until=NULL,updated_at=NOW() WHERE school_id=$1 AND student_id=$2',[s.school_id,studentId]);
+      }else{
+       await db.query(`UPDATE student_attendance_pins SET
+         failed_attempts=CASE WHEN locked_until IS NOT NULL AND locked_until<=NOW() THEN 1 ELSE LEAST(failed_attempts+1,5) END,
+         locked_until=CASE WHEN locked_until IS NOT NULL AND locked_until<=NOW() THEN NULL
+           WHEN failed_attempts+1>=5 THEN NOW()+INTERVAL '15 minutes' ELSE locked_until END,
+         updated_at=NOW()
+         WHERE school_id=$1 AND student_id=$2`,[s.school_id,studentId]);
+      }
      }
-    }
-    await db.query('COMMIT');
-   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}
-   finally{db.release();}
+     await db.query('COMMIT');
+    }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}
+    finally{db.release();}
+   }
    if(!verified)return res.status(403).json({error:genericError});
    const result=await saveAttendance(pool,s,studentId,'QR',null,null,'STUDENT_PIN');
    if(result.suspended)return res.status(410).json({error:'Classes are suspended. QR check-in is closed; earlier records are preserved.'});

@@ -308,7 +308,7 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
    const memo=await suspension.endPolicy(db,schoolId,userId,req.params.id,date,reason,time);
    await notifyResumption(db,schoolId,req.params.id,memo,date,time,reason);
    await db.query('COMMIT');return res.json({resumedOn:date});
-  }catch(e){await db.query('ROLLBACK');if(e.policyStatus)return res.status(e.policyStatus).json({error:e.message});return fail(res,e);}finally{db.release();}
+  }catch(e){await db.query('ROLLBACK').catch(()=>{});if(e.policyStatus)return res.status(e.policyStatus).json({error:e.message});return fail(res,e);}finally{db.release();}
  });
  app.get('/api/school-memos/:id/file',...read,async(req,res)=>{
   privateResponse(res);
@@ -316,8 +316,9 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
    const m=await findMemo(req,res,req.params.id,true);if(!m)return;
    if(!m.content)return res.status(404).json({error:'No attachment was provided.'});
    res.set('X-Content-Type-Options','nosniff');
+   res.set('Content-Security-Policy',"sandbox; default-src 'none'");
    res.set('Content-Type',m.content_type);
-   res.set('Content-Disposition','inline; filename="'+String(m.filename).replace(/[^a-zA-Z0-9 ._()\-]/g,'_')+'"');
+   res.set('Content-Disposition','attachment; filename="'+String(m.filename).replace(/[^a-zA-Z0-9 ._()\-]/g,'_')+'"');
    return res.send(m.content);
   }catch(e){return fail(res,e);}
  });

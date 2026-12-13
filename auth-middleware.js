@@ -84,6 +84,7 @@ const schoolSessionSql = batch => `SELECT us.token_hash AS lookup_hash, us.sessi
     AND us.revoked_at IS NULL
     AND us.expires_at > NOW()
     AND us.mfa_version::text IS NOT DISTINCT FROM (su.privileged_mfa->>'version')
+    AND (us.session_version IS NULL OR us.session_version = su.session_version)
   ${batch ? '' : 'LIMIT 1'}`;
 
 const studentSessionSql = batch => `SELECT ss.token_hash AS lookup_hash, ss.session_id, ss.school_id, sa.student_account_id, sa.student_id,
@@ -118,8 +119,8 @@ function createAuthMiddleware(pool) {
     return (sessionId, burst) => burst ? batch(sessionId)
       : pool.query(`UPDATE ${table} SET last_seen_at=NOW() WHERE session_id=$1 AND (${stale})`, [sessionId]);
   }
-  const schoolSessionBatch = batchLookup(schoolSessionSql(true));
-  const studentSessionBatch = batchLookup(studentSessionSql(true));
+  const schoolSessionBatch = batchLookup(schoolSessionSql(true), { maxSize: 64, delayMs: 6, maxInFlight: 4, maxPending: 2048 });
+  const studentSessionBatch = batchLookup(studentSessionSql(true), { maxSize: 64, delayMs: 6, maxInFlight: 4, maxPending: 2048 });
   // Lunch redemptions without an outbox owner check can read the current
   // session and refresh stale activity in one database statement.
   // Keep excess work in the batching queue so it can share a read when a
@@ -152,6 +153,7 @@ function createAuthMiddleware(pool) {
          WHERE us.token_hash=$1 AND us.principal_type='PLATFORM'
            AND us.revoked_at IS NULL AND us.expires_at>NOW()
            AND us.mfa_version::text IS NOT DISTINCT FROM (pu.privileged_mfa->>'version')
+           AND (us.session_version IS NULL OR us.session_version = pu.session_version)
          LIMIT 1`, [hashToken(token)]
       );
       if (!result.rowCount) return res.status(401).json({ error: 'Platform session is invalid or expired.' });
@@ -175,16 +177,21 @@ function createAuthMiddleware(pool) {
 
   async function authenticateSchoolClient(req, res, next) {
     const expectedOwner=req.headers['x-attendigo-queue-owner'];
-    const token = staffBrowserToken(req) || studentBrowserToken(req) || bearerToken(req);
+    const staffToken = staffBrowserToken(req);
+    const studentToken = studentBrowserToken(req);
+    const bearer = bearerToken(req);
+    const token = staffToken || studentToken || bearer;
     if (!token) return res.status(401).json({ error: 'Authentication required.' });
     if (staffBrowserMismatch(req) || studentBrowserMismatch(req)) {
       return res.status(401).json({ error: 'Another account is active in this browser. Sign in again.' });
     }
     const tokenHash = hashToken(token);
+    const studentCookieOnly = !staffToken && Boolean(studentToken);
     try {
       const burst = burstSessionPaths.has(req.path);
-      const touchedWithLookup = req.path === '/api/staff-attendance/lunch/redeem' && expectedOwner === undefined;
-      const schoolRow = touchedWithLookup ? await lunchSessionBatch(tokenHash)
+      const touchedWithLookup = !studentCookieOnly && req.path === '/api/staff-attendance/lunch/redeem' && expectedOwner === undefined;
+      const schoolRow = studentCookieOnly ? null
+        : touchedWithLookup ? await lunchSessionBatch(tokenHash)
         : burst ? await schoolSessionBatch(tokenHash)
           : (await pool.query(schoolSessionSql(false), [tokenHash])).rows[0];
       if (schoolRow) {
@@ -256,6 +263,7 @@ function createAuthMiddleware(pool) {
          JOIN attendance_devices d
            ON d.school_id=c.school_id AND d.device_id=c.device_id AND d.active=TRUE
          WHERE c.token_hash=$1 AND c.active=TRUE AND c.revoked_at IS NULL
+           AND (c.expires_at IS NULL OR c.expires_at > NOW())
          LIMIT 1`,
         [tokenHash]
       );

@@ -24,7 +24,7 @@ function readBody(req){
  const daysInMonth=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate();
  for(const [date,status] of Object.entries(dayReviews)){
   if(!new RegExp('^'+month+'-(0[1-9]|[12][0-9]|3[01])$').test(date)||
-      Number(date.slice(8))>daysInMonth||!['ABSENT','EXCUSED'].includes(status))return null;
+      Number(date.slice(8))>daysInMonth||!['ABSENT','EXCUSED','REVIEWED'].includes(status))return null;
  }
  const regularHours=cleanHours(data.regularHours),saturdayHours=cleanHours(data.saturdayHours);
  if(regularHours===null||saturdayHours===null)return null;

@@ -69,8 +69,10 @@ const { registerNotificationRoutes } = require('./notification-routes');
 const { registerHelpAiRoutes, providerConfig:helpProviderConfig } = require('./help-ai-routes');
 const {createHelpGovernance}=require('./help-governance');
 const { registerStartupReadinessRoute } = require('./startup-readiness-route');
+const { installAsyncRouteSafety, createExpressErrorMiddleware, installProcessFaultGuards } = require('./express-error-guard');
 
-const app = express();
+installProcessFaultGuards(console);
+const app = installAsyncRouteSafety(express());
 const migrationReadOnly = process.env.ATTENDIGO_MIGRATION_MODE === 'read_only';
 const supabasePrimary = primaryDatabaseMode() === 'supabase';
 const pool = handleIdleClientErrors(new Pool(primaryPoolOptions(configuredPrimaryPool(), { supabasePrimary })));
@@ -89,6 +91,54 @@ if (migrationReadOnly) {
 }
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+
+function computeStaticCspScriptHashes(publicDir) {
+  const hashes = new Set();
+  try {
+    for (const file of fs.readdirSync(publicDir)) {
+      if (!file.endsWith('.html')) continue;
+      const html = fs.readFileSync(path.join(publicDir, file), 'utf8');
+      const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+      let match;
+      while ((match = re.exec(html))) {
+        if (!/\bsrc\s*=/i.test(match[1]) && match[2].trim()) {
+          const digest = crypto.createHash('sha256').update(match[2], 'utf8').digest('base64');
+          hashes.add("'sha256-" + digest + "'");
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not precompute static CSP script hashes:', err.message);
+  }
+  return [...hashes].sort().join(' ');
+}
+const STATIC_CSP_SCRIPT_HASHES = computeStaticCspScriptHashes(path.join(__dirname, 'public'));
+const ENFORCED_CSP = [
+  "default-src 'self'",
+  `script-src 'self' blob:${STATIC_CSP_SCRIPT_HASHES ? ' ' + STATIC_CSP_SCRIPT_HASHES : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+].join('; ');
+const REPORT_ONLY_CSP = [
+  "default-src 'self'",
+  `script-src 'self' blob:${STATIC_CSP_SCRIPT_HASHES ? ' ' + STATIC_CSP_SCRIPT_HASHES : ''}`,
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+].join('; ');
+
+const { createCompressionMiddleware } = require('./http-compression');
+app.use(createCompressionMiddleware());
+
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -101,15 +151,17 @@ app.use((req, res, next) => {
   if (req.secure || String(req.get('x-forwarded-proto') || '').split(',')[0].trim() === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
-  // Non-disruptive CSP baseline. Inline legacy scripts must be migrated to
-  // external nonce-protected modules before strict script-src enforcement.
-  res.setHeader('Content-Security-Policy',
-    "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
-  res.setHeader('Content-Security-Policy-Report-Only',
-    "default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+  // Enforced CSP eliminates 'unsafe-inline' in script-src via startup SHA-256 hashes
+  // of reviewed first-party HTML inline scripts; Report-Only monitors remaining inline styles.
+  res.setHeader('Content-Security-Policy', ENFORCED_CSP);
+  res.setHeader('Content-Security-Policy-Report-Only', REPORT_ONLY_CSP);
 
-  if (req.path.startsWith('/api/') ||
-      ['/', '/index.html', '/portal-login.html', '/parent-register.html', '/platform-setup.html',
+  const hasVersionTag = Boolean(req.query && typeof req.query.v === 'string' && /^[a-z0-9._-]{1,24}$/i.test(req.query.v));
+  const isVersionedStaticAsset = hasVersionTag && /\.(?:js|css|svg|png|webp|woff2)$/i.test(req.path) && req.path !== '/sw.js';
+  if (isVersionedStaticAsset) {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+  } else if (req.path.startsWith('/api/') ||
+      ['/', '/index.html', '/portal-login.html', '/parent-register.html', '/platform-setup.html', '/privacy-notice.html',
        '/portal.html', '/principal.html', '/admin-sdo-coordination.html', '/student-portal.html', '/parent-portal.html',
        '/force-password-change.html', '/account-authenticator.html', '/class-qr-checkin.html', '/student-qr-scanner.js', '/student-portal.js', '/portal-login.js', '/session-guard.js',
        '/portal.js', '/schedule-form-layout.css', '/schedule-workspace-ui.js', '/sw.js'].includes(req.path)) {
@@ -149,10 +201,27 @@ app.use((req,res,next)=>{
 
 app.use(redirectLeakedCredentials);
 app.use(require('./staff-lunch-http').parseLunchJson);
-app.use(express.json({ limit: '10mb', verify(req, _res, buffer) {
+const captureCloudSyncRawBody = (req, _res, buffer) => {
   if (['/api/cloud-sync/receive','/api/cloud-sync/receive-operations',
        '/api/cloud-sync/health-school'].includes(req.path)) req.rawBody = Buffer.from(buffer);
-} }));
+};
+const jsonParserSmall = express.json({ limit: '64kb' });
+const jsonParserStandard = express.json({ limit: '512kb', verify: captureCloudSyncRawBody });
+const jsonParserLarge = express.json({ limit: '10mb', verify: captureCloudSyncRawBody });
+const smallJsonPaths = ['/api/auth/', '/api/parents/register', '/api/class-qr/check-in-pin', '/api/platform/bootstrap'];
+const largeJsonPrefixes = [
+  '/api/students/sf1/', '/api/students/import', '/api/photos/', '/api/school/logo',
+  '/api/school/document-branding', '/api/school-memos', '/api/staff-leave',
+  '/api/missing-scan', '/api/locator-templates', '/api/school/locator-templates',
+  '/api/question-maker', '/api/teacher/quickplay', '/api/principal/sdo',
+  '/api/sync/events', '/api/gate/offline', '/api/cloud-sync/', '/api/platform/ai/', '/api/help/'
+];
+app.use((req, res, next) => {
+  const p = req.path || '';
+  if (smallJsonPaths.some(prefix => p === prefix || p.startsWith(prefix))) return jsonParserSmall(req, res, next);
+  if (largeJsonPrefixes.some(prefix => p === prefix || p.startsWith(prefix))) return jsonParserLarge(req, res, next);
+  return jsonParserStandard(req, res, next);
+});
 
 const systemReliability = require('./system-reliability').createSystemReliability(pool);
 app.use(systemReliability.middleware);
@@ -218,6 +287,7 @@ require('./locator-template-library-routes').registerLocatorLibraryRoutes(app,po
 require('./central-locator-templates').registerCentralLocatorRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles,authenticatePlatform,requirePlatformAdmin,canCustomizeBranding:requireSchoolFeature(pool,'custom_branding')});
 registerPlatformBootstrapRoutes(app, pool);
 registerSchoolAdminRecoveryRoutes(app, pool, { authenticatePlatform, requirePlatformAdmin });
+require('./privacy-compliance-routes').registerPrivacyComplianceRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles, authenticatePlatform, requirePlatformAdmin });
 registerFlexibleScheduleRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerClassQrRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStaffLunchRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
@@ -1019,7 +1089,7 @@ app.post('/api/class-adviser-assignments', authenticateSchoolClient, requireScho
     return res.status(201).json({ assignment: result.rows[0] });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'This section already has a Class Adviser assignment. Reload and review it before saving.' });
-    if (err.code === '23514') return res.status(400).json({ error: err.message });
+    if (err.code === '23514') return res.status(400).json({ error: 'The selected teacher, grade, or section does not satisfy school Class Adviser rules.' });
     console.error('Class adviser assignment failed:', err.message);
     return res.status(500).json({ error: 'Could not assign the Class Adviser. Please try again or contact the School Admin.' });
   }
@@ -1132,7 +1202,7 @@ app.patch('/api/class-adviser-assignments/:assignmentId', authenticateSchoolClie
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     if (err.code === '23505' || err.code === '23514') {
-      return res.status(409).json({ error: err.message || 'This class adviser assignment conflicts with another record.' });
+      return res.status(409).json({ error: 'This class adviser assignment conflicts with another record or school rule.' });
     }
     console.error('Class Adviser assignment update failed:', err.message);
     return res.status(500).json({ error: 'Could not update the Class Adviser assignment.' });
@@ -1231,10 +1301,10 @@ app.patch('/api/teachers/:userId/designations', authenticateSchoolClient, requir
     return res.json({ teacher: updated.rows[0] });
   } catch (err) {
     if (client) {
-      try { await client.query('ROLLBACK'); }
+      try { await client.query('ROLLBACK').catch(() => {}); }
       catch (rollbackError) { console.error('Teacher designation rollback failed:', rollbackError.message); }
     }
-    if (err.code === '23514') return res.status(409).json({ error: err.message });
+    if (err.code === '23514') return res.status(409).json({ error: 'Teacher designation conflicts with an existing teaching or adviser assignment.' });
     console.error('Teacher designation update failed:', err.message);
     return res.status(500).json({ error: 'Teacher designation could not be saved. No changes were committed; please try again.' });
   } finally {
@@ -1292,7 +1362,7 @@ app.post('/api/teachers', authenticateSchoolClient, requireSchoolAdmin, async (r
     await client.query('COMMIT');
     return res.status(201).json({ teacher });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     if (err.code === '23505') return res.status(409).json({ error: 'That username is already used by an account in this school.' });
     console.error('Teacher creation failed:', err.message);
     return res.status(500).json({ error: 'Could not create teacher account.' });
@@ -1360,7 +1430,7 @@ app.patch('/api/teachers/:userId', authenticateSchoolClient, requireSchoolAdmin,
     await client.query('COMMIT');
     return res.json({ teacher: updated.rows[0] });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher update failed:', err.message);
     return res.status(500).json({ error: 'Could not update teacher account.' });
   } finally {
@@ -1417,7 +1487,7 @@ app.post('/api/teachers/:userId/leave', authenticateSchoolClient, requireSchoolA
     await client.query('COMMIT');
     return res.json({ teacher: result.rows[0] });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher leave update failed:', err.message);
     return res.status(500).json({ error: 'Could not place teacher on leave.' });
   } finally {
@@ -1468,7 +1538,7 @@ app.post('/api/teachers/:userId/return', authenticateSchoolClient, requireSchool
     await client.query('COMMIT');
     return res.json({ teacher: result.rows[0], endedTemporaryCovers: endedCovers.rowCount });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher return failed:', err.message);
     return res.status(500).json({ error: 'Could not reactivate teacher account.' });
   } finally {
@@ -1736,7 +1806,7 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
       }
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Temporary teacher substitution failed:', err.message);
     return res.status(500).json({ error: 'Could not assign the temporary substitute.' });
   } finally {
@@ -1785,7 +1855,7 @@ app.delete('/api/teacher-substitutions/:substitutionId', authenticateSchoolClien
     await client.query('COMMIT');
     return res.json({ ok: true });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Temporary substitute cancellation failed:', err.message);
     return res.status(500).json({ error: 'Could not cancel the substitute assignment.' });
   } finally {
@@ -2040,7 +2110,7 @@ app.post('/api/periods/:periodId/assignments', authenticateSchoolClient, require
       period: { periodId: period.rows[0].period_id, periodName: period.rows[0].period_name }
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher schedule assignment failed:', err.message);
     return res.status(500).json({ error: 'Could not assign teacher to schedule.' });
   } finally {
@@ -2106,7 +2176,7 @@ app.delete('/api/periods/:periodId/assignments/:teacherUserId', authenticateScho
     await client.query('COMMIT');
     return res.json({ ok: true });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Teacher schedule unassignment failed:', err.message);
     return res.status(500).json({ error: 'Could not remove teacher assignment.' });
   } finally {
@@ -2906,10 +2976,13 @@ app.get('/api/students', authenticateSchoolClient, requireSchoolClient, requireS
     // Family details are school-user-only and always scoped by the existing roster permissions.
     // Never expose parent contacts to device or gate-scanner sessions.
     const sf1FamilyFields = ', s.lrn, s.parent_name AS "parentName", s.parent_mobile AS "parentMobile", s.father_name AS "fatherName", s.mother_maiden_name AS "motherMaidenName", s.sf1_guardian_name AS "sf1GuardianName", s.birth_date AS "birthDate", s.sf1_address AS "sf1Address"';
+    const teacherIsAdviser = req.auth.type === 'SCHOOL_USER' && req.auth.role === 'TEACHER' && req.auth.teacherDesignations?.includes('CLASS_ADVISER');
+    const adviserOwnPredicate = `EXISTS (SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=s.school_id AND ca.adviser_user_id=$2 AND ca.grade_level=COALESCE(active_enrollment.grade_level,s.grade_level) AND ca.section=COALESCE(active_enrollment.section,s.section))`;
+    const teacherScopedSf1Fields = `, CASE WHEN ${adviserOwnPredicate} THEN s.lrn ELSE NULL END AS lrn, CASE WHEN ${adviserOwnPredicate} THEN s.parent_name ELSE NULL END AS "parentName", CASE WHEN ${adviserOwnPredicate} THEN s.parent_mobile ELSE NULL END AS "parentMobile", CASE WHEN ${adviserOwnPredicate} THEN s.father_name ELSE NULL END AS "fatherName", CASE WHEN ${adviserOwnPredicate} THEN s.mother_maiden_name ELSE NULL END AS "motherMaidenName", CASE WHEN ${adviserOwnPredicate} THEN s.sf1_guardian_name ELSE NULL END AS "sf1GuardianName", CASE WHEN ${adviserOwnPredicate} THEN s.birth_date ELSE NULL END AS "birthDate", CASE WHEN ${adviserOwnPredicate} THEN s.sf1_address ELSE NULL END AS "sf1Address"`;
     const parentFields = includeParentFields
       ? sf1FamilyFields + ', sa.username AS "studentAccountUsername", sa.active AS "studentAccountActive", sa.must_change_password AS "studentMustChangePassword"'
-      : (req.auth.type === 'SCHOOL_USER' && req.auth.role === 'TEACHER'
-        ? sf1FamilyFields
+      : (teacherIsAdviser
+        ? teacherScopedSf1Fields
         : '');
     const qrField = canScanQr ? ', s.qr_token AS "qrToken"' : '';
     const result = await pool.query(
@@ -3090,7 +3163,7 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
       await client.query('COMMIT');
       return res.status(201).json({ student: { ...result.rows[0], gradeLevel: cleanGrade, section: cleanSection } });
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw err;
     } finally {
       client.release();
@@ -3370,7 +3443,8 @@ app.get('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoo
   }
 });
 
-// Upload or replace a student's photo. The binary request is capped at 5 MB and verified by file signature.
+// Upload or replace a student's photo. Stored durably in official_profile_photos
+// (never lost on container restart/redeploy) while legacy disk reads remain supported.
 app.put('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoolAdminOrTeacher,
   express.raw({ type: '*/*', limit: '5mb' }), async (req, res) => {
     if (req.auth.role === 'TEACHER' && !req.auth.teacherDesignations?.includes('CLASS_ADVISER')) {
@@ -3381,6 +3455,7 @@ app.put('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoo
     if (!detected || req.headers['content-type'] !== detected.mime) {
       return res.status(415).json({ error: 'Unsupported photo. Upload a valid JPG, PNG, or WebP image.' });
     }
+    let client;
     try {
       const params = [req.auth.schoolId, req.params.studentId];
       let teacherScope = '';
@@ -3388,39 +3463,47 @@ app.put('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoo
         params.push(req.auth.userId);
         teacherScope = ` AND EXISTS (SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=s.school_id AND ca.adviser_user_id=$3 AND ca.grade_level=COALESCE((SELECT en.grade_level FROM student_enrollments en JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id WHERE en.school_id=s.school_id AND en.student_id=s.student_id AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED' ORDER BY en.created_at DESC LIMIT 1),s.grade_level) AND ca.section=COALESCE((SELECT en.section FROM student_enrollments en JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id WHERE en.school_id=s.school_id AND en.student_id=s.student_id AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED' ORDER BY en.created_at DESC LIMIT 1),s.section))`;
       }
-      const student = await pool.query(
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const student = await client.query(
         `SELECT s.student_id, s.photo_path FROM students s WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE${teacherScope}`,
         params
       );
-      if (!student.rowCount) return res.status(404).json({ error: 'Student not found in your authorized school/classes.' });
-      const schoolDir = path.join(STUDENT_PHOTO_ROOT, String(req.auth.schoolId));
-      await fsp.mkdir(schoolDir, { recursive: true });
-      const filename = `${crypto.randomUUID()}${detected.ext}`;
-      const absolute = path.join(schoolDir, filename);
-      const relative = path.join(String(req.auth.schoolId), filename);
-      await fsp.writeFile(absolute, req.body, { flag: 'wx', mode: 0o600 });
-      try {
-        await pool.query(
-          `UPDATE students SET photo_path=$3, updated_at=NOW() WHERE school_id=$1 AND student_id=$2`,
-          [req.auth.schoolId, req.params.studentId, relative]
-        );
-      } catch (dbError) {
-        await fsp.unlink(absolute).catch(() => {});
-        throw dbError;
+      if (!student.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Student not found in your authorized school/classes.' });
       }
-      if (student.rows[0].photo_path) {
+      await client.query(
+        `INSERT INTO official_profile_photos
+          (school_id, subject_kind, subject_id, original_data, image_data, thumb_data, original_mime, image_mime, modified_by_user_id)
+         VALUES($1,'STUDENT',$2,$3,$3,$3,$4,$4,$5)
+         ON CONFLICT (school_id, subject_kind, subject_id)
+         DO UPDATE SET original_data=excluded.original_data, image_data=excluded.image_data,
+           thumb_data=excluded.thumb_data, original_mime=excluded.original_mime,
+           image_mime=excluded.image_mime, modified_by_user_id=excluded.modified_by_user_id, modified_at=NOW()`,
+        [req.auth.schoolId, String(req.params.studentId), req.body, detected.mime, req.auth.userId || null]
+      );
+      await client.query(
+        `UPDATE students SET photo_path='db:official', updated_at=NOW() WHERE school_id=$1 AND student_id=$2`,
+        [req.auth.schoolId, req.params.studentId]
+      );
+      await client.query(
+        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
+         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_STUDENT_PHOTO','student',$3,$4::jsonb)`,
+        [req.auth.schoolId, req.auth.userId, req.params.studentId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length, storage: 'db:official' })]
+      );
+      await client.query('COMMIT');
+      if (student.rows[0].photo_path && student.rows[0].photo_path !== 'db:official') {
         const oldPath = path.resolve(STUDENT_PHOTO_ROOT, student.rows[0].photo_path);
         if (oldPath.startsWith(STUDENT_PHOTO_ROOT + path.sep)) await fsp.unlink(oldPath).catch(() => {});
       }
-      await pool.query(
-        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
-         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_STUDENT_PHOTO','student',$3,$4::jsonb)`,
-        [req.auth.schoolId, req.auth.userId, req.params.studentId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length })]
-      ).catch(err => console.error('Student photo audit log failed:', err.message));
       return res.json({ ok: true, photoUrl: `/api/students/${encodeURIComponent(req.params.studentId)}/photo?v=${Date.now()}` });
     } catch (err) {
+      await client?.query('ROLLBACK').catch(() => {});
       console.error('Student photo upload failed:', err.message);
       return res.status(500).json({ error: 'Could not save student photo.' });
+    } finally {
+      client?.release();
     }
   }
 );
@@ -3431,35 +3514,49 @@ app.put('/api/teachers/:userId/photo', authenticateSchoolClient, requireSchoolAd
     if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Select a JPG, PNG, or WebP teacher photo (maximum 5 MB).' });
     const detected = photoMimeFromBuffer(req.body);
     if (!detected || req.headers['content-type'] !== detected.mime) return res.status(415).json({ error: 'Unsupported photo. Upload a valid JPG, PNG, or WebP image.' });
+    let client;
     try {
-      const existing = await pool.query(
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const existing = await client.query(
         `SELECT teacher_photo_path FROM school_users WHERE school_id=$1 AND user_id=$2 AND role='TEACHER'`,
         [req.auth.schoolId, req.params.userId]
       );
-      if (!existing.rowCount) return res.status(404).json({ error: 'Teacher account not found in this school.' });
-      const schoolDir = path.join(TEACHER_PHOTO_ROOT, String(req.auth.schoolId));
-      await fsp.mkdir(schoolDir, { recursive: true });
-      const filename = `${crypto.randomUUID()}${detected.ext}`;
-      const absolute = path.join(schoolDir, filename);
-      const relative = path.join(String(req.auth.schoolId), filename);
-      await fsp.writeFile(absolute, req.body, { flag: 'wx', mode: 0o600 });
-      try {
-        await pool.query(`UPDATE school_users SET teacher_photo_path=$3, updated_at=NOW() WHERE school_id=$1 AND user_id=$2 AND role='TEACHER'`,
-          [req.auth.schoolId, req.params.userId, relative]);
-      } catch (dbError) { await fsp.unlink(absolute).catch(() => {}); throw dbError; }
-      if (existing.rows[0].teacher_photo_path) {
+      if (!existing.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Teacher account not found in this school.' });
+      }
+      await client.query(
+        `INSERT INTO official_profile_photos
+          (school_id, subject_kind, subject_id, original_data, image_data, thumb_data, original_mime, image_mime, modified_by_user_id)
+         VALUES($1,'STAFF',$2,$3,$3,$3,$4,$4,$5)
+         ON CONFLICT (school_id, subject_kind, subject_id)
+         DO UPDATE SET original_data=excluded.original_data, image_data=excluded.image_data,
+           thumb_data=excluded.thumb_data, original_mime=excluded.original_mime,
+           image_mime=excluded.image_mime, modified_by_user_id=excluded.modified_by_user_id, modified_at=NOW()`,
+        [req.auth.schoolId, String(req.params.userId), req.body, detected.mime, req.auth.userId || null]
+      );
+      await client.query(
+        `UPDATE school_users SET teacher_photo_path='db:official', updated_at=NOW() WHERE school_id=$1 AND user_id=$2 AND role='TEACHER'`,
+        [req.auth.schoolId, req.params.userId]
+      );
+      await client.query(
+        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
+         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_TEACHER_PHOTO','school_user',$3,$4::jsonb)`,
+        [req.auth.schoolId, req.auth.userId, req.params.userId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length, storage: 'db:official' })]
+      );
+      await client.query('COMMIT');
+      if (existing.rows[0].teacher_photo_path && existing.rows[0].teacher_photo_path !== 'db:official') {
         const oldPath = path.resolve(TEACHER_PHOTO_ROOT, existing.rows[0].teacher_photo_path);
         if (oldPath.startsWith(TEACHER_PHOTO_ROOT + path.sep)) await fsp.unlink(oldPath).catch(() => {});
       }
-      await pool.query(
-        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
-         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_TEACHER_PHOTO','school_user',$3,$4::jsonb)`,
-        [req.auth.schoolId, req.auth.userId, req.params.userId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length })]
-      ).catch(err => console.error('Teacher photo audit log failed:', err.message));
       return res.json({ ok: true, hasTeacherPhoto: true });
     } catch (err) {
+      await client?.query('ROLLBACK').catch(() => {});
       console.error('Teacher photo upload failed:', err.message);
       return res.status(500).json({ error: 'Could not save teacher photo.' });
+    } finally {
+      client?.release();
     }
   }
 );
@@ -3545,6 +3642,11 @@ app.put('/api/settings', authenticateSchoolClient, requireSchoolAdmin, async (re
        ON CONFLICT(school_id,setting_key)
        DO UPDATE SET setting_value=EXCLUDED.setting_value, updated_at=NOW()`,
       [req.auth.schoolId, JSON.stringify({ time: schoolStartTime, graceMinutes: Number(schoolGraceMinutes) })]
+    );
+    await pool.query(
+      `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
+       VALUES($1,'SCHOOL',$2,'SCHOOL_SETTINGS_UPDATED','school_setting','school_start_time',$3::jsonb)`,
+      [req.auth.schoolId, req.auth.userId, JSON.stringify({ schoolStartTime, schoolGraceMinutes: Number(schoolGraceMinutes) })]
     );
     return res.json({ ok: true });
   } catch (err) {
@@ -4482,7 +4584,7 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
     await client.query('COMMIT');
     return res.json({ results, serverTime: new Date().toISOString() });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Attendance sync failed:', err.message);
     return res.status(500).json({ error: 'Attendance synchronization failed.' });
   } finally {
@@ -4555,43 +4657,33 @@ app.get('/api/admin/dashboard', authenticateSchoolClient, requireSchoolUser, asy
            COUNT(DISTINCT s.student_id) FILTER (WHERE s.active)::int AS active_learners,
            COUNT(DISTINCT e.student_id) FILTER (
              WHERE e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
            )::int AS confirmed_present_today,
-           COUNT(DISTINCT (e.student_id, e.school_date)) FILTER (
-             WHERE e.school_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.school_date <= (NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
-           )::int AS confirmed_learner_days_month,
+           COUNT(DISTINCT (e.student_id, e.school_date))::int AS confirmed_learner_days_month,
            COUNT(*) FILTER (
              WHERE e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
            )::int AS subject_checkins_today
          FROM students s
          LEFT JOIN attendance_events e ON e.school_id=s.school_id AND e.student_id=s.student_id
+           AND e.school_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND e.school_date <= (NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
+           AND e.sync_status='ACCEPTED'
          WHERE s.school_id=$1`
       : `SELECT
            COUNT(DISTINCT s.student_id) FILTER (WHERE s.active)::int AS active_learners,
            COUNT(DISTINCT e.student_id) FILTER (
              WHERE e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
            )::int AS confirmed_present_today,
-           COUNT(DISTINCT (e.student_id, e.school_date)) FILTER (
-             WHERE e.school_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.school_date <= (NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
-           )::int AS confirmed_learner_days_month,
+           COUNT(DISTINCT (e.student_id, e.school_date))::int AS confirmed_learner_days_month,
            COUNT(*) FILTER (
              WHERE e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
            )::int AS subject_checkins_today
          FROM students s
          LEFT JOIN attendance_events e ON e.school_id=s.school_id AND e.student_id=s.student_id
+           AND e.school_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND e.school_date <= (NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
+           AND e.sync_status='ACCEPTED'
          WHERE s.school_id=$1 AND s.active=TRUE AND ${TEACHER_STUDENT_SCOPE}`;
 
     const [students, attendance, sms, devices, recent, learnerSummary] = await Promise.all([
@@ -4725,6 +4817,25 @@ async function processDueTeacherReturns() {
   }
 }
 
+let httpServer = null;
+let httpsServer = null;
+const backgroundTimers = [];
+let shuttingDown = false;
+
+async function pruneExpiredSessionsAndLimits() {
+  try {
+    await pool.query("DELETE FROM user_sessions WHERE expires_at < NOW() - INTERVAL '7 days'");
+    await pool.query("DELETE FROM student_sessions WHERE expires_at < NOW() - INTERVAL '7 days'");
+    await pool.query("DELETE FROM class_qr_pin_ip_limits WHERE window_started_at < NOW() - INTERVAL '1 day'").catch(() => {});
+  } catch (err) {
+    console.error('Session cleanup worker failed:', err.code || err.name || 'UNKNOWN');
+  }
+}
+
+// Final 4-argument Express error handler for async route rejections, malformed JSON,
+// payload-too-large (413), invalid UUIDs (22P02), and database unavailability (503).
+app.use(createExpressErrorMiddleware(console));
+
 async function start() {
   console.log('Checking database migrations...');
   const migrationResult = await runMigrations(pool);
@@ -4747,13 +4858,17 @@ async function start() {
   // A maintenance instance must not run autonomous attendance or cleanup
   // workers during the database snapshot window.
   if (migrationReadOnly) {
-    app.listen(port, '0.0.0.0', () =>
-      console.log('Attendance API in secure read-only cutover maintenance mode'));
+    app.listen(port, '0.0.0.0', function onMaintenanceListen() {
+      httpServer = this;
+      console.log('Attendance API in secure read-only cutover maintenance mode');
+    });
     return;
   }
   const refreshSuspensions=singleFlight(()=>require('./suspension-policy').refreshIndefinite(pool));
   await refreshSuspensions();
-  setInterval(()=>refreshSuspensions().catch(error=>console.error('Suspension calendar refresh:',error.code)),86400000).unref();
+  const suspensionTimer = setInterval(()=>refreshSuspensions().catch(error=>console.error('Suspension calendar refresh:',error.code)),86400000);
+  suspensionTimer.unref();
+  backgroundTimers.push(suspensionTimer);
   // Safe read-only connectivity probe; never switches or writes to the target.
   void runSupabasePreflight().catch(() => console.warn('[Supabase preflight] probe_unavailable'));
 
@@ -4765,10 +4880,19 @@ async function start() {
   await purgeSchoolBackups();
   const backupRetentionTimer = setInterval(purgeSchoolBackups, 60 * 60 * 1000);
   backupRetentionTimer.unref();
+  backgroundTimers.push(backupRetentionTimer);
+
+  const pruneSessions = singleFlight(pruneExpiredSessionsAndLimits);
+  void pruneSessions();
+  const sessionCleanupTimer = setInterval(() => { void pruneSessions(); }, 60 * 60 * 1000);
+  sessionCleanupTimer.unref();
+  backgroundTimers.push(sessionCleanupTimer);
+
   const checkTeacherReturns = singleFlight(processDueTeacherReturns);
   await checkTeacherReturns();
   const teacherReturnTimer = setInterval(() => { void checkTeacherReturns(); }, 60 * 1000);
   teacherReturnTimer.unref();
+  backgroundTimers.push(teacherReturnTimer);
   // Automatically reconcile eligible existing pending OB/Leave applications with missing substitute offers.
   const { reconcilePendingProvisionalCoverage } = require('./coverage-acknowledgment');
   await reconcilePendingProvisionalCoverage(pool)
@@ -4780,7 +4904,7 @@ async function start() {
     .catch(err => console.error('Provisional class coverage reconciliation failed:', err.code || err.name || 'UNKNOWN'));
   // Student QR credentials and photo columns are maintained by versioned migrations.
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
-  app.listen(port, '0.0.0.0', attendanceListenBacklog, () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
+  httpServer = app.listen(port, '0.0.0.0', attendanceListenBacklog, () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
   systemReliability.start();
   smsWorker = startSmsWorker(pool);
   parentPushWorker = startParentPushWorker(pool);
@@ -4792,13 +4916,14 @@ async function start() {
     void syncOnce();
     const cloudSyncTimer = setInterval(() => { void syncOnce(); }, 15 * 1000);
     cloudSyncTimer.unref();
+    backgroundTimers.push(cloudSyncTimer);
   } else {
     console.log('Cloud sync polling disabled: no forwarding credentials configured.');
   }
   const certPath = path.join(__dirname, 'localhost+ip.pem');
   const keyPath = path.join(__dirname, 'localhost+ip-key.pem');
   if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
-    https.createServer({ cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }, app)
+    httpsServer = https.createServer({ cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }, app)
       .listen(httpsPort, '0.0.0.0', attendanceListenBacklog, () => console.log(`Secure HTTPS server listening on ${httpsPort}`));
   } else {
     console.warn('HTTPS certificates not found; HTTPS listener not started. Use HTTPS for non-local network deployments.');
@@ -4810,10 +4935,34 @@ start().catch(err => {
   process.exit(1);
 });
 
+function closeServerWithTimeout(srv, timeoutMs = 10000) {
+  if (!srv || typeof srv.close !== 'function') return Promise.resolve();
+  return new Promise(resolve => {
+    const deadline = setTimeout(() => {
+      try { srv.closeAllConnections?.(); } catch {}
+      resolve();
+    }, timeoutMs);
+    deadline.unref?.();
+    srv.close(() => {
+      clearTimeout(deadline);
+      resolve();
+    });
+  });
+}
+
 async function shutdownGracefully() {
-  if (parentPushWorker) parentPushWorker.stop();
-  if (smsWorker) await smsWorker.stop();
-  await pool.end();
+  if (shuttingDown) return;
+  shuttingDown = true;
+  for (const timer of backgroundTimers) clearInterval(timer);
+  backgroundTimers.length = 0;
+  try { systemReliability.stop?.(); } catch {}
+  await Promise.all([
+    closeServerWithTimeout(httpServer, 10000),
+    closeServerWithTimeout(httpsServer, 10000)
+  ]);
+  if (parentPushWorker) await Promise.resolve(parentPushWorker.stop()).catch(() => {});
+  if (smsWorker) await Promise.resolve(smsWorker.stop()).catch(() => {});
+  await pool.end().catch(() => {});
   process.exit(0);
 }
 process.on('SIGINT', () => { void shutdownGracefully(); });

@@ -64,7 +64,7 @@ async function officialScheduleDecisions(client,schoolId,requests){
   dates.set(date,{calendar:calendar.rows,adjustments:adjustments.rows});
  }
  for(const {staffUserId,date,slot,time} of active){
-  const {monthly,employee}=byStaff.get(staffUserId);
+  const {monthly=null,employee=null}=byStaff.get(staffUserId)||{};
   const saved=monthly?{...monthly,configured:isConfiguredSchedule(monthly)}:null;
   const settings=mergeSchoolForm48Defaults(saved,defaults,employee);
   decisions.set(staffUserId,scheduleDecision({date,slot,time,settings,...dates.get(date)}));

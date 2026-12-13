@@ -354,7 +354,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   route('post','/api/student/quickplay/live/:id/respond',student,req=>transaction(pool,async db=>{
     const id=req.params.id,responseId=req.body?.responseId;
     if(!UUID.test(id||'')||!UUID.test(responseId||''))throw fail(400,'Invalid response ID.');
-    const {rows:[r]}=await db.query('SELECT * FROM quickplay_live_sessions WHERE session_id=$1 AND school_id=$2 FOR UPDATE',[id,req.auth.schoolId]);
+    const {rows:[r]}=await db.query('SELECT * FROM quickplay_live_sessions WHERE session_id=$1 AND school_id=$2 FOR SHARE',[id,req.auth.schoolId]);
     if(!r||r.closed_at||new Date(r.expires_at)<=new Date())throw fail(409,'This game is no longer open.');
     const [g,s]=await studentClass(db,req.auth);
     if(!g||!s||g!==r.grade_key||s!==r.section_key)throw fail(403,'This game is not assigned to your class.');

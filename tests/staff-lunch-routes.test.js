@@ -68,7 +68,9 @@ test('redeem uses transaction, tenant-bound challenge lookup and constant-time t
 function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,duplicate=false,expired=false,leaveSession=null,poolUnavailable=false,commitFailure=false}={}){
  const {createLunchChallenge}=require('../staff-lunch-challenge');
  const {manilaDate}=require('../staff-lunch-routes');
- const challenge=createLunchChallenge({slot:'AM_OUT'});
+ const today=manilaDate();
+ const noonMs=Date.parse(today+'T11:55:00+08:00');
+ const challenge=createLunchChallenge({slot:'AM_OUT',now:noonMs});
  const challengeId='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
  const queries=[],routes=new Map();
  const pool={async connect(){
@@ -76,28 +78,33 @@ function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,dup
   return {async query(sql,params){
   queries.push({sql,params});
   if(sql.startsWith('WITH challenges AS MATERIALIZED'))return {rowCount:expired?0:1,rows:expired?[]:[{
-   challenge_id:challengeId,dtr_slot:'AM_OUT',school_date:manilaDate(),challenge_hash:challenge.challengeHash,
+   challenge_id:challengeId,dtr_slot:'AM_OUT',school_date:today,challenge_hash:challenge.challengeHash,
    issued_at:challenge.issuedAt,expires_at:challenge.expiresAt,revoked_at:null,
-   server_now:new Date(),server_today:manilaDate(),presenter_assigned:true,
+   server_now:new Date(noonMs+5000),server_today:today,presenter_assigned:true,
    presenter_user_id:'presenter-a',presenter_role:'TEACHER',department_id:'cccccccc-cccc-4ccc-accc-cccccccccccc'
   }]};
   if(sql.includes('AS existing_status'))return {rowCount:1,rows:[{
    user_id:'teacher-a',existing_status:duplicate?'VERIFIED':null,config:null,point:{latitude:9,longitude:125,radiusMeters:120},
    leave_session:leaveSession,on_ob:false,closed:false,suspended:false,review_status:null
   }]};
+  if(sql.includes('LEFT JOIN staff_form48_monthly_reviews'))return {rowCount:1,rows:[{
+   staff_user_id:'teacher-a',
+   monthly:{workdays:[0,1,2,3,4,5,6],regularHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'},saturdayHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'},dayReviews:{}},
+   employee:null,waived:false
+  }]};
   if(sql.includes('SELECT leave_session AS session'))return {rowCount:1,rows:[{session:leaveSession,start:'13:00',end:'17:00'}]};
-  if(sql.includes('SELECT to_char(COALESCE($4::timestamptz,NOW())'))return {rowCount:1,rows:[{date:manilaDate(),time:'11:55',blocked:false}]};
+  if(sql.includes('SELECT to_char(COALESCE($4::timestamptz,NOW())'))return {rowCount:1,rows:[{date:today,time:'11:55',blocked:false}]};
   if(sql.includes('FROM staff_form48_monthly_reviews'))return {rowCount:1,rows:[{workdays:[0,1,2,3,4,5,6],regularHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'},saturdayHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'}}]};
-  if(sql.includes('FROM staff_form48_school_defaults')||sql.includes('FROM staff_form48_employee_schedules')||sql.includes('FROM school_memoranda')||sql.includes('SELECT exception_type FROM school_calendar_exceptions'))return {rowCount:0,rows:[]};
+  if(sql.includes('FROM staff_form48_school_defaults')||sql.includes('FROM staff_form48_employee_schedules')||sql.includes('FROM school_memoranda')||sql.includes('SELECT exception_type FROM school_calendar_exceptions')||sql.includes("SELECT to_char(calendar_date,'YYYY-MM-DD')"))return {rowCount:0,rows:[]};
   if(sql.includes('INSERT INTO staff_attendance_events'))return {
-    rowCount:1,rows:[{event_id:JSON.parse(params[1])[0].event_id,occurred_at:new Date()}]};
+    rowCount:1,rows:[{event_id:JSON.parse(params[1])[0].event_id,occurred_at:new Date(noonMs+5000)}]};
   if(sql==='COMMIT'&&commitFailure)throw Object.assign(new Error('Fixture commit failure'),{code:'08006'});
   return {rowCount:1,rows:[]};
  },release(){}};}};
  const auth=(req,res,next)=>next();
  const roles=(...allowed)=>(req,res,next)=>allowed.includes(req.auth.role)?next():res.status(403).json({error:'Forbidden'});
  registerStaffLunchRoutes({post(path,...handlers){routes.set(path,handlers)},get(path,...handlers){routes.set(path,handlers)},put(path,...handlers){routes.set(path,handlers)},delete(path,...handlers){routes.set(path,handlers)}},pool,{authenticateSchoolClient:auth,requireSchoolRoles:roles});
- const req={auth:{type:'SCHOOL_USER',role,schoolId:school,userId:'teacher-a',departmentId:'cccccccc-cccc-4ccc-accc-cccccccccccc'},body:{challengeId,token:tokenValid?challenge.token:createLunchChallenge({slot:'AM_OUT'}).token,location:{latitude:9,longitude:125,accuracyMeters:10,capturedAt:Date.now()}}};
+ const req={auth:{type:'SCHOOL_USER',role,schoolId:school,userId:'teacher-a',departmentId:'cccccccc-cccc-4ccc-accc-cccccccccccc'},body:{challengeId,token:tokenValid?challenge.token:createLunchChallenge({slot:'AM_OUT',now:noonMs}).token,location:{latitude:9,longitude:125,accuracyMeters:10,capturedAt:noonMs+4000}}};
  const response={code:200,headers:{},set(k,v){this.headers[k]=v;return this;},status(n){this.code=n;return this;},json(body){this.body=body;return this;}};
  return {handlers:routes.get('/api/staff-attendance/lunch/redeem'),req,response,queries};
 }

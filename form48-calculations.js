@@ -157,7 +157,10 @@ function summarizeForm48({records=[],month,today,settings=null,calendar=[],offic
   }
   else if(present){status=verifiedCount===4?'VERIFIED':'INCOMPLETE_DTR';
    if(documentedLeave){status='LEAVE_PUNCH_CONFLICT';needsReview=true;}}
-  else if(approvedOB){status='APPROVED_OB_REVIEW';needsReview=true;}
+  else if(approvedOB){
+   if(review==='REVIEWED'&&!offlineReview&&!sickFilingPending&&!otherFilingPending){status='APPROVED_OB_VERIFIED';}
+   else{status='APPROVED_OB_REVIEW';needsReview=true;}
+  }
   else if(leaveDay){status='LEAVE_REVIEW';needsReview=true;}
   else if(sickFilingPending&&review==='ABSENT'&&past){
    // Pending application cannot overturn an administrator's prior absence decision.
@@ -191,14 +194,15 @@ function summarizeForm48({records=[],month,today,settings=null,calendar=[],offic
     if(earlyMinutes)summary.undertimeDays++;
     if(past&&verifiedCount<4){summary.incompleteTimingDays++;needsReview=true;}
    }else{
-    summary.tardyMinutes=null;summary.undertimeMinutes=null;
+    if(weekday!==6||!validHours(settings?.regularHours)){summary.tardyMinutes=null;summary.undertimeMinutes=null;}
     if(past){summary.incompleteTimingDays++;needsReview=true;}
    }
   }else if(scheduled&&present&&date<=today&&(approvedOB||leaveDay||documentedLeave||exception==='SHORTENED_DAY')){
-   summary.incompleteTimingDays++;needsReview=true;
-   // OB dates remain draft/review-only; compute only evidenced, uncovered session boundaries.
+   const canCloseOb=approvedOB&&!leaveDay&&!documentedLeave&&!authorizationConflict&&!offlineReview&&!sickFilingPending&&!otherFilingPending&&(exception!=='SHORTENED_DAY'||Boolean(adjustment))&&review==='REVIEWED';
+   if(!canCloseOb){summary.incompleteTimingDays++;needsReview=true;}
+   // OB dates remain draft/review-only until explicitly verified by School Admin; compute only evidenced, uncovered session boundaries.
    if(approvedOB&&!leaveDay&&!documentedLeave&&(exception!=='SHORTENED_DAY'||Boolean(adjustment))){
-    status='APPROVED_OB_REVIEW';
+    status=canCloseOb?'APPROVED_OB_VERIFIED':'APPROVED_OB_REVIEW';
     const timing=calculateObBoundaryGaps(slots,hours,obCoverage);
     if(timing){
      lateMinutes=timing.lateMinutes;earlyMinutes=timing.undertimeMinutes;

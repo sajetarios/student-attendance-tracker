@@ -93,10 +93,16 @@ function registerAccountRoutes(app, pool, { authenticateSchoolClient }) {
     const cookieItem = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('__Host-attendigo-staff='));
     const activeToken = (cookieItem ? cookieItem.slice('__Host-attendigo-staff='.length) : '') || bearerToken(req);
     const sessionTokenHash = hashToken(activeToken);
+    const sessionHours = Math.min(24, Math.max(1, Number(process.env.AUTH_SESSION_HOURS || 12)));
+    const { createOpaqueToken } = require('./auth-security');
     let client;
     try {
       client = await pool.connect();
       await client.query('BEGIN');
+      const mfaRow = await client.query(
+        `SELECT privileged_mfa->>'version' AS mfa_version FROM school_users WHERE school_id=$1 AND user_id=$2 FOR UPDATE`,
+        [req.auth.schoolId, req.auth.userId]
+      );
       await client.query(
         `UPDATE school_users SET password_hash=$3, must_change_password=FALSE,
            failed_login_attempts=0, locked_until=NULL, session_version=session_version+1, updated_at=NOW()
@@ -105,16 +111,27 @@ function registerAccountRoutes(app, pool, { authenticateSchoolClient }) {
       const revoked = await client.query(
         `UPDATE user_sessions SET revoked_at=NOW()
          WHERE principal_type='SCHOOL' AND school_id=$1 AND school_user_id=$2
-           AND revoked_at IS NULL AND token_hash<>$3`,
-        [req.auth.schoolId, req.auth.userId, sessionTokenHash]
+           AND revoked_at IS NULL`,
+        [req.auth.schoolId, req.auth.userId]
+      );
+      const nextToken = createOpaqueToken();
+      const nextExpiresAt = new Date(Date.now() + sessionHours * 60 * 60 * 1000);
+      await client.query(
+        `INSERT INTO user_sessions(token_hash, principal_type, school_id, school_user_id, expires_at, mfa_version)
+         VALUES($1,'SCHOOL',$2,$3,$4,$5)`,
+        [hashToken(nextToken), req.auth.schoolId, req.auth.userId, nextExpiresAt, mfaRow.rows[0]?.mfa_version || null]
       );
       await client.query(
         `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
          VALUES($1,'SCHOOL',$2,'ACCOUNT_CHANGE_OWN_PASSWORD','school_user',$2::uuid::text,$3::jsonb)`,
-        [req.auth.schoolId, req.auth.userId, JSON.stringify({ revokedOtherSessions: revoked.rowCount })]
+        [req.auth.schoolId, req.auth.userId, JSON.stringify({ revokedOtherSessions: Math.max(0, revoked.rowCount - 1), sessionRotated: true })]
       );
       await client.query('COMMIT');
-      return res.json({ ok: true, message: 'Password changed. Other active sessions were signed out.' });
+      const maxAgeSeconds = Math.floor(sessionHours * 60 * 60);
+      const prev = res.getHeader?.('Set-Cookie');
+      const cookies = Array.isArray(prev) ? prev : prev ? [prev] : [];
+      res.setHeader?.('Set-Cookie', [...cookies.filter(x => !String(x).startsWith('__Host-attendigo-staff=')), '__Host-attendigo-staff=' + nextToken + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' + maxAgeSeconds]);
+      return res.json({ ok: true, sessionRotated: true, expiresAt: nextExpiresAt.toISOString(), message: 'Password changed. Other active sessions were signed out.' });
     } catch (err) {
       client = await rollbackTransaction(client);
       logSecurityError('Account password change failed', err);

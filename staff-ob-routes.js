@@ -832,7 +832,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    if(!found.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Recommended OB request awaiting Principal authorization in your department is required.'});}
    let validated;
    try{validated=await validateProposedCoverage(client,req,found.rows[0].staff_user_id,plan);}
-   catch(e){await client.query('ROLLBACK');return res.status(409).json({error:e.message});}
+   catch(e){await client.query('ROLLBACK').catch(()=>{});return res.status(409).json({error:e.message});}
    let sent=0,unavailable=0;
    for(const choice of validated){
     const queued=await queueCoverageOffer(client,{
@@ -1471,7 +1471,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     if(recommendation==='RECOMMEND'&&plan.length){
      await closeStale(client,req.auth.schoolId);
      try{coveragePlan=await validateProposedCoverage(client,req,result.rows[0].staff_user_id,plan);}
-     catch(e){await client.query('ROLLBACK');return res.status(409).json({error:e.message});}
+     catch(e){await client.query('ROLLBACK').catch(()=>{});return res.status(409).json({error:e.message});}
      for(const choice of coveragePlan){
       const queued=await queueCoverageOffer(client,{
        schoolId:req.auth.schoolId,source:'OB',requestId:req.params.id,coverageId:null,

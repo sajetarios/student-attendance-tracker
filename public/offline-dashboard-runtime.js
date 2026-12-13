@@ -1050,6 +1050,8 @@
       if (currentPolicy.eligible && grant?.payload && grant?.signature && window.AttendigoOfflineQrClient) {
         const startsAtMs = grant.startsAt ? Date.parse(grant.startsAt) : null;
         const closesAtMs = grant.closesAt ? Date.parse(grant.closesAt) : null;
+        const qrGraphic = el('div', { className: 'ow-qr-graphic' });
+        qrGraphic.style.cssText = 'margin:10px 0;display:flex;justify-content:center';
         const tokenDisplay = el('textarea', { className: 'ow-qr-text', readonly: 'true', rows: '2', 'aria-label': 'Signed offline class QR payload' });
         const windowNote = startsAtMs && closesAtMs
           ? `Active during scheduled class window (${formatManilaTime(startsAtMs)} – ${formatManilaTime(closesAtMs)}, closes 5 min early).`
@@ -1060,6 +1062,7 @@
             if (issueBtn.disabled) return;
             issueBtn.disabled = true;
             tokenDisplay.value = '';
+            qrGraphic.replaceChildren();
             try {
               const { now } = await verifiedCaptureTime(claims);
               clockOffsetMs = now - Date.now();
@@ -1083,6 +1086,7 @@
                 signBytes: bytes => window.AttendigoOfflineAuthorizationStore.signWithDeviceKey('TEACHER', bytes, claims)
               });
               tokenDisplay.value = signed.raw;
+              try { window.AttendigoOfflineQrRender?.renderToContainer(qrGraphic, signed.raw, { size: 264, label: 'Signed offline class QR code' }); } catch {}
               feedback.textContent = `Signed offline class QR generated (valid until ${formatManila(new Date(signed.claims.expiresAt).toISOString())}).`;
             } catch (err) {
               feedback.textContent = err.message || 'Unable to sign offline class QR.';
@@ -1095,6 +1099,7 @@
           el('h3', { textContent: 'Offline Class QR' }),
           el('p', { className: 'ow-note', textContent: windowNote }),
           el('div', { className: 'ow-row' }, issueBtn),
+          qrGraphic,
           tokenDisplay
         );
       } else {
@@ -1435,6 +1440,10 @@
     if (!auth) {
       mount.hidden = true;
       mount.replaceChildren();
+      if (connBadge) {
+        connBadge.textContent = reachStatus.reachable ? 'Reconnect required' : (reachStatus.label || 'Offline');
+        connBadge.setAttribute('data-state', 'locked');
+      }
       return;
     }
 

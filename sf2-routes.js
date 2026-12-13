@@ -122,9 +122,9 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
   async function getReportData(req, month, gradeLevel, section, access, db = pool) {
     const dateFrom = `${month}-01`;
     const students = await db.query(
-      `SELECT s.student_id AS id,s.full_name AS name,COALESCE(en.grade_level,s.grade_level) AS "gradeLevel",COALESCE(en.section,s.section) AS section,s.sex
+      `SELECT s.student_id AS id,s.full_name AS name,COALESCE(en.grade_level,s.grade_level) AS "gradeLevel",COALESCE(en.section,s.section) AS section,s.sex,en.enrollment_date::text AS "enrollmentDate"
        FROM students s
-       LEFT JOIN LATERAL (SELECT e.grade_level,e.section FROM student_enrollments e JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id WHERE e.school_id=s.school_id AND e.student_id=s.student_id AND sy.status='ACTIVE' AND e.enrollment_status='ENROLLED' ORDER BY e.created_at DESC LIMIT 1) en ON TRUE
+       LEFT JOIN LATERAL (SELECT e.grade_level,e.section,e.enrollment_date FROM student_enrollments e JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id WHERE e.school_id=s.school_id AND e.student_id=s.student_id AND sy.status='ACTIVE' AND e.enrollment_status='ENROLLED' ORDER BY e.created_at DESC LIMIT 1) en ON TRUE
        WHERE s.school_id=$1 AND s.active=TRUE AND COALESCE(en.grade_level,s.grade_level)=$2 AND COALESCE(en.section,s.section)=$3
        ORDER BY s.full_name`,
       [req.auth.schoolId, gradeLevel, section]
@@ -229,16 +229,27 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
 
       tardy = await db.query(
         `SELECT e.student_id AS id,COUNT(DISTINCT e.school_date)::int AS count, ARRAY_AGG(DISTINCT e.school_date::text) AS "lateDates"
-         FROM attendance_events e
-         JOIN students s ON s.school_id=e.school_id AND s.student_id=e.student_id
+         FROM (
+           SELECT ae.student_id,ae.school_date
+           FROM attendance_events ae
+           WHERE ae.school_id=$1
+             AND ae.attendance_scope IN ('SCHOOL','CLASS','ADVISORY')
+             AND ae.event_type='TIME_IN'
+             AND ae.late=TRUE
+             AND COALESCE(ae.sync_status,'ACCEPTED')='ACCEPTED'
+             AND ae.school_date >= $4::date
+             AND ae.school_date < ($4::date + INTERVAL '1 month')
+           UNION
+           SELECT lm.student_id,lm.school_date
+           FROM manual_attendance_marks lm
+           WHERE lm.school_id=$1
+             AND lm.status='LATE'
+             AND lm.school_date >= $4::date
+             AND lm.school_date < ($4::date + INTERVAL '1 month')
+         ) e
+         JOIN students s ON s.school_id=$1 AND s.student_id=e.student_id
          LEFT JOIN LATERAL (SELECT en.grade_level,en.section FROM student_enrollments en JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id WHERE en.school_id=s.school_id AND en.student_id=s.student_id AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED' ORDER BY en.created_at DESC LIMIT 1) active_enrollment ON TRUE
-         WHERE e.school_id=$1 AND COALESCE(active_enrollment.grade_level,s.grade_level)=$2 AND COALESCE(active_enrollment.section,s.section)=$3
-           AND e.attendance_scope='SCHOOL'
-           AND e.event_type='TIME_IN'
-           AND e.late=TRUE
-           AND e.sync_status='ACCEPTED'
-           AND e.school_date >= $4::date
-           AND e.school_date < ($4::date + INTERVAL '1 month')
+         WHERE COALESCE(active_enrollment.grade_level,s.grade_level)=$2 AND COALESCE(active_enrollment.section,s.section)=$3
          GROUP BY e.student_id`,
         [req.auth.schoolId, gradeLevel, section, dateFrom]
       );
@@ -382,24 +393,31 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       return 'NO_RECORD';
     };
 
-    const rows = students.rows.map(student => ({
-      ...student,
-      tardyCount: tardyMap.get(student.id) || 0,
-      ...(access.mode === 'OFFICIAL' ? { lateDays: dates.map(date=>tardyDates.get(student.id)?.has(date)===true && presentSet.has(`${student.id}|${date}`) && !conflictSet.has(`${student.id}|${date}`)) } : {}),
-      ...(access.mode === 'PERSONAL' ? { subjectDays: dates.map(date=>subjectStatus(student,date)) } : {}),
-      sources: dates.map(date => [...(sourceByDay.get(`${student.id}|${date}`) || [])].sort()),
-      days: dates.map(date => {
-        const key = `${student.id}|${date}`;
-        if (conflictSet.has(key)) return 'CONFLICT';
-        if (presentSet.has(key)) return 'PRESENT';
-        if (access.mode === 'PERSONAL') return 'NO_RECORD';
-        if (absentMap.has(`${student.id}|${date}`)) return 'ABSENT';
-        // A mid-day suspension needs adviser review of the earlier classes;
-        // a missing afternoon scan is not proof of a whole-day absence.
-        if (partialSuspensionDates.has(date)) return 'PENDING';
-        return 'PENDING';
-      })
-    }));
+    const rows = students.rows.map(student => {
+      const enrolledFrom = student.enrollmentDate ? String(student.enrollmentDate instanceof Date ? student.enrollmentDate.toISOString() : student.enrollmentDate).slice(0, 10) : '';
+      const lateDays = access.mode === 'OFFICIAL'
+        ? dates.map(date => tardyDates.get(student.id)?.has(date) === true && presentSet.has(`${student.id}|${date}`) && !conflictSet.has(`${student.id}|${date}`))
+        : null;
+      return {
+        ...student,
+        tardyCount: access.mode === 'OFFICIAL' ? lateDays.filter(Boolean).length : (tardyMap.get(student.id) || 0),
+        ...(access.mode === 'OFFICIAL' ? { lateDays } : {}),
+        ...(access.mode === 'PERSONAL' ? { subjectDays: dates.map(date => subjectStatus(student, date)) } : {}),
+        sources: dates.map(date => [...(sourceByDay.get(`${student.id}|${date}`) || [])].sort()),
+        days: dates.map(date => {
+          const key = `${student.id}|${date}`;
+          if (conflictSet.has(key)) return 'CONFLICT';
+          if (presentSet.has(key)) return 'PRESENT';
+          if (access.mode === 'PERSONAL') return 'NO_RECORD';
+          if (absentMap.has(`${student.id}|${date}`)) return 'ABSENT';
+          if (enrolledFrom && /^\d{4}-\d{2}-\d{2}$/.test(enrolledFrom) && date < enrolledFrom) return 'NOT_ENROLLED';
+          // A mid-day suspension needs adviser review of the earlier classes;
+          // a missing afternoon scan is not proof of a whole-day absence.
+          if (partialSuspensionDates.has(date)) return 'PENDING';
+          return 'PENDING';
+        })
+      };
+    });
 
     // Count elapsed timetable days independently of recording completeness.
     // Conclusive evidence also establishes that a subject met on a special
@@ -420,6 +438,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
         present: rows.reduce((count, row) => count + (access.mode==='PERSONAL'?row.subjectDays:row.days).filter(status => ['PRESENT','LATE'].includes(status)).length, 0),
         absent: rows.reduce((count, row) => count + (access.mode==='PERSONAL'?row.subjectDays:row.days).filter(status => ['ABSENT','SUBJECT_ABSENT'].includes(status)).length, 0),
         pending: rows.reduce((count, row) => count + row.days.filter(status => status === 'PENDING').length, 0),
+        notEnrolled: rows.reduce((count, row) => count + row.days.filter(status => status === 'NOT_ENROLLED').length, 0),
         conflicts: rows.reduce((count, row) => count + row.days.filter(status => status === 'CONFLICT').length, 0),
         noRecord: rows.reduce((count, row) => count + (access.mode==='PERSONAL'?row.subjectDays:row.days).filter(status => status === 'NO_RECORD').length, 0),
         ...(access.mode==='PERSONAL'?{excused:rows.reduce((n,row)=>n+row.subjectDays.filter(x=>x==='EXCUSED').length,0),late:rows.reduce((n,row)=>n+row.subjectDays.filter(x=>x==='LATE').length,0),noClass:rows.reduce((n,row)=>n+row.subjectDays.filter(x=>x==='NO_CLASS').length,0)}:{}),
@@ -432,6 +451,15 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     const juneFirst = new Date(Date.UTC(year, 5, 1));
     juneFirst.setUTCDate(1 + (5 - juneFirst.getUTCDay() + 7) % 7);
     return juneFirst.toISOString().slice(0, 10);
+  }
+
+  function firstFridayOnOrAfter(dateValue) {
+    const iso = String(dateValue instanceof Date ? dateValue.toISOString() : dateValue || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const d = new Date(iso + 'T00:00:00Z');
+    if (Number.isNaN(d.getTime())) return null;
+    d.setUTCDate(d.getUTCDate() + (5 - d.getUTCDay() + 7) % 7);
+    return d.toISOString().slice(0, 10);
   }
 
   function fiveConsecutiveAbsences(days) {
@@ -451,10 +479,8 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       "SELECT start_date FROM school_years WHERE school_id=$1 AND status='ACTIVE' ORDER BY start_date DESC LIMIT 1",
       [req.auth.schoolId]
     );
-    const schoolYearStart = schoolYear.rowCount
-      ? Number(new Date(schoolYear.rows[0].start_date).getUTCFullYear())
-      : (monthNumber < 6 ? year - 1 : year);
-    const cutoff = firstFridayInJune(schoolYearStart);
+    const cutoff = (schoolYear.rowCount && firstFridayOnOrAfter(schoolYear.rows[0].start_date))
+      || firstFridayInJune(monthNumber < 6 ? year - 1 : year);
     const enrollments = await db.query(
       'SELECT s.sex,e.student_id,e.enrollment_date AS "enrollmentDate" ' +
       'FROM student_enrollments e JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id ' +
@@ -485,14 +511,15 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       }
       return false;
     };
+    const isoEnrollment = value => String(value instanceof Date ? value.toISOString() : value || '').slice(0, 10);
     const bySex = sex => {
       const learners = data.students.filter(student => String(student.sex || '').toUpperCase() === sex);
       const early = enrollments.rows.filter(row =>
-        String(row.sex || '').toUpperCase() === sex && new Date(row.enrollmentDate).toISOString().slice(0,10) <= cutoff
+        String(row.sex || '').toUpperCase() === sex && isoEnrollment(row.enrollmentDate) <= cutoff
       ).length;
       const late = enrollments.rows.filter(row => {
         if (String(row.sex || '').toUpperCase() !== sex) return false;
-        const date = new Date(row.enrollmentDate).toISOString().slice(0,10);
+        const date = isoEnrollment(row.enrollmentDate);
         return date > cutoff && date >= firstDay && date < nextMonth;
       }).length;
       const presentDays = learners.reduce((count, learner) =>
@@ -772,6 +799,10 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     if (typeof studentId !== 'string' || !studentId || studentId.length > 160 || !validSchoolDate(date) || !['EXCUSED', 'UNEXCUSED'].includes(absenceType)) {
       return res.status(400).json({ error: 'Provide a learner, date, and valid absence type.' });
     }
+    const todayManila = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (date > todayManila) {
+      return res.status(400).json({ error: 'Cannot confirm an SF2 absence for a future date.' });
+    }
     let client;
     try {
       client = await pool.connect();
@@ -893,21 +924,36 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       return res.status(403).json({ error: 'Only a designated Class Adviser may submit the official monthly SF2 for an assigned section.' });
     }
     let client;
-    let revisionLocked = false;
     try {
+      // Read the authoritative SF2 snapshot via a pooled connection and release it
+      // BEFORE CPU-intensive ExcelJS compression so Supabase connections are not pinned.
       client = await pool.connect();
-      await client.query('SELECT pg_advisory_lock(hashtext($1),hashtext($2))', [String(req.auth.schoolId), `${month}|${gradeLevel}|${section}`]);
-      revisionLocked = true;
-      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-      const { access, data } = await getAccessAndData(req, month, gradeLevel, section, 'OFFICIAL', client);
-      if (!access.canSubmit || access.mode !== 'OFFICIAL') { await client.query('ROLLBACK'); return res.status(403).json({ error: 'This section is not assigned to you as Class Adviser.' }); }
-      const buffer = await buildOfficialWorkbook(req, month, gradeLevel, section, data, false, client);
+      const preflight = await getAccessAndData(req, month, gradeLevel, section, 'OFFICIAL', client);
+      client.release();
+      client = null;
+      if (!preflight.access.canSubmit || preflight.access.mode !== 'OFFICIAL') {
+        return res.status(403).json({ error: 'This section is not assigned to you as Class Adviser.' });
+      }
+      const buffer = await buildOfficialWorkbook(req, month, gradeLevel, section, preflight.data, false, pool);
       const safeFilename = `SF2-Preparation-${safePart(gradeLevel)}-${safePart(section)}-${month}`;
       if (!Buffer.isBuffer(buffer) || buffer.length === 0 || buffer.length > MAX_OFFICIAL_SF2_BYTES) {
-        await client.query('ROLLBACK');
         return res.status(413).json({error:'The official SF2 file is empty or exceeds the 8 MB submission limit.'});
       }
       const fileSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+
+      client = await pool.connect();
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [String(req.auth.schoolId), `${month}|${gradeLevel}|${section}`]);
+      const { access, data } = await getAccessAndData(req, month, gradeLevel, section, 'OFFICIAL', client);
+      if (!access.canSubmit || access.mode !== 'OFFICIAL') {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'This section is not assigned to you as Class Adviser.' });
+      }
+      if (JSON.stringify(data.summary) !== JSON.stringify(preflight.data.summary) ||
+          data.students.length !== preflight.data.students.length) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Attendance changed while preparing the SF2 file. Please submit again to capture the latest figures.' });
+      }
 
       const revisionResult = await client.query(
         `SELECT COALESCE(MAX(revision),0)::int AS revision FROM sf2_submissions
@@ -948,12 +994,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       const failure = publicSf2Failure(err, 'Could not submit the official SF2.');
       return res.status(failure.status).json({ error: failure.error });
     } finally {
-      let discard = false;
-      if (client && revisionLocked) {
-        try { await client.query('SELECT pg_advisory_unlock(hashtext($1),hashtext($2))', [String(req.auth.schoolId), `${month}|${gradeLevel}|${section}`]); }
-        catch { discard = true; }
-      }
-      client?.release(discard);
+      client?.release();
     }
   });
 

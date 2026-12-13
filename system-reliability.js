@@ -344,6 +344,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    }catch{reportLimit.delete(key);res.sendStatus(503);}
   });
  }
- return {middleware,register,start,run,release};
+ function stop(){if(timer){clearTimeout(timer);timer=null;}}
+ return {middleware,register,start,stop,run,release};
 }
 module.exports={createSystemReliability,classify,filterInput,releaseInfo,CHECKS,mergeObservationHistory,latencyBucket,latencyPercentile,LATENCY_BUCKETS};

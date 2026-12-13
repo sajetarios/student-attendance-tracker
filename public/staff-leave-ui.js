@@ -4,9 +4,10 @@
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
  const token=()=>sessionStorage.getItem('schoolAttendance.accessToken')||'';
  const api='/api/staff-leave';
+ const authHeader=()=>{const t=token();return t?{Authorization:'Bearer '+t}:{};};
  async function call(path,method='GET',body){
-  const r=await fetch(api+path,{method,cache:'no-store',
-   headers:{'Authorization':'Bearer '+token(),...(body?{'Content-Type':'application/json'}:{})},
+  const r=await fetch(api+path,{method,credentials:'same-origin',cache:'no-store',
+   headers:{...authHeader(),...(body?{'Content-Type':'application/json'}:{})},
    body:body?JSON.stringify(body):undefined});
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(j.error||'The request could not be completed ('+r.status+').');
@@ -16,8 +17,8 @@
   if(!file)return;
   if(!['application/pdf','image/png','image/jpeg'].includes(file.type)||file.size>4194304)
    throw Error('Only PDF, JPG or PNG files up to 4 MB are allowed.');
-  const r=await fetch(api+path,{method:'POST',cache:'no-store',
-   headers:{Authorization:'Bearer '+token(),'Content-Type':file.type,'X-Document-Kind':kind,
+  const r=await fetch(api+path,{method:'POST',credentials:'same-origin',cache:'no-store',
+   headers:{...authHeader(),'Content-Type':file.type,'X-Document-Kind':kind,
     'X-Filename':file.name.replace(/[^\x20-\x7E]/g,'_').slice(0,120)},body:file});
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(j.error||'Document upload failed.');

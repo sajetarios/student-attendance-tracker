@@ -735,7 +735,7 @@
       ['adminClassHeading', 'Today’s class attendance', 'The counters open the corresponding filtered class register list for the Philippine school date.'],
       ['adminEnrollmentLink', 'Enrolled learners', 'Open the enrollment list for your school’s active school year.']
     ]],
-    ['PRINCIPAL', 'principal', 'Principal dashboard', 'refreshDashboard', [
+    ['PRINCIPAL', 'principal', 'Principal dashboard', 'principalOverviewNav', [
       ['reportDate', 'Report date', 'Choose the reporting date before interpreting the school overview.'],
       ['principalMyWorkspace', 'My account', 'Use My account for your QR badge or personal attendance, leave and Official Business.']
     ]],
