@@ -513,6 +513,7 @@ self.addEventListener("fetch", event => {
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/media/") || // Cinematic film is online-only; never cache it.
     request.headers.has("Authorization")
   ) {
     return;
