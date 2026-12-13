@@ -38,17 +38,17 @@
   };
 
   function destinationForRole(role) {
-    if (!Object.hasOwn(viewsByRole, role)) return null;
-    return Object.hasOwn(destinations, role) ? destinations[role] : '/portal.html';
+    if (!Object.prototype.hasOwnProperty.call(viewsByRole, role)) return null;
+    return Object.prototype.hasOwnProperty.call(destinations, role) ? destinations[role] : '/portal.html';
   }
 
   function rolesForOperation(operation) {
-    if (!Object.hasOwn(operationRoles, operation)) throw new Error('Undeclared operation: ' + operation);
+    if (!Object.prototype.hasOwnProperty.call(operationRoles, operation)) throw new Error('Undeclared operation: ' + operation);
     return [...operationRoles[operation]];
   }
 
   function allowedViews(user, { features, offline = false } = {}) {
-    if (!user || !Object.hasOwn(viewsByRole, user.role)) return [];
+    if (!user || !Object.prototype.hasOwnProperty.call(viewsByRole, user.role)) return [];
     const designations = Array.isArray(user.teacherDesignations) ? user.teacherDesignations : [];
     const assignedTeacher = designations.includes('SUBJECT_TEACHER') || designations.includes('CLASS_ADVISER');
     return viewsByRole[user.role].filter(view => {

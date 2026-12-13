@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v631-department-mobile-spacing";
+const CACHE = "attendigo-v632-android-workspace-policy";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -149,7 +149,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=2",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/workspace-policy.js?v=4",
+  "/workspace-policy.js?v=5",
   "/portal.js?v=296",
   "/portal.js?v=297",
   "/classroom-toolkit.js?v=8",
