@@ -587,8 +587,34 @@
         const src = script.getAttribute?.('src');
         if (src && src.startsWith('/') && !src.startsWith('//') && !src.startsWith('/api/')) assets.add(src);
       }
+      for (const img of document.querySelectorAll('img[src]')) {
+        const src = img.getAttribute?.('src');
+        if (src && src.startsWith('/') && !src.startsWith('//') && !src.startsWith('/api/')) assets.add(src);
+      }
     }
     return [...assets];
+  }
+
+  async function checkStorageQuota() {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.storage?.estimate) {
+        return { supported: false, lowSpace: false };
+      }
+      const est = await navigator.storage.estimate();
+      const usage = Number(est?.usage || 0);
+      const quota = Number(est?.quota || 0);
+      const remaining = Math.max(0, quota - usage);
+      const usageRatio = quota > 0 ? usage / quota : 0;
+      const lowSpace = quota > 0 && (remaining < 20 * 1024 * 1024 || usageRatio >= 0.85);
+      const info = { supported: true, usage, quota, remaining, usageRatio: Number(usageRatio.toFixed(4)), lowSpace, checkedAt: new Date().toISOString() };
+      lifecycleDiag.storageQuota = info;
+      if (lowSpace && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('attendigo:storage-quota-low', { detail: info }));
+      }
+      return info;
+    } catch {
+      return { supported: false, lowSpace: false };
+    }
   }
 
   async function resolveControllingServiceWorker(timeoutMs = 5000) {
@@ -1256,6 +1282,7 @@
 
   window.AttendigoOfflineLifecycle = Object.freeze({
     checkReachability,
+    checkStorageQuota,
     provisionAndSnapshot,
     refreshSnapshot,
     validateSnapshotCompleteness,
@@ -1272,6 +1299,7 @@
 
   if (window.__attendigoVerifiedSession?.user) {
     void provisionAndSnapshot(window.__attendigoVerifiedSession.user);
+    void checkStorageQuota();
   }
   scheduleConnectivityNextCheck();
 })();

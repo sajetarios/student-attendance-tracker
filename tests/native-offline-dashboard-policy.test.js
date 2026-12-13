@@ -44,6 +44,7 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
     '/offline-authorization-store.js?v=2',
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
+    '/offline-qr-render.js?v=1',
     '/offline-attendance.js?v=8',
     '/offline-dashboard-runtime.js?v=8'
   ]);

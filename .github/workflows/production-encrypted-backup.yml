@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: production-encrypted-backup
@@ -119,9 +120,19 @@ jobs:
               signature_version="s3v4", s3={"addressing_style": style}
           ))
           date = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
+          weekday = datetime.now(ZoneInfo("Asia/Manila")).weekday()
           run = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
-          params = {"Bucket": bucket, "Key": f"daily/attendigo-{date}-{run}.attbk"}
+          daily_key = f"daily/attendigo-{date}-{run}.attbk"
+          params = {"Bucket": bucket, "Key": daily_key}
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              output.write(f"ATTENDIGO_BACKUP_DAILY_KEY={daily_key}\n")
+              output.write(f"ATTENDIGO_BACKUP_IS_SUNDAY={'true' if weekday == 6 else 'false'}\n")
+              if weekday == 6:
+                  weekly_key = f"weekly/attendigo-{date}-{run}.attbk"
+                  output.write(f"ATTENDIGO_BACKUP_WEEKLY_KEY={weekly_key}\n")
+                  weekly_put = s3.generate_presigned_url("put_object", Params={"Bucket": bucket, "Key": weekly_key}, ExpiresIn=1500)
+                  print(f"::add-mask::{weekly_put}")
+                  output.write(f"ATTENDIGO_BACKUP_WEEKLY_PUT_URL={weekly_put}\n")
               for method in ("PUT", "GET"):
                   signed = s3.generate_presigned_url(method.lower() + "_object", Params=params, ExpiresIn=1500)
                   print(f"::add-mask::{signed}")
@@ -141,6 +152,12 @@ jobs:
           chmod 700 /tmp/attendigo-backup-run
           export ATTENDIGO_BACKUP_SIGNED_PUT_URL="${ATTENDIGO_BACKUP_RUN_PUT_URL:-$ATTENDIGO_BACKUP_SIGNED_PUT_URL}"
           node scripts/verified-database-backup.js backup /tmp/attendigo-backup-run/prod.attbk
+
+      - name: Retain Sunday weekly encrypted archive copy
+        if: steps.storage.outputs.mode == 's3' && env.ATTENDIGO_BACKUP_IS_SUNDAY == 'true'
+        run: |
+          curl -fsSL -X PUT -T /tmp/attendigo-backup-run/prod.attbk -H 'Content-Type: application/octet-stream' "$ATTENDIGO_BACKUP_WEEKLY_PUT_URL"
+          echo "Retained Sunday weekly encrypted backup object." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Independently retrieve and verify encrypted offsite archive
         env:
@@ -221,9 +238,56 @@ jobs:
 
       - name: Surface backup or recovery verification failure
         if: failure()
-        run: |
-          echo "::error::Production backup recovery verification failed. Inspect the failed step and retain the most recent verified recovery point."
-          echo "Production backup recovery verification failed. Retain the most recent verified recovery point." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          OPS_ALERT_WEBHOOK_URL: ${{ secrets.OPS_ALERT_WEBHOOK_URL }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '[OPS ALERT] Production Encrypted Backup / Restore Drill Failed';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const nowUtc = new Date().toISOString();
+            const body = [
+              `The production encrypted backup, offsite readback, isolated PG17 restore drill, or migration lineage verification failed at \`${nowUtc}\`.`,
+              '',
+              `- **Workflow run:** ${runUrl}`,
+              `- **Event:** \`${context.eventName}\``,
+              '- **Action required:** Inspect the failing step logs, retain the most recent verified recovery point, and confirm a clean backup + isolated `_restore_test` drill before the next release.'
+            ].join('\n');
+            try {
+              await github.rest.issues.createLabel({ ...context.repo, name: 'ops-alert', color: 'b60205', description: 'Automated production operational alert' });
+            } catch {}
+            const open = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'ops-alert', per_page: 20 });
+            const existing = open.data.find(i => i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title, body, labels: ['ops-alert'] });
+            }
+            const webhook = process.env.OPS_ALERT_WEBHOOK_URL;
+            if (webhook && /^https:\/\//i.test(webhook)) {
+              try {
+                await fetch(webhook, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ text: `${title}: ${runUrl}` }),
+                  signal: AbortSignal.timeout(10000)
+                });
+              } catch {}
+            }
+
+      - name: Auto-resolve open backup alert on recovery
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '[OPS ALERT] Production Encrypted Backup / Restore Drill Failed';
+            const open = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'ops-alert', per_page: 20 });
+            const existing = open.data.find(i => i.title === title);
+            if (existing) {
+              const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+              await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body: `Recovered: encrypted production backup, offsite readback, isolated restore drill, SF2 checksums, migration lineage, and academic subject reconciliation passed in ${runUrl}.` });
+              await github.rest.issues.update({ ...context.repo, issue_number: existing.number, state: 'closed' });
+            }
 
       - name: Remove temporary encrypted archives
         if: always()

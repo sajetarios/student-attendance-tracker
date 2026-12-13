@@ -7495,8 +7495,8 @@ let teacherActionMenuListenersInstalled = false;
         syncClassroomToolkit();
         periods = Array.isArray(teacherSnap.periods) ? teacherSnap.periods : [];
         adviserAssignments = Array.isArray(teacherSnap.adviserAssignments) ? teacherSnap.adviserAssignments : [];
-        const todayMarks = teacherSnap.todayAttendance?.manualMarks || [];
-        const qrCheckins = teacherSnap.todayAttendance?.qrCheckins || [];
+        const todayMarks = Array.isArray(teacherSnap.todayMarks) ? teacherSnap.todayMarks : (teacherSnap.todayAttendance?.manualMarks || []);
+        const qrCheckins = Array.isArray(teacherSnap.todayQrMarks) ? teacherSnap.todayQrMarks : (teacherSnap.todayAttendance?.qrCheckins || []);
         const presentIds = new Set([
           ...todayMarks.filter(m => m.status === 'PRESENT' || m.status === 'LATE').map(m => m.studentId),
           ...qrCheckins.map(q => q.studentId)

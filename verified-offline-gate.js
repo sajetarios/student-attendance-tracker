@@ -55,28 +55,44 @@ async function addGatePhotos(db,schoolId,directory,learners,staff){
  directory.photoCoverage={cached:count,unavailable:missing};
 }
 const captureBytes=item=>JSON.stringify(['attendigo:offline-gate:v1',item.eventId,item.qr,item.capturedAtDevice,item.direction,item.photoDigest]);
-function verifyCapture(item,auth,now=Date.now(),key=process.env.ATTENDIGO_OFFLINE_SIGNING_KEY){
+const sessionEpoch=sessionId=>crypto.createHash('sha256').update('attendigo-offline-session-v1:'+String(sessionId)).digest('base64url');
+function verifyCaptureClaims(item,auth,now=Date.now(),key=process.env.ATTENDIGO_OFFLINE_SIGNING_KEY){
  try{
   const proof=item.proof;
   if(!proof||item.photoVerified!==true||!['TIME_IN','TIME_OUT'].includes(item.direction)||
-     !/^[a-f0-9]{64}$/.test(item.photoDigest)||!/^[-_A-Za-z0-9]{86}$/.test(proof.signature))return false;
+     !/^[a-f0-9]{64}$/.test(item.photoDigest)||!/^[-_A-Za-z0-9]{86}$/.test(proof.signature))return null;
   const capture=Date.parse(item.capturedAtDevice);
-  if(!Number.isFinite(capture)||capture>now||now-capture>12*3600000)return false;
+  if(!Number.isFinite(capture)||capture>now||now-capture>12*3600000)return null;
   const issuer=crypto.createPublicKey(crypto.createPrivateKey({key:Buffer.from(key,'base64'),format:'der',type:'pkcs8'})).export({format:'jwk'});
-  if(typeof proof.lease?.payload!=='string'||proof.lease.payload.length>4096)return false;
+  if(typeof proof.lease?.payload!=='string'||proof.lease.payload.length>4096)return null;
   const claims=JSON.parse(Buffer.from(proof.lease.payload,'base64url').toString('utf8'));
   const expected={role:'GATE_KEEPER',schoolId:String(auth.schoolId),accountId:String(auth.userId),
    departmentId:auth.departmentId==null?null:String(auth.departmentId),epoch:claims.epoch};
   const verified=verifyOfflineLease({lease:proof.lease,trustedIssuer:issuer,expected,devicePublicKey:proof.devicePublicKey,now:capture,lastObservedAt:capture});
-  if(!verified)return false;
+  if(!verified)return null;
   const publicKey=crypto.createPublicKey({key:proof.devicePublicKey,format:'jwk'});
-  return crypto.verify('sha256',Buffer.from(captureBytes(item)),{key:publicKey,dsaEncoding:'ieee-p1363'},Buffer.from(proof.signature,'base64url'));
- }catch{return false;}
+  const ok=crypto.verify('sha256',Buffer.from(captureBytes(item)),{key:publicKey,dsaEncoding:'ieee-p1363'},Buffer.from(proof.signature,'base64url'));
+  return ok?{claims,capture}:null;
+ }catch{return null;}
+}
+function verifyCapture(item,auth,now=Date.now(),key=process.env.ATTENDIGO_OFFLINE_SIGNING_KEY){
+ return Boolean(verifyCaptureClaims(item,auth,now,key));
 }
 async function promoteGateCapture(client,{item,auth,subject,schoolDate}){
  const schoolId=auth.schoolId,actor=auth.userId,staff=item.kind==='STAFF',id=subject.id;
  const time=item.timestamp,original=item.original;
- if(!verifyCapture(original,auth))return {status:'REVIEW_REQUIRED',reason:'Unverified offline identity or capture proof.'};
+ const verified=verifyCaptureClaims(original,auth);
+ if(!verified)return {status:'REVIEW_REQUIRED',reason:'Unverified offline identity or capture proof.'};
+ const sessions=await client.query(`SELECT us.session_id,su.role,su.must_change_password
+   FROM user_sessions us
+   JOIN school_users su ON su.school_id=us.school_id AND su.user_id=us.school_user_id AND su.active=TRUE
+   WHERE us.school_id=$1 AND us.school_user_id=$2 AND us.principal_type='SCHOOL'
+     AND us.revoked_at IS NULL AND us.created_at<=$3 AND us.expires_at>$3`,
+   [schoolId,actor,new Date(verified.capture)]);
+ const originalSession=sessions.rows.find(row=>sessionEpoch(row.session_id)===verified.claims.epoch);
+ if(!originalSession||originalSession.must_change_password||originalSession.role!=='GATE_KEEPER'){
+  return {status:'REVIEW_REQUIRED',reason:'Original offline Gatekeeper session was revoked or inactive at capture time; authorized review required.'};
+ }
  const photo=await registeredPhoto(client,schoolId,item.kind,id,subject.legacy_photo_path);
  if(!photo||photo.photoDigest!==original.photoDigest)return {status:'REVIEW_REQUIRED',reason:'Registered photo missing or changed since offline verification.'};
  await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[String(schoolId),staff?String(id):'STUDENT_GATE:'+id]);
@@ -97,11 +113,24 @@ async function promoteGateCapture(client,{item,auth,subject,schoolDate}){
   await client.query(`INSERT INTO staff_attendance_events(event_id,school_id,staff_user_id,event_kind,gate_direction,school_date,occurred_at,source,verification_status,verification_method,actor_user_id,client_event_key,notes)
    VALUES($1,$2,$3,'GATE_MOVEMENT',$4,$5::date,$6,'GATEKEEPER','VERIFIED','GUARD_PHOTO',$7,$1,'OFFLINE_DEVICE_SIGNED_CAPTURE')`,[item.eventId,schoolId,id,original.direction==='TIME_IN'?'IN':'OUT',schoolDate,time,actor]);
  }else{
+  let isLate=false;
+  if(original.direction==='TIME_IN'){
+   const startRow=await client.query(`SELECT setting_value FROM school_settings WHERE school_id=$1 AND setting_key='school_start_time' LIMIT 1`,[schoolId]);
+   const startVal=startRow.rows[0]?.setting_value;
+   if(startVal&&typeof startVal.time==='string'&&/^\d{2}:\d{2}$/.test(startVal.time)){
+    const [h,m]=localTime.split(':').map(Number);
+    const [sh,sm]=startVal.time.split(':').map(Number);
+    const grace=Number(startVal.graceMinutes||0);
+    if(Number.isFinite(h)&&Number.isFinite(m)&&Number.isFinite(sh)&&Number.isFinite(sm)&&Number.isFinite(grace)){
+     isLate=(h*60+m)>(sh*60+sm+grace);
+    }
+   }
+  }
   const meta={source:'gatekeeper-offline-verified',photoVerified:true,timestampSource:'SIGNED_DEVICE_CAPTURE'};
   await client.query(`INSERT INTO attendance_events(event_id,school_id,device_id,student_id,attendance_scope,event_type,occurred_at_device,school_date,late,metadata,recorded_by_user_id)
-   VALUES($1,$2,$3,$4,'SCHOOL',$5,$6,$7::date,FALSE,$8,$9)`,[item.eventId,schoolId,'PORTAL-'+actor,id,original.direction,time,schoolDate,meta,actor]);
+   VALUES($1,$2,$3,$4,'SCHOOL',$5,$6,$7::date,$8,$9,$10)`,[item.eventId,schoolId,'PORTAL-'+actor,id,original.direction,time,schoolDate,isLate,meta,actor]);
   await client.query(`INSERT INTO school_cloud_sync_outbox(school_id,event_id,payload) SELECT $1,$2,$3::jsonb WHERE EXISTS(SELECT 1 FROM school_cloud_sync_settings WHERE school_id=$1 AND enabled=TRUE) ON CONFLICT(school_id,event_id) DO NOTHING`,
-   [schoolId,item.eventId,JSON.stringify({eventId:item.eventId,studentId:id,eventType:original.direction,attendanceScope:'SCHOOL',occurredAt:time,schoolDate,late:false,metadata:meta,student:{studentId:id,fullName:subject.full_name,gradeLevel:subject.grade_level,section:subject.section},period:null})]);
+   [schoolId,item.eventId,JSON.stringify({eventId:item.eventId,studentId:id,eventType:original.direction,attendanceScope:'SCHOOL',occurredAt:time,schoolDate,late:isLate,metadata:meta,student:{studentId:id,fullName:subject.full_name,gradeLevel:subject.grade_level,section:subject.section},period:null})]);
  }
  let autoDtr={status:'NOT_APPLICABLE'};
  if(staff){

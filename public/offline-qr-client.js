@@ -104,10 +104,12 @@
       if (expectedSchoolId && grant.schoolId !== String(expectedSchoolId)) {
         return { valid: false, reason: 'This QR belongs to a different school.' };
       }
-      if (expectedGradeLevel != null && String(grant.gradeLevel).trim().toLowerCase() !== String(expectedGradeLevel).trim().toLowerCase()) {
+      const normGrade = v => String(v ?? '').trim().toLowerCase().replace(/^grade\s*/i, '');
+      const normSection = v => String(v ?? '').trim().toLowerCase().replace(/[\s._-]+/g, '');
+      if (expectedGradeLevel != null && normGrade(grant.gradeLevel) !== normGrade(expectedGradeLevel)) {
         return { valid: false, reason: 'This QR is for a different grade level.' };
       }
-      if (expectedSection && String(grant.section).toLowerCase() !== String(expectedSection).toLowerCase()) {
+      if (expectedSection && normSection(grant.section) !== normSection(expectedSection)) {
         return { valid: false, reason: 'This QR is for a different class section.' };
       }
       if (now < grant.startsAt || now >= grant.closesAt || now >= grant.expiresAt) {

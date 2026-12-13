@@ -350,6 +350,9 @@ window.attendigoStaffIdentity.then(user => {
      btn.type='button';
      btn.className='manual-btn primary';
      btn.textContent='Generate signed offline class QR';
+     const qrGraphic=document.createElement('div');
+     qrGraphic.id='mfOfflineQrGraphic';
+     qrGraphic.style.cssText='margin-top:10px;display:flex;justify-content:center';
      const out=document.createElement('textarea');
      out.id='mfOfflineQrPayload';
      out.readOnly=true;
@@ -363,6 +366,7 @@ window.attendigoStaffIdentity.then(user => {
        if(btn.disabled)return;
        btn.disabled=true;
        out.value='';
+       qrGraphic.replaceChildren();
        try{
          const now=await refreshOfflineCaptureNow();
          if(now==null){fb.textContent='Offline authorization is unavailable or expired. Reconnect before generating a class QR.';return;}
@@ -378,11 +382,12 @@ window.attendigoStaffIdentity.then(user => {
            signBytes:bytes=>window.AttendigoOfflineAuthorizationStore.signWithDeviceKey('TEACHER',bytes,qrClaims)
          });
          out.value=signed.raw;
-         fb.textContent='Signed offline class QR generated. Students can scan or paste it in their native Student Portal.';
+         try{window.AttendigoOfflineQrRender?.renderToContainer(qrGraphic,signed.raw,{size:264,label:'Signed offline class QR code'});}catch{}
+         fb.textContent='Signed offline class QR generated. Students can scan the QR code or paste the fallback code in their Student Portal.';
        }catch(err){fb.textContent=err.message||'Unable to sign offline class QR.';}
        finally{btn.disabled=false;}
      });
-     box.append(note,btn,out,fb);
+     box.append(note,btn,qrGraphic,out,fb);
    }else{
      const p=document.createElement('p');
      p.textContent=grantStatus?.message||'No active offline QR grant cached for this period today. Reconnect before or during the scheduled class window.';

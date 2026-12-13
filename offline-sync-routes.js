@@ -1331,10 +1331,17 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         ]
       );
       const sess = await client.query(
-        'SELECT session_id, starts_at, school_date, period_id FROM class_qr_sessions WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date',
+        'SELECT session_id, starts_at, school_date, period_id, closed_at FROM class_qr_sessions WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date',
         [req.auth.schoolId, grant.periodId, grant.schoolDate]
       );
       const session = sess.rows[0];
+      if (session?.closed_at && token.issuedAt >= new Date(session.closed_at).getTime()) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: 'This class QR session was already closed before this offline QR code was issued.',
+          code: 'CLASS_QR_SESSION_CLOSED'
+        });
+      }
 
       // Determine attendance status from the signed teacher token issuance time (not unverified client clock).
       const attendanceStatus = token.issuedAt <= grant.startsAt + 600000 ? 'PRESENT' : 'LATE';

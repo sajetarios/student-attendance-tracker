@@ -18,6 +18,7 @@ const OFFLINE_REQUIRED = [
   "/offline-authorization-store.js?v=2",
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
+  "/offline-qr-render.js?v=1",
   "/offline-dashboard-runtime.js?v=8",
   "/offline-inline.js?v=5",
   "/session-guard.js?v=11",

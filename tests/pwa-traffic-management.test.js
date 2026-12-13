@@ -47,6 +47,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
     assertCachedAsset(fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8'), worker, 'offline-authorization-store.js', {minimumVersion:2}),
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
+    '/offline-qr-render.js?v=1',
     assertCachedAsset(fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8'), worker, 'offline-dashboard-runtime.js', {minimumVersion:7}),
     '/offline-inline.js?v=5',
     '/session-guard.js?v=11',
@@ -72,7 +73,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
     }
   }
   const shell = fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8');
-  const shellAllowed = new Set([...nativeShell, assertCachedAsset(shell, worker, 'offline-attendance.js', {minimumVersion:8})]);
+  const shellAllowed = new Set([...nativeShell, '/assets/attendigo-favicon.png?v=3', assertCachedAsset(shell, worker, 'offline-attendance.js', {minimumVersion:8})]);
   for (const match of shell.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)=["'](\/[^"']+)["']/gi)) assert.ok(shellAllowed.has(match[1]), 'unexpected shell dependency ' + match[1]);
   assert.ok(requests.includes('/vendor/html5-qrcode.min.js'));
   assert.ok(!requests.some(url => /principal-dashboard|parent-admin|portal\.js/.test(url)));
