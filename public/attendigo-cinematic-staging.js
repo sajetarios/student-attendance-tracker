@@ -52,8 +52,8 @@
       // Separate 24-second cuts supplied for landscape and portrait screens.
       // The filenames must be published to the staging server's /public/media/ directory.
       const chooseVideoPath = () => window.matchMedia('(orientation: portrait)').matches
-        ? '/media/attendigo-intro-portrait.mp4'
-        : '/media/attendigo-intro-landscape.mp4';
+        ? '/media/A3704C52-8A31-45B8-A268-5181421CDFBF.mov'
+        : '/media/A4EA502B-1DFF-4846-8646-20F346491DB3.mp4';
       let currentVideoPath = '';
       const loadVideo = () => {
         const next = chooseVideoPath();
