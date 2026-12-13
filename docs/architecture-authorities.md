@@ -402,3 +402,5 @@ On narrow Department Head dashboards, the overview heading keeps its text and co
 ### Shared sign-in media
 
 All roles use the same public login controller and SVG. npm install reconstructs both 24-second H.264 promotional MP4s from numbered media-source files and checks the originals' SHA-256 hashes. The optional cinema cache retains one cut when space permits and can reuse it after rotation offline. Test both orientations, sign-in with media blocked, and offline reopening. These assets have no API, record, role, reporting or attendance authority. Roll back by reverting this media release and rebuilding.
+
+The public sign-in page displays a matching still while starting the muted inline 4K MP4. When autoplay is denied or loading stalls, a silent animated WebP of the same cut is optional for online visitors without a reduced-motion preference. Verify denial, normal playback, rotation and sign-in while paused. These public media files add no attendance storage or permission requirements.
