@@ -7,7 +7,7 @@ This runbook documents the reversible rollback procedure for the coordinated rem
 - **No historical migrations modified:** Migrations `001` through `126` are untouched.
 - **Additive schema only (`migration 127`):** `migrations/127_security_audit_privacy_and_function_hardening.sql` only adds:
   - `ALTER FUNCTION ... SET search_path = pg_catalog, public, pg_temp` on existing functions (fully compatible with prior application code `98ad9d10`).
-  - Append-only trigger `audit_logs_immutable_trg` (`BEFORE UPDATE OR DELETE ON audit_logs`) — prior code only `INSERT`s and `SELECT`s `audit_logs`, so rolling back application code never conflicts with this trigger.
+  - Append-only trigger `trg_audit_logs_append_only` (`BEFORE UPDATE OR DELETE ON audit_logs`) — prior code only `INSERT`s and `SELECT`s `audit_logs`, so rolling back application code never conflicts with this trigger.
   - Two additive tables (`privacy_consents`, `security_breach_incidents`) under fail-closed RLS — untouched by prior application code.
   - Seven additive composite indexes (`IF NOT EXISTS`) — purely read/write transparent to prior application code.
 - **No destructive data mutations:** Existing scores, submitted grades, attendance events, Form 48 reviews, receipts, and `audit_logs` are preserved intact.
