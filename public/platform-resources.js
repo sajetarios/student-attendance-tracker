@@ -22,32 +22,57 @@ if(typeof module!=='undefined')module.exports={resourceSummary};
 if(typeof window!=='undefined')window.attendigoStaffIdentity.then(user=>{
  if(user?.role!=='SUPER_ADMIN')return;
  const panel=document.querySelector('[data-platform-tab="reliability"]');
- const host=document.createElement('section');
- document.querySelector('#platformReliabilityFiltersToggle').parentElement.before(host);
+ if(!panel)return;
+ let host=panel.querySelector('#platformResourceHost');
+ if(host?.shadowRoot)return;
+ if(!host){
+  host=document.createElement('div');
+  host.id='platformResourceHost';
+  panel.prepend(host);
+ }
+ host.replaceChildren();
  const root=host.attachShadow({mode:'open'});
  root.innerHTML=`
  <style>
- :host{display:block;min-width:0;color:#eef5ff;font:400 16px/1.48 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark;margin:14px 0}
- *{box-sizing:border-box;min-width:0}article{background:#101f32;border:1px solid #344a65;border-radius:18px;padding:clamp(14px,2vw,24px)}
- header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
- .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:14px 0}
- .tile{background:#1b3048;border-radius:12px;padding:16px;overflow-wrap:anywhere}
- h3,p{margin:0}h3{font-size:21px;letter-spacing:-.4px}small,p,label{color:#c1d1e4;font-size:15px}
- strong{font-size:22px;letter-spacing:-.5px}b,strong{color:#f6faff}button,input{font:inherit;border-radius:9px;border:1px solid #526982;color:inherit;background:#16283f;min-height:44px;padding:8px 12px}
- button,summary{cursor:pointer;font-weight:650}button:hover{border-color:#87c6ff}button:disabled{opacity:.6}
- button.primary{background:#95caff;color:#082849;border:0}input{display:block;width:100%;margin-top:5px;font-size:16px}
- input[type=range]{padding:0;accent-color:#80baff;margin:0}
- details{border-top:1px solid #344a65;margin-top:12px}summary{padding:14px 0 4px}
- .track{height:8px;margin:12px 0;background:#0a1728;border-radius:8px;overflow:hidden}
- .fill{height:100%;background:#62d8bf;border-radius:8px;transition:width .35s}
- [data-level="50"] .fill{background:#8cbfff}[data-level="75"] .fill{background:#ffca74}[data-level="90"] .fill{background:#ff958c}
- #alerts,.loss,#error{color:#ffbf97}.gain{color:#78e6c6}
- .school{padding:12px 0;border-bottom:1px solid #33495f;overflow-wrap:anywhere}
- #schools{max-height:380px;overflow:auto}#stamp{display:block;margin-top:12px}
+ :host{display:block;min-width:0;container-type:inline-size;color:var(--rh-text,#172c46);font:400 15px/1.48 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-bottom:18px;--edge:var(--rh-border,#d8e2ee);--paper:var(--rh-card,#fff);--soft:var(--rh-control,#f8fafd);--accent:var(--brand,#385bdc)}
+ *{box-sizing:border-box;min-width:0}
+ article{background:var(--paper);border:1px solid var(--edge);border-radius:18px;padding:clamp(14px,2cqi,24px);box-shadow:0 5px 18px #1739660a;overflow-wrap:anywhere}
+ header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+ header{border-bottom:1px solid var(--edge);padding-bottom:16px}
+ header div{flex:1 1 180px}
+ h3,p{margin:0}h3{font-size:22px;letter-spacing:-.5px}
+ small,p,label{color:var(--rh-muted,#53677e);font-size:14px}
+ .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}
+ .tile{background:var(--soft);border:1px solid var(--edge);border-radius:14px;padding:16px}
+ #meters .tile:first-child{background:linear-gradient(120deg,#2543af,color-mix(in srgb,var(--accent) 42%,#10275a));background-color:#2543af;color:white;border-color:transparent}
+ #meters .tile:first-child small{color:#eef5ff}
+ #meters .tile:first-child .track{background:#ffffff45}
+ #meters .tile{display:flex;flex-direction:column}#meters .tile small:first-child{flex:1}form .row{justify-content:flex-start;margin-top:14px}
+ .tile small:first-child{font-weight:600;display:block}
+ .tile small:last-child{font-size:13px}
+ strong{display:block;font-size:clamp(18px,2.3cqi,24px);letter-spacing:-.4px;margin-top:5px}
+ button,input{font:inherit;border-radius:10px;border:1px solid var(--edge);color:inherit;background:var(--soft);min-height:44px;padding:8px 14px}
+ button,summary{cursor:pointer;font-weight:650}button:hover{border-color:var(--accent)}button:disabled{opacity:.6}
+ :focus-visible{outline:3px solid var(--rh-blue,#245ca5);outline-offset:3px}
+ button.primary{background:#2849b5;background:color-mix(in srgb,var(--accent) 42%,#10275a);color:white;border:0}
+ input{display:block;width:100%;margin-top:5px;font-size:16px}
+ input[type=range]{padding:0;accent-color:var(--accent);margin:0}
+ details{border-top:1px solid var(--edge);margin-top:12px}summary{padding:14px 0 4px}summary::marker{color:var(--rh-blue,#245ca5)}
+ details[open] summary{margin-bottom:10px}
+ .track{height:7px;margin:12px 0 9px;background:var(--rh-track,#e6edf6);border-radius:8px;overflow:hidden}
+ .fill{height:100%;background:#33c99f;border-radius:8px;transition:width .35s}
+ [data-level="50"] .fill{background:#65aaff}[data-level="75"] .fill{background:#f2ae35}[data-level="90"] .fill{background:#fa716a}
+ #alerts,.loss,#error{color:var(--rh-red,#b52f45)}.gain{color:var(--rh-green,#087c65)}
+ #alerts:not(:empty),#error:not(:empty){margin:12px 0}
+ .school{padding:12px 0;border-bottom:1px solid var(--edge)}
+ #schools{max-height:380px;overflow:auto}#stamp{display:block;margin-top:14px;font-size:13px}
+ @container(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @container(max-width:510px){.grid{gap:9px}.tile{padding:11px}#fields{grid-template-columns:1fr}header p{font-size:13px}.tile small{font-size:13px}h3{font-size:19px}strong{font-size:16px}}
+ @container(max-width:335px){.grid{grid-template-columns:1fr}}
  @media(prefers-reduced-motion:reduce){.fill{transition:none}}
  </style>
  <article>
- <header><div><h3>Cost &amp; resources</h3><p>All active schools · Monthly estimates in pesos</p></div><button id="refresh">Refresh</button></header>
+ <header><div><h3>Cost &amp; resources</h3><p>Monthly estimates in pesos · All active schools</p></div><button id="refresh" type="button" aria-label="Refresh costs and resources">Refresh</button></header>
  <div id="error" role="alert"></div>
  <div id="body" hidden>
  <div class="grid" id="meters"></div>
@@ -73,7 +98,7 @@ if(typeof window!=='undefined')window.attendigoStaffIdentity.then(user=>{
  const node=(tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
  const number=n=>n==null?'—':n.toLocaleString('en-PH',{maximumFractionDigits:3});
  const money=n=>n==null?'—':n.toLocaleString('en-PH',{style:'currency',currency:'PHP'});
- const time=t=>new Date(t).toLocaleString('en-PH',{timeZone:'Asia/Manila'});
+ const time=t=>t&&Number.isFinite(new Date(t).getTime())?new Date(t).toLocaleString('en-PH',{timeZone:'Asia/Manila'}):'unavailable';
  const labels={budget:'Monthly budget · ₱',dbCost:'Supabase · ₱',webCost:'Render · ₱',r2Cost:'Cloudflare · ₱',dbLimit:'Database · GB',webLimit:'Process RAM · MiB',r2Limit:'R2 bucket · GB'};
  for(const [key,label] of Object.entries(labels)){
   const l=node('label',label),input=node('input','');
