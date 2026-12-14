@@ -70,21 +70,25 @@ async function lockRedemptionBatch(client, schoolId, batch) {
   )
   SELECT challenges.*, (SELECT count(*) FROM leave_locks) AS locks_taken FROM challenges`,
   [schoolId, ids, JSON.stringify(scans)]);
+  // Only reuse immutable challenge data inside this locked transaction.
+  for (const row of rows) {
+    row.nowMs = new Date(row.server_now).getTime();
+    row.issuedMs = new Date(row.issued_at).getTime();
+    row.endMs = new Date(row.expires_at).getTime();
+    row.expectedHash = sha256Hex.test(row.challenge_hash) ? Buffer.from(row.challenge_hash, 'hex') : null;
+  }
   return new Map(rows.map(row => [row.challenge_id, row]));
 }
 
 function challengeDenial(request, challenge) {
   if (!challenge) return expired();
-  const now = new Date(challenge.server_now).getTime();
-  const issued = new Date(challenge.issued_at).getTime();
-  const end = new Date(challenge.expires_at).getTime();
+  const { nowMs: now, issuedMs: issued, endMs: end } = challenge;
   if (challenge.school_date !== challenge.server_today || !Number.isFinite(now) ||
       !Number.isFinite(issued) || !Number.isFinite(end) || end <= issued ||
       end - issued > 5 * 60_000 || now < issued || now >= end + 90_000) return expired();
-  if (!sha256Hex.test(challenge.challenge_hash)) return failure(403, 'Invalid lunch QR.');
-  const expected = Buffer.from(challenge.challenge_hash, 'hex');
-  const received = Buffer.from(request.challengeHash, 'hex');
-  if (expected.length !== 32 || !timingSafeEqual(expected, received)) return failure(403, 'Invalid lunch QR.');
+  const expected = challenge.expectedHash;
+  const received = request.hashBytes;
+  if (!expected || expected.length !== 32 || !timingSafeEqual(expected, received)) return failure(403, 'Invalid lunch QR.');
   if (challenge.presenter_role !== 'TEACHER') return presenterUnavailable();
   if (!request.departmentId || challenge.department_id !== request.departmentId) {
     return failure(403, 'Use your own department QR or Gatekeeper scanning.');
@@ -207,8 +211,13 @@ async function redeemBatch(pool, schoolId, batch) {
   const results = new Map();
   const hashes = new Map();
   const hashed = batch.map(request => {
-    if (!hashes.has(request.token)) hashes.set(request.token, hashLunchChallenge(request.token));
-    return { ...request, challengeHash: hashes.get(request.token) };
+    let digest = hashes.get(request.token);
+    if (!digest) {
+      const challengeHash = hashLunchChallenge(request.token);
+      digest = { challengeHash, hashBytes: Buffer.from(challengeHash, 'hex') };
+      hashes.set(request.token, digest);
+    }
+    return { ...request, challengeHash: digest.challengeHash, hashBytes: digest.hashBytes };
   });
   let client;
   try {
@@ -253,10 +262,10 @@ async function redeemBatch(pool, schoolId, batch) {
         results.set(request.userId, failure(409, 'This DTR slot was already recorded.', { alreadyRecorded: true }));
         continue;
       }
-      const now = new Date(challenge.server_now).getTime();
+      const now = challenge.nowMs;
       const presence = classifyDepartmentPresence(point, request.location, now);
       const reasons = [];
-      if (now >= new Date(challenge.expires_at).getTime()) reasons.push('LATE_DELIVERY');
+      if (now >= challenge.endMs) reasons.push('LATE_DELIVERY');
       if (!presence.verified) reasons.push(presence.reason);
       if (challenge.presenter_user_id === request.userId) reasons.push('SELF_SCAN_BY_PRESENTER');
       if (config?.windows != null) {

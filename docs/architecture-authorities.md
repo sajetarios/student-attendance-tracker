@@ -435,3 +435,9 @@ The public sign-in page shows the brand symbol while starting the muted inline 4
 ### Privileged enrollment and QR PIN housekeeping
 
 Both Render services supply ATTENDIGO_MFA_KEY_BASE64 and ATTENDIGO_ENABLE_MFA_ENROLLMENT independently. Only privileged users can enroll through privileged-mfa.js. Follow the production recovery runbook before enabling enrollment. The offline signing key is separate. The server cleanup worker removes only PIN rate windows expired for more than a day, using migration 050's window_expires_at. This changes no public route, school permission, attendance record, report, parent access, or offline queue. Verify with the Phase 5 template and cleanup tests, privileged MFA PostgreSQL tests, and unified offline browser suite.
+
+### Lunch QR issuance and redemption
+
+The existing teacher challenge endpoint in staff-lunch-routes.js renders the same 360 px PNG with lossless Up filtering. The challenge insert supplies its own school, presenter and ID to the audit insert in the same statement. The response follows commit. Presenter grants, location, assignment, expiry and revocation remain authoritative. No help steps or role permissions change.
+
+For online redemption, staff-lunch-redemption.js decodes each locked challenge's timestamps and hash once per transaction and each supplied token digest once per batch. Each scanner still passes a timing-safe comparison, department, personal policy and presence checks. No shared cache survives a batch. The event, redemption and audit remain atomic. Offline grants, queued receipts, sign-out, Gatekeeper, Form 48, prior records and parent access are unchanged. Run the department lunch delegation, signed offline recovery and three cold PostgreSQL scale trials before release.
