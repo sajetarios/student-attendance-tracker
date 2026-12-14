@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v638-super-admin-workspace";
+const CACHE = "attendigo-v639-super-admin-plans-cache";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -326,7 +326,7 @@ const SHELL = [
   "/platform-ai-ui.js?v=2",
   "/question-maker-ui.js?v=1",
   "/platform-plans-ui.js?v=9",
-  "/platform-plans-ui.js?v=10",
+  "/platform-plans-ui.js?v=10-46f51ab8",
   "/platform-school-health.js?v=2",
   "/jhs-grade-policy.js?v=aral-unified-1",
   "/jhs-ecr-ui.js?v=aral-unified-4",
