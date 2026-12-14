@@ -397,6 +397,7 @@ const WORKFLOW_CONTRACTS={
     "files": [
       "public/staff-lunch-ui.js",
       "staff-lunch-routes.js",
+      "staff-lunch-hybrid.js",
       "staff-lunch-presenter-self.js"
     ],
     "dynamic": {}
@@ -405,6 +406,7 @@ const WORKFLOW_CONTRACTS={
     "files": [
       "public/staff-lunch-ui.js",
       "staff-lunch-routes.js",
+      "staff-lunch-hybrid.js",
       "staff-lunch-presenter-self.js"
     ],
     "dynamic": {}
@@ -417,6 +419,7 @@ const WORKFLOW_CONTRACTS={
       "public/offline-authorization-store.js",
       "public/offline-attendance.js",
       "staff-lunch-routes.js",
+      "staff-lunch-hybrid.js",
       "staff-lunch-redemption.js",
       "staff-lunch-offline.js"
     ],

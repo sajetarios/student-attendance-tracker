@@ -32,6 +32,7 @@ function manilaDate(now = new Date()) {
 function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}) {
  registerStaffLunchOfflineRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
  const presenter=requireSchoolRoles('TEACHER');
+ require('./staff-lunch-hybrid').registerHybrid(app,pool,authenticateSchoolClient,presenter);
  const redeemLunch=createLunchRedemption(pool);
 
  // Department Heads authorize multiple teachers within their own active department.
@@ -231,7 +232,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    // a device-supplied clock. Tokens remain valid for only 60 seconds.
    const recent=await client.query(`SELECT issued_at FROM staff_attendance_challenges
       WHERE school_id=$1 AND school_date=$2::date AND dtr_slot=$3
-        AND presenter_user_id=$4 ORDER BY issued_at DESC LIMIT 1`,
+        AND substr(challenge_id::text,15,1)<>'8' AND presenter_user_id=$4 ORDER BY issued_at DESC LIMIT 1`,
      [req.auth.schoolId,manilaDate(),slot,req.auth.userId]);
    if(recent.rows[0] && Date.now()-Date.parse(recent.rows[0].issued_at)<MIN_ROTATION_MS){
     await client.query('ROLLBACK');
@@ -603,8 +604,9 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
   const {challengeId,token}=req.body||{};
   if(req.auth?.type!=='SCHOOL_USER'||!req.auth.schoolId||!req.auth.userId)
    return res.status(403).json({error:'Authenticated school staff required.'});
-  if(!UUID.test(String(challengeId||''))||typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))
+  if(typeof challengeId!=='string'||!UUID.test(String(challengeId||''))||typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))
    return res.status(400).json({error:'Invalid lunch QR challenge.'});
+  if(challengeId[14]==='8')return res.status(409).json({error:'Offline Lunch QR requires a signed capture for independent review.'});
   const result=await redeemLunch({
    schoolId:req.auth.schoolId,userId:req.auth.userId,departmentId:ownDepartment(req),
    challengeId:String(challengeId).toLowerCase(),token,location:req.body?.location

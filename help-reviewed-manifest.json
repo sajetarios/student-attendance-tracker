@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-14: Verified that the four login-media redirects and login-only CSP leave schedule creation, staffing queue routes and their role checks unchanged. 2026-12-14: Rechecked presenter selection, personal lunch confirmation and staff scan guides against the v13 script and portal. Rotation requires connectivity and never submits a personal punch. 2026-12-14: Checked Lunch QR duplicate and chronology handling. The staff guide still distinguishes verified scans from independent review and pending offline captures. 2026-12-14: Rechecked student confirmation and staff register guides. Batched online scans acknowledge individual committed events. Pending offline records, teacher finalization and staffing steps remain unchanged. 2026-12-14: Reviewed check-in and Lunch QR guidance after batching online reads. Student confirmations remain individual, offline staff scans require review, and teacher, monitoring and staffing permissions are unchanged. 2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged. 2026-12-12: Reviewed the liquid-card and semantic-icon release against production c36d2eee. Refreshed only the 18 workflow reviews affected by four role-matched dashboard icon assignments, decorative leave navigation icons, the expanded Official Business Reviews label, and the Gatekeeper page stylesheet version. Tour instructions, role plans, navigation and form locators, authorization dependencies, QR capture/retry and reconciliation behavior remain unchanged. Rechecked the SF1 Students navigation icon separately; import preview, commit controls and adviser scope are unchanged. Reviewed the Department Head mobile spacing fix: the Gatekeeper offline page only advances its shared stylesheet URL from v10 to v11; the new selectors cannot match that page. Refreshed only that source digest in gatekeeper-scan; guide steps, anchors, authorization, capture/retry behavior and governance scopes are unchanged. 2026-12-13: Reviewed Phases 1-5 comprehensive remediation across all 49 help topics (cookie-only browser auth, MFA lockout/rotation, tenant isolation, async error/pool resilience, SY 2026+ ECR & SF1/SF2/SF9/Form 48/Lunch QR accuracy, offline QR renderer & snapshot parity, WCAG 2.1 AA accessibility & sanitized Help AI question passthrough). All role boundaries, navigation anchors, and step instructions remain accurate and unchanged. 2026-12-13: Updated Principal workspace walkthrough nav anchor from refreshDashboard to principalOverviewNav so launching Ask Attendigo from the Principal Help & Support panel highlights Overview navigation cleanly instead of hidden filter controls, bumped attendigo-help-topics.js cache version to v=23 across portals and service worker.",
+  "review": "Reviewed encrypted Lunch QR recovery, presenter actions, staff scan and connectivity help for the same browser and valid session. 2026-12-14: Verified that the four login-media redirects and login-only CSP leave schedule creation, staffing queue routes and their role checks unchanged. Hybrid Lunch QR review covers presenter GPS, session expiry, personal punches, signed scans and independent review. 2026-12-14: Rechecked presenter selection, personal lunch confirmation and staff scan guides against the v13 script and portal. Rotation requires connectivity and never submits a personal punch. 2026-12-14: Checked Lunch QR duplicate and chronology handling. The staff guide still distinguishes verified scans from independent review and pending offline captures. 2026-12-14: Rechecked student confirmation and staff register guides. Batched online scans acknowledge individual committed events. Pending offline records, teacher finalization and staffing steps remain unchanged. 2026-12-14: Reviewed check-in and Lunch QR guidance after batching online reads. Student confirmations remain individual, offline staff scans require review, and teacher, monitoring and staffing permissions are unchanged. 2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged. 2026-12-12: Reviewed the liquid-card and semantic-icon release against production c36d2eee. Refreshed only the 18 workflow reviews affected by four role-matched dashboard icon assignments, decorative leave navigation icons, the expanded Official Business Reviews label, and the Gatekeeper page stylesheet version. Tour instructions, role plans, navigation and form locators, authorization dependencies, QR capture/retry and reconciliation behavior remain unchanged. Rechecked the SF1 Students navigation icon separately; import preview, commit controls and adviser scope are unchanged. Reviewed the Department Head mobile spacing fix: the Gatekeeper offline page only advances its shared stylesheet URL from v10 to v11; the new selectors cannot match that page. Refreshed only that source digest in gatekeeper-scan; guide steps, anchors, authorization, capture/retry behavior and governance scopes are unchanged. 2026-12-13: Reviewed Phases 1-5 comprehensive remediation across all 49 help topics (cookie-only browser auth, MFA lockout/rotation, tenant isolation, async error/pool resilience, SY 2026+ ECR & SF1/SF2/SF9/Form 48/Lunch QR accuracy, offline QR renderer & snapshot parity, WCAG 2.1 AA accessibility & sanitized Help AI question passthrough). All role boundaries, navigation anchors, and step instructions remain accurate and unchanged. 2026-12-13: Updated Principal workspace walkthrough nav anchor from refreshDashboard to principalOverviewNav so launching Ask Attendigo from the Principal Help & Support panel highlights Overview navigation cleanly instead of hidden filter controls, bumped attendigo-help-topics.js cache version to v=23 across portals and service worker.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -1878,8 +1878,8 @@
         ],
         "steps": [
           "Open My lunch QR and review your current presenter assignment.",
-          "While connected, choose AM Out or PM In and generate the secure QR yourself. New presenter codes require the school server and location checks.",
-          "Other staff use My Attendance → Scan lunch QR in their signed-in Attendigo. A prepared device may save an already issued QR offline for independent review; displaying a code does not record your own attendance."
+          "Choose AM Out or PM In while connected. Wait for Lunch QR ready offline for your slot. Wait for Saved on this device before closing the tab. Generating a code requires a fresh location check.",
+          "Other staff use My Attendance → Scan lunch QR in their signed-in Attendigo. When either phone is offline, prepared devices save scans for independent review. Displaying a code does not record your own attendance."
         ],
         "note": "Only assigned presenters may display codes. The guide does not generate, copy or expose QR tokens.",
         "workflow": true
@@ -1901,7 +1901,7 @@
             {
               "selector": "#staffLunchIssueQr",
               "label": "Generate secure QR",
-              "instruction": "While connected, generate it yourself only when eligible. Other staff scan in My Attendance using their own signed-in accounts; this does not record your own punch."
+              "instruction": "Generate it when eligible and within the department area. Other staff scan in My Attendance using their own signed-in accounts; this does not record your own punch."
             }
           ]
         ]
@@ -1918,7 +1918,7 @@
           "staffLunchPresenterSlot",
           [
             "page",
-            "<select id=\"staffLunchPresenterSlot\">"
+            "<select id=\"staffLunchPresenterSlot\" autocomplete=\"off\">"
           ]
         ],
         [
@@ -1936,11 +1936,15 @@
         ],
         [
           "public/staff-lunch-ui.js",
-          "a4d950cbb07d95c9ca186dd62187ab40e3d721d0"
+          "1d6895e9d3893b6a8723418f9e3317e45ce490c3"
         ],
         [
           "public/workspace-policy.js",
           "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-lunch-hybrid.js",
+          "f2d265def5a777f1d73faf960500a36b3b29fc5f"
         ],
         [
           "staff-lunch-presenter-self.js",
@@ -1948,7 +1952,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "c363666d1e7289f688e080c96b3f34dd69331ee9"
+          "72cd430e5c326a7ddce7426c1d49d4342f62ca58"
         ]
       ],
       [
@@ -1988,7 +1992,7 @@
         ],
         "steps": [
           "Open My lunch QR and find My lunch attendance.",
-          "While connected, confirm your own authorized AM Out or PM In action. Your location and presenter authorization are checked.",
+          "Confirm your own authorized AM Out or PM In action. You can reopen the same browser while your saved pass is valid. Offline punches require precise location and independent review after synchronization.",
           "Read the result and check My Attendance if confirmation is uncertain. Do not record both entries at once or treat a saved offline scan as a verified DTR entry."
         ],
         "note": "The guide never records punches or bypasses location validation.",
@@ -2006,12 +2010,12 @@
             {
               "selector": "#staffLunchSelfOut",
               "label": "Record My Lunch Out",
-              "instruction": "While connected, confirm your own AM Out only when eligible."
+              "instruction": "Confirm your own AM Out only when eligible."
             },
             {
               "selector": "#staffLunchSelfIn",
               "label": "Record My Lunch In",
-              "instruction": "While connected, confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
+              "instruction": "Confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
             }
           ]
         ]
@@ -2046,11 +2050,15 @@
         ],
         [
           "public/staff-lunch-ui.js",
-          "a4d950cbb07d95c9ca186dd62187ab40e3d721d0"
+          "1d6895e9d3893b6a8723418f9e3317e45ce490c3"
         ],
         [
           "public/workspace-policy.js",
           "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-lunch-hybrid.js",
+          "f2d265def5a777f1d73faf960500a36b3b29fc5f"
         ],
         [
           "staff-lunch-presenter-self.js",
@@ -2058,7 +2066,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "c363666d1e7289f688e080c96b3f34dd69331ee9"
+          "72cd430e5c326a7ddce7426c1d49d4342f62ca58"
         ]
       ],
       [
@@ -5387,7 +5395,7 @@
         ],
         [
           "public/offline-lifecycle.js",
-          "1256a76e4ec9904055fc75b151d2ee135e0efaac"
+          "c32f630dfd27c42f073a14bd6fad3a4010748aa8"
         ],
         [
           "public/workspace-policy.js",
@@ -5920,7 +5928,7 @@
         "steps": [
           "Open My Attendance (School Admin: Personal Attendance & DTR) and find Scan lunch QR in the same browser or installed Attendigo where you are signed in.",
           "Use Open lunch scanner for your department presenter's current code. If your phone camera opened a separate sign-in page, copy that QR link, return here, and use the paste-link option.",
-          "Check your displayed staff account and confirm your own attendance. Read whether the server verified the DTR entry or sent the scan for review.",
+          "Check your displayed staff account and confirm your own attendance. A code from an offline presenter requires prepared access and independent review even if you are connected. Read whether the server verified the DTR entry or sent the scan for review.",
           "During an outage, a previously prepared device may offer Save this scan on my device for review. Wait for Saved on this device; a storage error means nothing was saved. Keep the page open to retry, or ask the Gatekeeper.",
           "Reconnect using the same staff account and check My Attendance. The saved QR and capture time are checked by the server; an offline Lunch QR still needs independent review before it can become a verified DTR entry."
         ],
@@ -6049,23 +6057,27 @@
         ],
         [
           "public/staff-lunch-checkin.html",
-          "bf5ed87eebafd97231b62b5474d43ba02cd1e80e"
+          "4e7fc40096fba884b9a23f1d255b7fdacddba63a"
         ],
         [
           "public/staff-lunch-checkin.js",
-          "61c3950361ac6a882c2dde01c234ba9ed7848f85"
+          "59708192f440aae8825feb59e2cff5a4486e5dc3"
         ],
         [
           "public/staff-lunch-ui.js",
-          "a4d950cbb07d95c9ca186dd62187ab40e3d721d0"
+          "1d6895e9d3893b6a8723418f9e3317e45ce490c3"
         ],
         [
           "public/workspace-policy.js",
           "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
         ],
         [
+          "staff-lunch-hybrid.js",
+          "f2d265def5a777f1d73faf960500a36b3b29fc5f"
+        ],
+        [
           "staff-lunch-offline.js",
-          "7bb526d1396364681fbd871ffd23ce95bf2d358a"
+          "f0acf990ae2f7d08eada702aff1387268092460e"
         ],
         [
           "staff-lunch-redemption.js",
@@ -6073,7 +6085,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "c363666d1e7289f688e080c96b3f34dd69331ee9"
+          "72cd430e5c326a7ddce7426c1d49d4342f62ca58"
         ]
       ],
       [
