@@ -254,3 +254,19 @@ test('Phase 5: WCAG 2.1 AA modal focus trap, zero unlabeled inputs, single h1 hi
   const palJs = read('public/attendigo-adaptive-palette.js');
   assert.match(palJs, /setTimeout|debounce/i);
 });
+
+test('Both Render services use the runtime MFA variables without embedding keys or toggling enrollment', () => {
+  const services = read('render.yaml').split(/^  - type: web$/m).slice(1);
+  assert.equal(services.length, 2);
+  for (const service of services) {
+    assert.match(service, /key: ATTENDIGO_MFA_KEY_BASE64\s+sync: false/);
+    assert.match(service, /key: ATTENDIGO_ENABLE_MFA_ENROLLMENT\s+sync: false/);
+    assert.doesNotMatch(service, /ATTENDIGO_MFA_ENCRYPTION_KEY/);
+  }
+});
+
+test('QR PIN cleanup retains active windows and uses the indexed expiry column from migration 050', () => {
+  const schema = read('migrations/050_student_attendance_pins.sql');
+  assert.match(schema, /class_qr_pin_ip_limits\(window_expires_at\)/);
+  assert.match(read('server.js'), /DELETE FROM class_qr_pin_ip_limits WHERE window_expires_at < NOW\(\) - INTERVAL '1 day'/);
+});

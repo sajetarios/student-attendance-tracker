@@ -17,7 +17,7 @@ function response(){
   status(v){this.statusCode=v;return this;},json(v){this.body=v;return this;},
   end(){this.ended=true;return this;}};
 }
-function harness({present=true,enrolled=true,sessionOverride={},rate=1}={}){
+function harness({present=true,enrolled=true,sessionOverride={},rate=1,finalized=false}={}){
  const routes={};
  const app={post(path,handler){routes['POST '+path]=handler;},get(path,handler){routes['GET '+path]=handler;}};
  const state={saved:[],attempts:0,dbCalls:[],pinHash:null};
@@ -38,6 +38,7 @@ function harness({present=true,enrolled=true,sessionOverride={},rate=1}={}){
   }
  };
  registerQrPinCheckin(app,pool,{saveAttendance:async(_pool,s,id,method,actor,reason,verificationMethod)=>{
+  if(finalized)return {finalized:true};
   state.saved.push({schoolId:s.school_id,id,method,verificationMethod});
   if(state.saved.length>1)return {duplicate:true};
   return {status:'PRESENT',checkedInAt:'2026-11-18T01:00:00Z'};
@@ -119,5 +120,19 @@ test('closed and expired QR or network rate limit rejects without attendance wri
   const throttled=harness({rate:121});
   assert.equal((await invoke(throttled,request())).statusCode,429);
   assert.equal(throttled.state.saved.length,0);
+ }finally{if(previous===undefined)delete process.env.ENABLE_CLASS_QR_PIN_CHECKIN;else process.env.ENABLE_CLASS_QR_PIN_CHECKIN=previous;}
+});
+
+test('a finalized register never returns a successful PIN receipt',async()=>{
+ const previous=process.env.ENABLE_CLASS_QR_PIN_CHECKIN;
+ process.env.ENABLE_CLASS_QR_PIN_CHECKIN='true';
+ try{
+  const h=harness({finalized:true});
+  h.state.pinHash=await hashAttendancePin('012345');
+  const result=await invoke(h,request());
+  assert.equal(result.statusCode,409);
+  assert.equal(result.body.code,'FINALIZED_REGISTER');
+  assert.equal(result.body.ok,undefined);
+  assert.equal(h.state.saved.length,0);
  }finally{if(previous===undefined)delete process.env.ENABLE_CLASS_QR_PIN_CHECKIN;else process.env.ENABLE_CLASS_QR_PIN_CHECKIN=previous;}
 });

@@ -4826,7 +4826,7 @@ async function pruneExpiredSessionsAndLimits() {
   try {
     await pool.query("DELETE FROM user_sessions WHERE expires_at < NOW() - INTERVAL '7 days'");
     await pool.query("DELETE FROM student_sessions WHERE expires_at < NOW() - INTERVAL '7 days'");
-    await pool.query("DELETE FROM class_qr_pin_ip_limits WHERE window_started_at < NOW() - INTERVAL '1 day'").catch(() => {});
+    await pool.query("DELETE FROM class_qr_pin_ip_limits WHERE window_expires_at < NOW() - INTERVAL '1 day'");
   } catch (err) {
     console.error('Session cleanup worker failed:', err.code || err.name || 'UNKNOWN');
   }

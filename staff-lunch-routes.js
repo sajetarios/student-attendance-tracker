@@ -23,8 +23,9 @@ async function revokeDepartmentCodes(client,schoolId,departmentId){
   AND c.expires_at>NOW()-INTERVAL '90 seconds'`,[schoolId,departmentId]);
 }
 
+const manilaDay = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Manila', year:'numeric',month:'2-digit',day:'2-digit' });
 function manilaDate(now = new Date()) {
- const parts = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Manila', year:'numeric',month:'2-digit',day:'2-digit' }).formatToParts(now);
+ const parts = manilaDay.formatToParts(now);
  const p = Object.fromEntries(parts.map(x=>[x.type,x.value]));
  return p.year+'-'+p.month+'-'+p.day;
 }
@@ -243,20 +244,21 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    const scanUrl=classQrOrigin(process.env.PUBLIC_BASE_URL,process.env.NODE_ENV)+'/staff-lunch-checkin.html#'+
      new URLSearchParams({id,token:challenge.token}).toString();
    const qrImage=await QRCode.toDataURL(scanUrl,{
-     width:360,margin:2,errorCorrectionLevel:'M'
+     width:360,margin:2,errorCorrectionLevel:'M',
+     // Adjacent QR rows usually repeat. Use PNG Up instead of testing all five filters.
+     rendererOpts:{filterType:2,deflateLevel:6,deflateStrategy:0}
    });
    // Preserve unexpired previous rotations for slow networks. Revocation of
    // the actual presenter assignment still immediately revokes every QR.
    await client.query(
-    `INSERT INTO staff_attendance_challenges
+    `WITH issued AS (INSERT INTO staff_attendance_challenges
      (challenge_id,school_id,presenter_user_id,dtr_slot,school_date,challenge_hash,issued_at,expires_at,department_id)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [id,req.auth.schoolId,req.auth.userId,slot,date,challenge.challengeHash,challenge.issuedAt,challenge.expiresAt,location.department_id]
-   );
-   await client.query(
-    `INSERT INTO staff_attendance_audit(school_id,actor_user_id,action,target_type,target_id,details)
-     VALUES($1,$2,'LUNCH_CHALLENGE_ISSUED','LUNCH_CHALLENGE',$3,$4::jsonb)`,
-    [req.auth.schoolId,req.auth.userId,id,JSON.stringify({slot,date,presenterLocationVerified:true,
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+     RETURNING school_id,presenter_user_id,challenge_id)
+     INSERT INTO staff_attendance_audit(school_id,actor_user_id,action,target_type,target_id,details)
+     SELECT school_id,presenter_user_id,'LUNCH_CHALLENGE_ISSUED','LUNCH_CHALLENGE',challenge_id,$10::jsonb FROM issued`,
+    [id,req.auth.schoolId,req.auth.userId,slot,date,challenge.challengeHash,challenge.issuedAt,challenge.expiresAt,location.department_id,
+     JSON.stringify({slot,date,presenterLocationVerified:true,
       departmentId:location.department_id,accuracyMeters:presence.accuracyMeters})]
    );
    await client.query('COMMIT');
