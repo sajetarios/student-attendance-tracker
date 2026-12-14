@@ -26,7 +26,7 @@ function setup({ prior, expectedRevision, status = 'PRESENT' }) {
       if (/FROM class_periods p/.test(sql))
         return { rows: [{period_id:periodId,grade_level:'8',section:'Rizal'}], rowCount:1 };
       if (/FROM class_attendance_finalizations/.test(sql)) return {rows:[],rowCount:0};
-      if (/SELECT 1 FROM students s/.test(sql)) return {rows:[{}],rowCount:1};
+      if (/SELECT s.student_id FROM students s/.test(sql)) return {rows:params[1].map(student_id=>({student_id})),rowCount:1};
       if (/SELECT status,note,revision FROM manual_attendance_marks/.test(sql))
         return {rows:prior?[prior]:[],rowCount:prior?1:0};
       if (/UPDATE manual_attendance_marks SET status/.test(sql))

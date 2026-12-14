@@ -92,13 +92,14 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
        // Scope is checked in the database, including the active school-year enrollment.
      const positiveRows=marks.filter(m=>['PRESENT','LATE'].includes(m.status)).map(m=>({studentId:m.studentId,schoolDate:date}));
      if(positiveRows.length)await lockLearnerDays(client,req.auth.schoolId,positiveRows);
+       const roster=await client.query(`SELECT s.student_id FROM students s
+         LEFT JOIN LATERAL (SELECT en.grade_level,en.section FROM student_enrollments en JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id WHERE en.school_id=s.school_id AND en.student_id=s.student_id AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED' ORDER BY en.created_at DESC LIMIT 1) active_enrollment ON TRUE
+         WHERE s.school_id=$1 AND s.student_id=ANY($2) AND s.active=TRUE
+           AND COALESCE(active_enrollment.grade_level,s.grade_level)=$3 AND COALESCE(active_enrollment.section,s.section)=$4`,[req.auth.schoolId,[...seen],period.grade_level,period.section]);
+     const allowed=new Set(roster.rows.map(row=>row.student_id));
      const changed=[];
      for(const m of marks){
-       const r=await client.query(`SELECT 1 FROM students s
-         LEFT JOIN LATERAL (SELECT en.grade_level,en.section FROM student_enrollments en JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id WHERE en.school_id=s.school_id AND en.student_id=s.student_id AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED' ORDER BY en.created_at DESC LIMIT 1) active_enrollment ON TRUE
-         WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE
-           AND COALESCE(active_enrollment.grade_level,s.grade_level)=$3 AND COALESCE(active_enrollment.section,s.section)=$4`,[req.auth.schoolId,m.studentId,period.grade_level,period.section]);
-       if(!r.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Learner '+m.studentId+' is not active in this class roster. Refresh the roster or select the correct class before syncing.'});}
+       if(!allowed.has(m.studentId)){await client.query('ROLLBACK');return res.status(400).json({error:'Learner '+m.studentId+' is not active in this class roster. Refresh the roster or select the correct class before syncing.'});}
        if(['PRESENT','LATE'].includes(m.status)&&await hasConfirmedAbsence(client,req.auth.schoolId,m.studentId,date)){
          await client.query('ROLLBACK');
          return res.status(409).json({error:'A confirmed whole-day SF2 absence exists for learner '+m.studentId+' on '+date+'. Review the SF2 daily override with the Class Adviser before recording presence.',studentId:m.studentId,code:'CONFIRMED_ABSENCE_CONFLICT'});

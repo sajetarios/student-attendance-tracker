@@ -6,7 +6,7 @@ const { logSecurityError } = require('./auth-security');
 // Only waiting requests share a batch. Distinct members commit together, and
 // a member already being processed waits for that result before it is retried.
 function createDatabaseBatchQueue({
-  pool, batchSize, maxQueued, delayMs, reservedConnections = 0, groupKey, memberKey, execute, unavailable, operation
+  pool, batchSize, maxQueued, delayMs, reservedConnections = 0, groupKey, memberKey, execute, unavailable, operation, overflowWaiters = 0
 }) {
   const maxBatches = Math.max(1, Math.min(4, (pool.options?.max || 4) - reservedConnections));
   const activeMembers = new Set();
@@ -67,8 +67,20 @@ function createDatabaseBatchQueue({
     }
   }
 
-  return request => {
-    if (waiting.length >= maxQueued) return Promise.resolve(unavailable());
+  // Optional bounded admission delay before any query. Never replay a batch
+  // that reached execute, including a failed or uncertain commit.
+  let deferred = 0;
+  return async request => {
+    if (waiting.length >= maxQueued) {
+      if (deferred >= overflowWaiters) return unavailable();
+      deferred++;
+      try {
+        await new Promise(resolve => setTimeout(resolve, 300 + 50 * Math.floor(Math.random() * 31)));
+      } finally {
+        deferred--;
+      }
+      if (waiting.length >= maxQueued) return unavailable();
+    }
     return new Promise(resolve => {
       waiting.push({ request, group: groupKey(request), member: memberKey(request), queuedAt: performance.now(), resolve });
       schedule();
