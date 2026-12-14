@@ -205,7 +205,7 @@ test('Phase 5: WCAG 2.1 AA modal focus trap, zero unlabeled inputs, single h1 hi
   assert.match(trapSrc, /Escape/);
 
   const swSrc = read('public/sw.js');
-  assert.match(swSrc, /attendigo-v633-lunch-presenter/);
+  assert.match(swSrc, /attendigo-v636-lunch-slot/);
   assert.ok(swSrc.includes('/modal-focus-trap.js?v=1'), 'sw.js must precache /modal-focus-trap.js?v=1');
 
   const portalHtml = read('public/portal.html');

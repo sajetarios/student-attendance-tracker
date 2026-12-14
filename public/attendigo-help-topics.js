@@ -697,9 +697,9 @@
   ],
   "steps": [
     "Open My lunch QR. The presenter workspace is available only when authorized.",
-    "While connected, select the correct DTR entry, AM Out or PM In. Check your assignment and status; generating or refreshing a presenter QR requires the school server.",
+    "Select AM Out or PM In while connected. Wait for Lunch QR ready offline for that slot. Check for Saved on this device and enable precise location.",
     "When authorized, use Generate secure QR. Other staff open My Attendance → Scan lunch QR in their own signed-in Attendigo. Displaying the code does not record the presenter's attendance.",
-    "A prepared staff device can save a previously issued QR during a connection loss for independent review. Staff must check the result after reconnection; a saved offline scan is not a verified DTR entry."
+    "If either phone is offline, use prepared staff access. Reconnect and check My Attendance. Offline scans require independent review before DTR confirmation."
   ],
   "note": "Only assigned presenters may display codes. The guide does not generate, copy or expose QR tokens."
 },
@@ -721,7 +721,7 @@
   "steps": [
     "Open My lunch QR and find My lunch attendance.",
     "Review the status and your authorized AM Out or PM In action. Your device location and presenter authorization are checked.",
-    "While connected, use Record My Lunch Out or Record My Lunch In yourself when eligible. Check the displayed result. If the server cannot confirm it, check your attendance before trying again or ask the Gatekeeper."
+    "Use Record My Lunch Out or Record My Lunch In yourself when eligible. Offline, wait for device storage confirmation. Reconnect and check My Attendance for independent review before trying again."
   ],
   "note": "The guide never records punches or bypasses location validation."
 }
@@ -1368,8 +1368,8 @@
       "id": "lunch-qr-presenter",
       "steps": [
         "Open My lunch QR and review your current presenter assignment.",
-        "While connected, choose AM Out or PM In and generate the secure QR yourself. New presenter codes require the school server and location checks.",
-        "Other staff use My Attendance → Scan lunch QR in their signed-in Attendigo. A prepared device may save an already issued QR offline for independent review; displaying a code does not record your own attendance."
+        "Choose AM Out or PM In while connected. Wait for Lunch QR ready offline for your slot. Wait for Saved on this device before closing the tab. Generating a code requires a fresh location check.",
+        "Other staff use My Attendance → Scan lunch QR in their signed-in Attendigo. When either phone is offline, prepared devices save scans for independent review. Displaying a code does not record your own attendance."
       ],
       "anchors": [
         [
@@ -1380,7 +1380,7 @@
         [
           "staffLunchIssueQr",
           "Generate secure QR",
-          "While connected, generate it yourself only when eligible. Other staff scan in My Attendance using their own signed-in accounts; this does not record your own punch."
+          "Generate it when eligible and within the department area. Other staff scan in My Attendance using their own signed-in accounts; this does not record your own punch."
         ]
       ]
     },
@@ -1388,19 +1388,19 @@
       "id": "lunch-self",
       "steps": [
         "Open My lunch QR and find My lunch attendance.",
-        "While connected, confirm your own authorized AM Out or PM In action. Your location and presenter authorization are checked.",
+        "Confirm your own authorized AM Out or PM In action. You can reopen the same browser while your saved pass is valid. Offline punches require precise location and independent review after synchronization.",
         "Read the result and check My Attendance if confirmation is uncertain. Do not record both entries at once or treat a saved offline scan as a verified DTR entry."
       ],
       "anchors": [
         [
           "staffLunchSelfOut",
           "Record My Lunch Out",
-          "While connected, confirm your own AM Out only when eligible."
+          "Confirm your own AM Out only when eligible."
         ],
         [
           "staffLunchSelfIn",
           "Record My Lunch In",
-          "While connected, confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
+          "Confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
         ]
       ]
     },
@@ -1413,7 +1413,7 @@
       "steps": [
         "Open My Attendance (School Admin: Personal Attendance & DTR) and find Scan lunch QR in the same browser or installed Attendigo where you are signed in.",
         "Use Open lunch scanner for your department presenter's current code. If your phone camera opened a separate sign-in page, copy that QR link, return here, and use the paste-link option.",
-        "Check your displayed staff account and confirm your own attendance. Read whether the server verified the DTR entry or sent the scan for review.",
+        "Check your displayed staff account and confirm your own attendance. A code from an offline presenter requires prepared access and independent review even if you are connected. Read whether the server verified the DTR entry or sent the scan for review.",
         "During an outage, a previously prepared device may offer Save this scan on my device for review. Wait for Saved on this device; a storage error means nothing was saved. Keep the page open to retry, or ask the Gatekeeper.",
         "Reconnect using the same staff account and check My Attendance. The saved QR and capture time are checked by the server; an offline Lunch QR still needs independent review before it can become a verified DTR entry."
       ],

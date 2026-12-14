@@ -50,7 +50,7 @@ function registerStaffLunchOfflineRoutes(app,pool,{authenticateSchoolClient,requ
   const auth=req.auth,item=req.body||{};
   if(auth?.type!=='SCHOOL_USER'||!ROLES.has(auth.role)||auth.mustChangePassword)
    return res.status(403).json({error:'An active staff account is required.',code:'AUTH_REQUIRED'});
-  if(!OP_ID.test(String(item.operationId||''))||!UUID.test(String(item.challengeId||''))||
+  if(typeof item.challengeId!=='string'||!OP_ID.test(String(item.operationId||''))||!UUID.test(String(item.challengeId||''))||
    typeof item.token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(item.token)||
    typeof item.capturedAtDevice!=='string'||!Number.isFinite(Date.parse(item.capturedAtDevice))||
    (item.location!=null&&(typeof item.location!=='object'||Array.isArray(item.location)))||
@@ -93,6 +93,9 @@ function registerStaffLunchOfflineRoutes(app,pool,{authenticateSchoolClient,requ
    const original=sessions.rows.find(row=>sessionEpoch(row.session_id)===claims.epoch);
    if(!original||original.must_change_password||original.role!==auth.role||String(original.department_id||'')!==String(auth.departmentId||''))
     return await deny(403,'The original scan session was revoked or the staff account changed. Ask your attendance reviewer.','CAPTURE_SESSION_REVOKED');
+   const hybrid=item.challengeId[14]==='8';
+   if(hybrid&&!await require('./staff-lunch-hybrid').materialize(client,auth,item,capture.getTime()))
+    return await deny(403,'This offline QR expired or its presenter access changed. Ask your attendance reviewer.','INVALID_LUNCH_QR');
    const challengeResult=await client.query(`SELECT c.challenge_id,c.dtr_slot,c.school_date::text AS school_date,
     c.challenge_hash,c.issued_at,c.expires_at,c.revoked_at,c.department_id,c.presenter_user_id,
     p.active AS presenter_active,p.role AS presenter_role,p.department_id AS presenter_department_id,
@@ -150,6 +153,7 @@ function registerStaffLunchOfflineRoutes(app,pool,{authenticateSchoolClient,requ
    const trusted=await trustedDepartmentPoint(client,auth.schoolId,point);
    const presence=classifyDepartmentPresence(trusted,item.location,capture.getTime());
    const flags=['OFFLINE_CAPTURE_REQUIRES_INDEPENDENT_REVIEW'];
+   if(hybrid)flags.push('OFFLINE_PRESENTER_GPS_NOT_SERVER_VERIFIED');
    if(config.enabled===false)flags.push('LUNCH_QR_DISABLED');
    if(challenge.presenter_user_id===auth.userId)flags.push('SELF_SCAN_BY_PRESENTER');
    if(!withinWindow(config.windows,challenge.dtr_slot,localTime(capture)))flags.push('OUTSIDE_DEPARTMENT_QR_WINDOW');
