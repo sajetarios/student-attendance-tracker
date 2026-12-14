@@ -347,7 +347,7 @@
     if (badge) {
       if (badge.dataset) badge.dataset.mode = online ? 'online' : 'offline';
       const label = badge.querySelector?.('span');
-      if (label) label.textContent = online ? 'Online ready' : 'Offline · Saves locally';
+      if (label) label.textContent = online ? 'Online ready' : 'Offline';
     }
   }
 
@@ -413,9 +413,11 @@
         dropdown.hidden = !opening;
         trigger.setAttribute?.('aria-expanded', String(opening));
       });
-      document.addEventListener?.('click', event => {
+      const closeWhenOutside = event => {
         if (!dropdown.hidden && !event?.target?.closest?.('.student-account-menu')) closeAccountMenu();
-      });
+      };
+      document.addEventListener?.('click', closeWhenOutside);
+      document.addEventListener?.('focusin', closeWhenOutside);
       document.addEventListener?.('keydown', event => {
         if (event?.key === 'Escape' && !dropdown.hidden) {
           closeAccountMenu();
@@ -423,11 +425,6 @@
         }
       });
     }
-
-    $('studentMenuSync')?.addEventListener('click', () => {
-      closeAccountMenu();
-      $('connectionStatus')?.click();
-    });
 
     const filterToggle = $('studentHistoryFilterToggle');
     const advancedFilters = $('studentHistoryAdvancedFilters');
@@ -449,13 +446,26 @@
       renderAttendance();
     });
 
-    $('studentBottomScanBtn')?.addEventListener('click', () => {
-      const scanBtn = $('studentScanQr');
-      if (scanBtn && !scanBtn.disabled) {
-        $('studentQrEntryCard')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        scanBtn.click();
+    const scanButton = $('studentScanQr');
+    const scannerCard = $('studentQrScannerCard');
+    const scannerHeading = $('studentScannerHeading');
+    let scanTrigger = scanButton;
+    scanButton?.addEventListener('click', () => {
+      scanTrigger = scanButton;
+      if (scannerCard && !scannerCard.hidden) {
+        scannerHeading?.focus({ preventScroll: true });
+        scannerHeading?.scrollIntoView({ block: 'start' });
+      }
+    });
+    $('studentQrStop')?.addEventListener('click', () => {
+      if (scannerCard?.hidden) scanTrigger?.focus();
+    });
+    $('studentBottomScanBtn')?.addEventListener('click', event => {
+      if (scanButton && !scanButton.disabled) {
+        scanButton.click();
+        scanTrigger = event.currentTarget;
       } else {
-        $('studentQrEntryCard')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        $('studentQrEntryTitle')?.scrollIntoView?.({ block: 'start' });
       }
     });
 
@@ -502,6 +512,7 @@
     if (btn?.disabled) return;
     if (btn) btn.disabled = true;
     closeAccountMenu();
+    $('studentAccountTrigger')?.focus?.();
     document.dispatchEvent(new Event('attendigo:requests-changed'));
     try {
       await Promise.all([loadProfile(), !currentUser?.mustChangePassword ? loadAttendance() : Promise.resolve()]);
@@ -572,6 +583,9 @@
       $('studentAttendanceSubject').value = 'ALL';
       $('studentAttendanceSearch').value = '';
       $('studentLateFilter').checked = metric === 'LATE';
+      const showAdvanced = ['LATE', 'CLASS', 'SCHOOL'].includes(metric);
+      $('studentHistoryAdvancedFilters')?.classList.toggle('is-open', showAdvanced);
+      $('studentHistoryFilterToggle')?.setAttribute('aria-expanded', String(showAdvanced));
       resetHistory();
     });
   });

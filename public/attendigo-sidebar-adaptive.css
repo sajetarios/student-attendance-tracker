@@ -64,7 +64,8 @@ html body #sidebar.sidebar > .attendigo-brand img.attendigo-logo {
   background:none!important;
   clip-path:none!important;
   filter:none!important;
-  visibility:visible!important;
+  /* Override the shared brand rule so the logo follows the session guard. */
+  visibility:inherit!important;
 }
 /* Display the original transparent, multicolor Attendigo symbol rather than
    cropping the wide wordmark; school-controlled backgrounds remain intact. */
@@ -595,7 +596,6 @@ html body #sidebar.sidebar #sidebarSchoolName {
   html body .portal-layout.sidebar-collapsed #sidebar.sidebar :is(.nav-label,.nav-chevron),
   html body .portal-layout #sidebar.sidebar.open :is(.nav-label,.nav-chevron) {
     display:block!important;
-    visibility:visible!important;
     opacity:1!important;
     color:inherit!important;
   }
@@ -668,7 +668,6 @@ html body #sidebar.sidebar #sidebarSchoolName {
   }
   html body .portal-layout:not(.sidebar-collapsed) #sidebar.sidebar :is(.nav-label,.nav-chevron) {
     display:block!important;
-    visibility:visible!important;
     opacity:1!important;
   }
   html body .portal-layout:not(.sidebar-collapsed) #sidebar.sidebar .nav-label {

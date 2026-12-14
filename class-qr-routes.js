@@ -30,7 +30,7 @@ async function classCalendarSuspended(db,schoolId,date){
 // and commits under the existing period/date lock with a fresh policy check.
 function createCheckinLookup(pool){
  return require('./database-batch-queue').createDatabaseBatchQueue({
-  pool,batchSize:64,maxQueued:2048,delayMs:4,reservedConnections:1,
+  pool,batchSize:64,maxQueued:2048,overflowWaiters:4096,delayMs:4,reservedConnections:1,
   groupKey:r=>r.schoolId,memberKey:r=>JSON.stringify([r.schoolId,r.studentId]),
   operation:'Class QR context lookup failed:',unavailable:()=>null,
   async execute(batch){

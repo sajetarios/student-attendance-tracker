@@ -460,7 +460,12 @@ html body.student-portal-body .student-account-dropdown {
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
-  width: min(296px, calc(100vw - 24px));
+  width: min(296px, calc(100vw - 48px));
+  max-height: 55vh;
+  max-height: 55dvh;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 10px;
   border-radius: 16px;
   background: var(--sp-surface) !important;
@@ -588,10 +593,6 @@ html body.student-portal-body .student-primary-workspace {
   margin: 0 !important;
   min-width: 0;
 }
-/* Mobile & Tablet Portrait: Class Check-in FIRST above the fold */
-html body.student-portal-body .student-primary-workspace > .student-qr-entry {
-  order: -1;
-}
 /* Explicitly neutralize legacy grid-area/sticky rules that broke desktop alignment */
 html body.student-portal-body #studentProfileCard,
 html body.student-portal-body #studentProfileCard.student-profile-overview,
@@ -604,16 +605,7 @@ html body.student-portal-body #studentAttendanceCard {
 @media (min-width: 960px) {
   html body.student-portal-body .student-primary-workspace {
     grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.92fr) !important;
-    align-items: stretch !important;
-  }
-  html body.student-portal-body .student-primary-workspace > .student-qr-entry {
-    order: 0;
-    grid-column: 1 !important;
-    grid-row: 1 !important;
-  }
-  html body.student-portal-body .student-primary-workspace > #studentProfileCard {
-    grid-column: 2 !important;
-    grid-row: 1 !important;
+    align-items: start;
   }
 }
 
@@ -623,8 +615,7 @@ html body.student-portal-body #studentAttendanceCard {
 html body.student-portal-body .student-qr-entry {
   display: flex !important;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   border-left: 1px solid var(--sp-border) !important;
   background: linear-gradient(180deg, var(--sp-surface) 0%, var(--sp-surface) 100%) !important;
 }
@@ -793,7 +784,7 @@ html body.student-portal-body .student-qr-queue-badges {
   flex-wrap: wrap;
   gap: 6px;
 }
-html body.student-portal-body .student-qr-queue-badges:empty {
+html body.student-portal-body .student-qr-queue-badges:not(:has(.student-queue-pill:not([hidden]))) {
   display: none;
 }
 html body.student-portal-body .student-queue-pill {
@@ -1540,12 +1531,16 @@ html body.student-portal-body .student-filter-count {
 
 html body.student-portal-body .student-history-filters {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 0 0 14px;
 }
 html body.student-portal-body .student-history-advanced {
-  display: contents;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
 }
 html body.student-portal-body .student-history-filters label {
   display: grid;
@@ -1555,7 +1550,7 @@ html body.student-portal-body .student-history-filters label {
   font-weight: 650;
   color: var(--sp-muted) !important;
 }
-html body.student-portal-body .student-history-filters :is(select, input) {
+html body.student-portal-body .student-history-filters :is(select, input[type="search"]) {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -1569,10 +1564,31 @@ html body.student-portal-body .student-history-filters :is(select, input) {
   font-size: 15px;
   transition: border-color 0.15s var(--sp-ease), box-shadow 0.15s var(--sp-ease);
 }
-html body.student-portal-body .student-history-filters :is(select, input):focus {
+html body.student-portal-body .student-history-filters :is(select, input[type="search"]):focus {
   border-color: var(--sp-teal);
   box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
   outline: none;
+}
+
+html body.student-portal-body .student-history-filters .student-late-filter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: 11px;
+  background: var(--sp-surface);
+  cursor: pointer;
+}
+html body.student-portal-body .student-late-filter #studentLateFilter {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--sp-teal);
 }
 
 html body.student-portal-body .student-history-stats {
@@ -1980,6 +1996,10 @@ html body.student-portal-body .student-toast {
 html[data-ui-theme="dark"] body.student-portal-body .student-toast {
   background: #1e3a5f;
   color: #f8fafc;
+}
+
+html body.student-portal-body :is(#studentHomeHeader, #studentQrEntryTitle, #studentScannerHeading, #studentProfileCard, #studentAttendanceCard, #studentLiveActivity) {
+  scroll-margin-top: 80px;
 }
 
 html body.student-portal-body :is(button, a, input, select, summary):focus-visible {

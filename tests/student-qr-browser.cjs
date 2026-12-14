@@ -82,6 +82,58 @@ async function clickConfirm(page) { await page.locator('#studentQrConfirm').clic
   context.on('page', page => page.on('pageerror', error => errors.push(String(error))));
   try {
     const login = await context.newPage(); await login.goto(origin + '/fixture/sign-in');
+    const portal = await context.newPage();
+    await portal.goto(origin + '/student-portal.html');
+    await portal.waitForFunction(() => !document.getElementById('studentScanQr').disabled);
+    const account = portal.locator('#studentAccountTrigger');
+    const dropdown = portal.locator('#accountDropdown');
+    for (const width of [320, 768, 1280]) {
+      await portal.setViewportSize({ width, height: 844 });
+      await portal.evaluate(() => window.scrollTo(0, 0));
+      assert.equal(await portal.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const instruction = await portal.locator('#studentQrReady').boundingBox();
+      const scan = await portal.locator('#studentScanQr').boundingBox();
+      assert.ok(scan.y >= instruction.y + instruction.height && scan.y - instruction.y - instruction.height <= 36,
+        'The scan action should sit directly below its instructions at width ' + width);
+      await account.press('Enter');
+      const menu = await dropdown.boundingBox();
+      assert.ok(menu && menu.x >= 0 && menu.x + menu.width <= width, 'The account panel fits at width ' + width);
+      assert.equal(await portal.locator('#studentLogout svg').count(), 1);
+      await account.press('Tab');
+      assert.equal(await portal.evaluate(() => document.activeElement.id), 'studentRefresh');
+      await portal.keyboard.press('Escape');
+      assert.equal(await dropdown.isVisible(), false);
+      assert.equal(await portal.evaluate(() => document.activeElement.id), 'studentAccountTrigger');
+    }
+    await portal.setViewportSize({ width: 390, height: 844 });
+    await account.click();
+    await dropdown.getByRole('button', { name: 'Dark' }).click();
+    assert.equal(await portal.locator('html').getAttribute('data-ui-theme'), 'dark');
+    await dropdown.getByRole('button', { name: 'Light' }).click();
+    assert.equal(await portal.locator('html').getAttribute('data-ui-theme'), 'light');
+    await portal.keyboard.press('Escape');
+    await portal.locator('[data-student-history-metric="LATE"]').click();
+    const lateFilter = portal.locator('#studentLateFilter');
+    assert.equal(await lateFilter.isChecked(), true);
+    assert.equal(await lateFilter.isVisible(), true);
+    assert.ok((await lateFilter.boundingBox()).width <= 24, 'Late filter retains a native checkbox size');
+    assert.equal(await portal.locator('#studentHistoryFilterToggle').getAttribute('aria-expanded'), 'true');
+
+    await portal.evaluate(() => {
+      window.Html5Qrcode = class {
+        async start() { throw new Error('Camera permission denied by fixture'); }
+        clear() {}
+      };
+    });
+    await portal.locator('#studentBottomScanBtn').click();
+    await portal.waitForFunction(() => document.getElementById('studentQrFeedback').textContent.includes('Camera unavailable'));
+    assert.equal(await portal.evaluate(() => document.activeElement.id), 'studentScannerHeading');
+    await portal.locator('#studentQrStop').click();
+    assert.equal(await portal.locator('#studentQrScannerCard').isVisible(), false);
+    assert.equal(await portal.evaluate(() => document.activeElement.id), 'studentBottomScanBtn');
+    await portal.close();
+    console.log('PASS Student Portal controls fit phone, tablet and desktop; keyboard, late filter and scanner fallback work');
+
     const external = await context.newPage();
     await external.goto(qrLink(1));
     await external.waitForFunction(() => !document.getElementById('checkin').disabled);

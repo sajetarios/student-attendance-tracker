@@ -2,6 +2,31 @@ window.attendigoStaffIdentity.then(user => {
  'use strict';
 
  if(user?.role!=='SUPER_ADMIN')return;
+ // Load costs independently of chart setup, including when diagnostics fail.
+ const health = document.querySelector('[data-platform-tab="reliability"]');
+ if (health && !health.querySelector('#platformResourceHost')) {
+   const host = document.createElement('div');
+   host.id = 'platformResourceHost';
+   health.prepend(host);
+   const loadResources = () => {
+     host.textContent = 'Loading Cost & resources…';
+     const script = document.createElement('script');
+     script.src = '/platform-resources.js?v=2';
+     const failed = () => {
+       if (host.shadowRoot) return;
+       script.remove();
+       const retry = document.createElement('button');
+       retry.type = 'button';
+       retry.textContent = 'Retry loading Cost & resources';
+       retry.onclick = loadResources;
+       host.replaceChildren(retry);
+     };
+     script.onerror = failed;
+     script.onload = () => window.attendigoStaffIdentity.then(failed);
+     document.head.append(script);
+   };
+   loadResources();
+ }
  const directory=document.querySelector('[data-platform-tab="schoolDirectory"]');
  if(!directory)return;
  const card=document.createElement('section');card.className='surface-card section-card';
