@@ -154,8 +154,13 @@ app.use((req, res, next) => {
   }
   // Enforced CSP eliminates 'unsafe-inline' in script-src via startup SHA-256 hashes
   // of reviewed first-party HTML inline scripts; Report-Only monitors remaining inline styles.
-  res.setHeader('Content-Security-Policy', loginMedia.policy(req.path, ENFORCED_CSP));
-  res.setHeader('Content-Security-Policy-Report-Only', loginMedia.policy(req.path, REPORT_ONLY_CSP));
+  if (req.path === '/portal-login.html') {
+    res.setHeader('Content-Security-Policy', loginMedia.policy(req.path, ENFORCED_CSP));
+    res.setHeader('Content-Security-Policy-Report-Only', loginMedia.policy(req.path, REPORT_ONLY_CSP));
+  } else {
+    res.setHeader('Content-Security-Policy', ENFORCED_CSP);
+    res.setHeader('Content-Security-Policy-Report-Only', REPORT_ONLY_CSP);
+  }
 
   const hasVersionTag = Boolean(req.query && typeof req.query.v === 'string' && /^[a-z0-9._-]{1,24}$/i.test(req.query.v));
   const isVersionedStaticAsset = hasVersionTag && /\.(?:js|css|svg|png|webp|woff2)$/i.test(req.path) && req.path !== '/sw.js';
