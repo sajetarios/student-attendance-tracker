@@ -460,7 +460,8 @@
           if(!busy&&!retryAt)setStatus('QR expired. Generate a new code.');
         }
         const view=$('teacherLunchQrView');
-        if(document.hidden||!view||view.hidden||!assigned||busy||disconnected())return;
+        const visible=!document.hidden&&view&&!view.hidden;
+        if(!visible||!assigned||busy||disconnected())return;
         if(retryAt){
           if(now>=retryAt){retryAt=0;void issue(true);}
           return;
