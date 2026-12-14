@@ -320,13 +320,92 @@
     }
   }
 </style>
-<style id="platform-plan-mobile-style">
-#platformWorkspace .platform-feature-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:8px;margin:12px 0 20px}
-#platformWorkspace .platform-feature-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:11px 14px;border:1px solid var(--border-color,rgba(128,145,160,.24));border-radius:12px;background:var(--surface-color,rgba(128,145,160,.045));cursor:pointer;font-weight:500;line-height:1.35}
-#platformWorkspace .platform-feature-name{flex:1;min-width:0}
-#platformWorkspace .platform-feature-row input[type="checkbox"]{appearance:auto;-webkit-appearance:checkbox;flex:0 0 auto;width:20px;height:20px;margin:0;accent-color:var(--primary-color,#1684dc);cursor:pointer}
-#platformWorkspace .platform-feature-row:focus-within{outline:2px solid var(--primary-color,#1684dc);outline-offset:2px}
-@media(max-width:640px){#platformWorkspace .platform-feature-list{grid-template-columns:minmax(0,1fr)}#platformWorkspace .platform-feature-row{min-height:48px}}
+<style id="platform-admin-layout">
+#platformWorkspace [hidden] { display: none !important; }
+#platformWorkspace .platform-overview-intro { flex: 1; min-width: 0; }
+#platformWorkspace .platform-welcome { align-items: center; flex-wrap: wrap; }
+#platformWorkspace .platform-welcome .platform-icon { flex: 0 0 auto; }
+#platformWorkspace .platform-welcome h2 { margin: 0 0 5px; font-size: clamp(1.2rem, 3vw, 1.65rem); }
+#platformOverviewStatus { display: block; margin-top: 8px; }
+#platformWorkspace .platform-overview-section { margin-block: 20px; min-inline-size: 0; }
+#platformWorkspace .platform-overview-section h3 { margin: 0 0 10px; }
+#platformWorkspace .platform-quick-actions,
+#platformWorkspace .platform-feature-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+#platformWorkspace .platform-quick-actions a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+#platformWorkspace .platform-quick-actions a:hover { border-color: var(--primary-color, #1684dc); }
+#platformWorkspace .platform-quick-actions .platform-icon { width: 36px; height: 36px; border-radius: 11px; }
+#platformWorkspace .platform-quick-actions [data-ui-icon] svg { width: 17px; height: 17px; }
+#platformWorkspace .platform-quick-actions small { display: block; margin-top: 4px; line-height: 1.4; }
+#platformWorkspace .platform-plans-editor .section-toolbar { flex-wrap: wrap; align-items: start; }
+#platformWorkspace .platform-plans-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+#platformWorkspace :is(.platform-plans-grid, .platform-school-picker) .field-group,
+#platformWorkspace .platform-feature-group { min-inline-size: 0; }
+#platformWorkspace .platform-school-picker { max-width: 35rem; }
+#platformWorkspace .platform-plan-note {
+  margin-block: 12px;
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--primary-color, #1684dc);
+  background: var(--surface-color, rgba(128, 145, 160, .08));
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+#platformWorkspace .platform-disclosure > summary { cursor: pointer; font-weight: 700; line-height: 1.5; }
+#platformWorkspace .platform-disclosure > summary small { display: block; margin: 3px 0 0 1rem; font-weight: 400; }
+#platformWorkspace .platform-disclosure[open] > summary { margin-bottom: 12px; }
+#platformWorkspace #platformSchoolFeatures { margin: 14px 0; }
+#platformWorkspace #platformFeatureCount { font-weight: 400; }
+#platformWorkspace .inline-feedback:empty,
+#platformSubscriptionStatus:empty { display: none; }
+#platformWorkspace .platform-subscription-counters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  gap: 8px;
+  margin-block: 12px 0;
+}
+#platformWorkspace .platform-subscription-counters:empty { display: none; }
+#platformWorkspace .platform-subscription-counters div,
+#platformWorkspace .platform-feature-group {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, rgba(128, 145, 160, .30));
+  border-radius: 10px;
+}
+#platformWorkspace .platform-subscription-counters dt { font-size: var(--type-secondary); }
+#platformWorkspace .platform-subscription-counters dd { margin: 3px 0 0; font-size: 1.4rem; font-weight: 750; }
+#platformWorkspace .platform-feature-groups { margin-block: 12px; }
+#platformWorkspace .platform-feature-group legend { padding-inline: 5px; font-weight: 700; }
+#platformWorkspace .platform-feature-row,
+#platformWorkspace .platform-feature-choice { gap: 8px; padding-block: 6px; min-inline-size: 0; }
+#platformWorkspace .platform-feature-choice { display: grid; }
+#platformWorkspace .platform-feature-choice select { min-inline-size: 0; width: 100%; }
+#platformWorkspace .platform-feature-row { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+#platformWorkspace .platform-feature-row input[type="checkbox"] {
+  appearance: auto;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--primary-color, #1684dc);
+}
+#platformWorkspace :is(.platform-quick-actions a, .platform-disclosure summary, .platform-feature-row):focus-within {
+  outline: 2px solid var(--primary-color, #1684dc);
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  #platformRefreshButton { margin-inline-start: auto; }
+}
 </style>
 
 <style id="adaptive-school-identity-v1">
@@ -2809,35 +2888,33 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           <div class="platform-tab-panel" data-platform-tab="overview">
           <div class="platform-welcome surface-card">
             <span class="platform-icon" data-ui-icon="building" aria-hidden="true"></span>
-            <div><div class="eyebrow muted">PLATFORM OWNER</div><h2 id="platformOverviewHeading">Platform administration</h2><p>Manage school onboarding, account access, and cloud synchronization health.</p></div>
+            <div class="platform-overview-intro">
+              <h2 id="platformOverviewHeading">Platform overview</h2>
+              <p>See how your schools are doing and go straight to the work that needs your attention.</p>
+              <small id="platformOverviewStatus" role="status">Checking platform records…</small>
+            </div>
+            <button id="platformRefreshButton" class="outline-button compact-button" type="button">Refresh overview</button>
           </div>
-          <p id="platformOverviewStatus" role="status">Checking platform records…</p>
-          <div class="platform-overview-metrics">
-          <div class="stats-grid platform-stat-grid">
-            <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="school" aria-hidden="true"></span><span class="stat-top">Registered schools</span><strong id="platformSchoolCount">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="all">View all schools</button></article>
-            <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="school" aria-hidden="true"></span><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="active">View active schools</button></article>
-            <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="stat-top">Active school accounts</span><strong id="platformActiveAccounts">—</strong><small>Enabled staff account records across schools</small></article>
-            <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="cloud" aria-hidden="true"></span><span class="stat-top">Cloud sync items awaiting delivery</span><strong id="platformQueuedSync">—</strong><small>Pending, retrying and processing on the server</small></article>
-          </div>
-            <section class="workspace-insight" id="platformSchoolsInsight" data-insight-title="School activation" data-insight-note="Registered schools grouped by current account status."></section>
-          </div>
-          <section class="surface-card section-card platform-help-center" id="platformHelpCenter" hidden aria-label="Help Intelligence Center">
-            <div class="section-toolbar"><div><p class="eyebrow muted">KNOWLEDGE GOVERNANCE</p><h3>Help Intelligence Center</h3><p>Review release-aware guides, retire outdated answers, and control AI assistance.</p></div><button id="platformHelpReload" class="outline-button" type="button">Refresh</button></div>
-            <p id="platformHelpSummary" role="status">Loading current release…</p>
-            <form id="platformHelpSettings" class="form-grid platform-school-form" method="post">
-              <label>Automation mode<select id="platformHelpMode"><option value="hybrid">Intelligent hybrid</option><option value="manual">Manual review of every guide</option><option value="automatic">Machine-validated baseline only</option></select></label>
-              <label><input type="checkbox" id="platformHelpAi"> Enable AI explanations</label>
-              <label>AI provider<select id="platformHelpProvider"><option value="cloudflare">Cloudflare</option><option value="openai">OpenAI (may incur charges)</option><option value="none">Built-in guides only</option></select></label>
-              <label>Model (optional override)<input id="platformHelpModel" maxlength="100" placeholder="Configured default"></label>
-              <label>Daily AI attempts<input type="number" id="platformHelpLimit" min="1" max="500" required></label>
-              <div class="form-actions"><button type="submit" class="primary-button">Save Help settings</button></div>
-            </form>
-            <p class="field-hint">Cloudflare account billing settings determine whether AI is free. The daily attempt cap is not a neuron or billing guarantee. Credentials remain server-side.</p>
-            <p id="platformHelpStatus" class="inline-feedback" role="status" aria-live="polite"></p>
-            <details open><summary>Current guides and review queue</summary><div id="platformHelpTopics"></div></details>
-            <details><summary>New or undocumented navigation candidates</summary><p class="field-hint">Static menu candidates require a reviewed guide; they are not automatically published.</p><p id="platformHelpCandidates"></p></details>
-            <details><summary>Removed baseline topics</summary><p id="platformHelpArchived"></p></details>
-            <details><summary>Recent governance audit</summary><ol id="platformHelpAudit"></ol></details>
+          <section class="platform-overview-section" aria-labelledby="platformTasksHeading">
+            <h3 id="platformTasksHeading">Quick actions</h3>
+            <div class="platform-quick-actions">
+              <a class="surface-card" href="/portal.html?view=platformSchools" data-platform-view="platformSchools"><span class="platform-icon" data-ui-icon="school" aria-hidden="true"></span><span><strong>Manage schools</strong><small>Find a school or update its status.</small></span><span data-ui-icon="chevron" aria-hidden="true"></span></a>
+              <a class="surface-card" href="/portal.html?view=platformPlans" data-platform-view="platformPlans"><span class="platform-icon" data-ui-icon="credit-card" aria-hidden="true"></span><span><strong>Manage plans &amp; access</strong><small>Assign a plan or change the tools a school can use.</small></span><span data-ui-icon="chevron" aria-hidden="true"></span></a>
+              <a class="surface-card" href="/portal.html?view=platformOnboard" data-platform-view="platformOnboard"><span class="platform-icon" data-ui-icon="school-plus" aria-hidden="true"></span><span><strong>Add a school</strong><small>Set up a school and its administrator.</small></span><span data-ui-icon="chevron" aria-hidden="true"></span></a>
+              <a class="surface-card" href="/portal.html?view=platformReliability" data-platform-view="platformReliability"><span class="platform-icon" data-ui-icon="activity" aria-hidden="true"></span><span><strong>Check system health</strong><small>Review service alerts and records waiting to sync.</small></span><span data-ui-icon="chevron" aria-hidden="true"></span></a>
+            </div>
+          </section>
+          <section class="platform-overview-section" aria-labelledby="platformSnapshotHeading">
+            <h3 id="platformSnapshotHeading">Schools at a glance</h3>
+            <div class="platform-overview-metrics">
+              <div class="stats-grid platform-stat-grid">
+                <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="school" aria-hidden="true"></span><span class="stat-top">Registered schools</span><strong id="platformSchoolCount">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="all">View all schools</button></article>
+                <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="school" aria-hidden="true"></span><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="active">View active schools</button></article>
+                <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="stat-top">Active staff accounts</span><strong id="platformActiveAccounts">—</strong><small>Across all schools</small></article>
+                <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="cloud" aria-hidden="true"></span><span class="stat-top">Records waiting to sync</span><strong id="platformQueuedSync">—</strong><small>Includes records being sent or retried</small></article>
+              </div>
+              <section class="workspace-insight" id="platformSchoolsInsight" data-insight-title="School status" data-insight-note="Active and inactive schools."></section>
+            </div>
           </section>
             <section class="surface-card platform-storage-card" id="platformStorageCard" aria-label="Database storage analytics">
               <div class="platform-storage-heading">
@@ -2860,6 +2937,27 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 </div>
               </div>
             </section>
+          <details class="surface-card section-card platform-disclosure" data-help-navigation>
+            <summary>Help guides &amp; settings</summary>
+          <section class="surface-card section-card platform-help-center" id="platformHelpCenter" hidden aria-label="Help Intelligence Center">
+            <div class="section-toolbar"><div><p class="eyebrow muted">KNOWLEDGE GOVERNANCE</p><h3>Help Intelligence Center</h3><p>Review release-aware guides, retire outdated answers, and control AI assistance.</p></div><button id="platformHelpReload" class="outline-button" type="button">Refresh</button></div>
+            <p id="platformHelpSummary" role="status">Loading current release…</p>
+            <form id="platformHelpSettings" class="form-grid platform-school-form" method="post">
+              <label>Automation mode<select id="platformHelpMode"><option value="hybrid">Intelligent hybrid</option><option value="manual">Manual review of every guide</option><option value="automatic">Machine-validated baseline only</option></select></label>
+              <label><input type="checkbox" id="platformHelpAi"> Enable AI explanations</label>
+              <label>AI provider<select id="platformHelpProvider"><option value="cloudflare">Cloudflare</option><option value="openai">OpenAI (may incur charges)</option><option value="none">Built-in guides only</option></select></label>
+              <label>Model (optional override)<input id="platformHelpModel" maxlength="100" placeholder="Configured default"></label>
+              <label>Daily AI attempts<input type="number" id="platformHelpLimit" min="1" max="500" required></label>
+              <div class="form-actions"><button type="submit" class="primary-button">Save Help settings</button></div>
+            </form>
+            <p class="field-hint">Cloudflare account billing settings determine whether AI is free. The daily attempt cap is not a neuron or billing guarantee. Credentials remain server-side.</p>
+            <p id="platformHelpStatus" class="inline-feedback" role="status" aria-live="polite"></p>
+            <details><summary>Current guides and review queue</summary><div id="platformHelpTopics"></div></details>
+            <details><summary>New or undocumented navigation candidates</summary><p class="field-hint">Static menu candidates require a reviewed guide; they are not automatically published.</p><p id="platformHelpCandidates"></p></details>
+            <details><summary>Removed baseline topics</summary><p id="platformHelpArchived"></p></details>
+            <details><summary>Recent governance audit</summary><ol id="platformHelpAudit"></ol></details>
+          </section>
+          </details>
           </div>
           <div class="platform-tab-panel" data-platform-tab="reliability" hidden>
  <section class="surface-card section-card">
@@ -2886,7 +2984,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div class="field-group"><label for="platformAdminUsername">Administrator username</label><input id="platformAdminUsername" required maxlength="80" autocomplete="off"></div>
               <div class="field-group"><label for="platformAdminName">Administrator name</label><input id="platformAdminName" required maxlength="160"></div>
               <div class="field-group"><label for="platformAdminPassword">Initial password</label><input id="platformAdminPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></div>
-              <div class="form-actions"><button class="primary-button" id="platformCreateSchoolButton" type="submit">Create school</button><button class="outline-button" id="platformRefreshButton" type="button">Refresh overview</button></div>
+              <div class="form-actions"><button class="primary-button" id="platformCreateSchoolButton" type="submit">Create school</button></div>
             </form><p id="platformFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
           </section>
           </div>
@@ -2894,19 +2992,63 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <section class="surface-card section-card locator-library" id="platformLocatorRequests" hidden><div class="section-toolbar"><div><h3>Locator Slip template requests</h3><p>Review submitted blank division forms. Review does not activate a template.</p></div><button type="button" class="outline-button" id="platformLocatorRefresh">Refresh</button></div><p id="platformLocatorStatus" role="status"></p><div id="platformLocatorList"></div></section>
 </div>
           <div class="platform-tab-panel" data-platform-tab="plans" hidden>
-          <section class="surface-card section-card" id="platformPlansSection" aria-labelledby="platformPlansTitle">
-            <div class="section-toolbar"><div><p class="eyebrow muted">PLATFORM SUBSCRIPTIONS</p><h3 id="platformPlansTitle">Plans &amp; Feature Access</h3><p>Configure school plans, feature overrides and renewal dates. Existing schools remain unchanged until assigned a plan.</p></div><button class="outline-button" type="button" id="platformPlansRefresh">Refresh plans</button></div>
-            <div class="form-grid platform-school-form">
-              <div class="field-group"><label for="platformPlansSchool">School</label><select id="platformPlansSchool"></select></div>
-              <div class="field-group"><label for="platformPlansPlan">Plan</label><select id="platformPlansPlan"></select></div>
-              <div class="field-group"><label for="platformPlansStatus">Status</label><select id="platformPlansStatus"><option value="TRIAL">Trial</option><option value="ACTIVE">Active</option><option value="GRACE">Grace period</option><option value="EXPIRED">Expired</option><option value="SUSPENDED">Suspended</option></select></div>
-              <div class="field-group"><label for="platformPlansEnd">Expires on (optional)</label><input id="platformPlansEnd" type="date"></div>
+          <section class="surface-card section-card platform-plans-editor" id="platformPlansSection" aria-labelledby="platformPlansTitle">
+            <div class="section-toolbar">
+              <div><h3 id="platformPlansTitle">School plan &amp; access</h3><p>Choose a school to see its current plan and change the tools it can use.</p></div>
+              <button class="outline-button" type="button" id="platformPlansRefresh" disabled>Refresh</button>
             </div>
-            <h4>School-specific feature overrides</h4><p class="scope-note">Leave as plan default, explicitly allow, or explicitly restrict. Overrides do not change role permissions.</p>
-            <div id="platformPlansFeatures" class="form-grid platform-school-form"></div>
-            <div class="form-actions"><button type="button" class="primary-button" id="platformPlansSave">Save school subscription</button></div>
-            <p id="platformPlansFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
+            <p id="platformPlansLoadStatus" class="inline-feedback" role="status">Loading schools and plans…</p>
+            <div class="field-group platform-school-picker">
+              <label for="platformPlansSchool">School</label>
+              <select id="platformPlansSchool" disabled><option value="">Select a school</option></select>
+            </div>
+            <div id="platformSchoolPlanSettings" hidden>
+              <p id="platformCurrentPlan" class="platform-plan-note" role="status"></p>
+              <form id="platformSchoolPlanForm" method="post">
+                <div class="form-grid platform-plans-grid">
+                  <div class="field-group"><label for="platformPlansPlan">Plan</label><select id="platformPlansPlan" required></select></div>
+                  <div class="field-group"><label for="platformPlansStatus">Subscription status</label><select id="platformPlansStatus" required><option value="TRIAL">Trial</option><option value="ACTIVE">Active</option><option value="GRACE">Grace period</option><option value="EXPIRED">Expired</option><option value="SUSPENDED">Suspended</option></select></div>
+                  <div class="field-group"><label for="platformPlansEnd">End date (optional)</label><input id="platformPlansEnd" type="date" aria-describedby="platformPlansEndHint"><small id="platformPlansEndHint">Uses the end of the selected day in Philippine time. Leave blank for no end date.</small></div>
+                </div>
+                <p id="platformPlanStatusHint" class="field-hint"></p>
+                <details class="platform-disclosure" id="platformSchoolFeatures">
+                  <summary>Feature access for this school <span id="platformFeatureCount"></span></summary>
+                  <p>Each tool follows the selected plan unless you choose Allow or Restrict for this school. User roles still control who can use an available tool.</p>
+                  <div id="platformPlansFeatures" class="platform-feature-groups"></div>
+                </details>
+                <div class="form-actions"><button type="submit" class="primary-button" id="platformPlansSave" disabled>Save school settings</button></div>
+              </form>
+            </div>
+            <p id="platformPlansFeedback" class="inline-feedback" role="status"></p>
           </section>
+          <section class="surface-card section-card platform-subscription-summary" aria-labelledby="platformSubscriptionTitle">
+            <h3 id="platformSubscriptionTitle">Subscriptions at a glance</h3>
+            <p id="platformSubscriptionStatus" role="status">Loading subscription totals…</p>
+            <dl id="platformSubscriptionCounters" class="platform-subscription-counters"></dl>
+          </section>
+          <details class="surface-card section-card platform-disclosure" id="platformTemplateSection">
+            <summary>Plan templates <small>Set the default tools, limits and prices for a plan.</small></summary>
+            <form id="platformTemplateForm" method="post">
+              <p>Changes to an existing template can affect all schools using it. Prices are for reference. Saving a plan does not charge schools.</p>
+              <div class="form-grid platform-plans-grid">
+                <div class="field-group"><label for="platformTemplateSelect">Plan to edit</label><select id="platformTemplateSelect" disabled><option value="">Create a new plan</option></select></div>
+                <div class="field-group"><label for="platformTemplateName">Plan name</label><input id="platformTemplateName" required minlength="2" maxlength="100"></div>
+                <div class="field-group" id="platformTemplateCodeField"><label for="platformTemplateCode">Plan code</label><input id="platformTemplateCode" required pattern="[a-z][a-z0-9_]{1,39}" aria-describedby="platformTemplateCodeHint"><small id="platformTemplateCodeHint">Use 2–40 lowercase letters, numbers or underscores. Start with a letter.</small></div>
+                <div class="field-group"><label for="platformTemplatePrice">Reference monthly price (₱)</label><input id="platformTemplatePrice" type="number" min="0" max="1000000" step="0.01" required></div>
+                <div class="field-group"><label for="platformTemplateStudents">Student limit</label><input id="platformTemplateStudents" type="number" min="0" step="1" required><small>Enter 0 to prevent new enrollments.</small></div>
+                <div class="field-group"><label for="platformTemplateSms">Monthly text message limit</label><input id="platformTemplateSms" type="number" min="0" step="1" required></div>
+                <div class="field-group" id="platformTemplateActiveField" hidden><label for="platformTemplateActive">Availability</label><select id="platformTemplateActive"><option value="true">Available for assignment</option><option value="false">Unavailable for assignment</option></select></div>
+              </div>
+              <h4>Features included by default</h4>
+              <div id="platformTemplateFeatures" class="platform-feature-groups"></div>
+              <div class="form-actions"><button id="platformTemplateSave" type="submit" class="primary-button" disabled>Save plan template</button></div>
+              <p id="platformTemplateFeedback" class="inline-feedback" role="status"></p>
+            </form>
+          </details>
+          <details class="surface-card section-card platform-disclosure">
+            <summary>Recent subscription changes <small>See who updated school settings and when.</small></summary>
+            <div id="platformSubscriptionHistory" class="table-scroll" role="region" aria-label="Recent subscription changes" tabindex="0"></div>
+          </details>
           </div>
           <div class="platform-tab-panel" data-platform-tab="security" hidden>
           <section class="surface-card section-card" id="platformAiCenter" aria-labelledby="platformAiCenterTitle">
@@ -2978,7 +3120,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <p id="platformRecoveryFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
           </section>
           </div>
-          <div class="platform-tab-panel" data-platform-tab="schoolDirectory" hidden>
+          <div class="platform-tab-panel" data-platform-tab="schoolDirectory" id="platformSchoolDirectory" hidden>
           <section class="surface-card section-card"><div class="section-toolbar"><div><h3>Schools</h3><p>Review school records and active users. Deactivate to preserve records; Delete requires two confirmations and stores a recovery snapshot.</p></div></div>
             <label for="platformDirectoryFilter">School status <select id="platformDirectoryFilter"><option value="all">All schools</option><option value="active">Active schools</option></select></label><div class="table-scroll"><table><thead><tr><th>School</th><th>Code</th><th>Users</th><th>Learners</th><th>Cloud sync</th><th>Status</th><th>Action</th></tr></thead><tbody id="platformSchoolRows"><tr><td colspan="7" class="empty-cell">Loading schools…</td></tr></tbody></table></div>
             <p id="platformSchoolActionFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
@@ -3055,7 +3197,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/sardo-monitor.js?v=5" defer></script><script src="/parent-dashboard.js?v=5" defer></script>
   <script src="/platform-ai-ui.js?v=2" defer></script>
   <script src="/question-maker-ui.js?v=1" defer></script>
-  <script src="/platform-plans-ui.js?v=9" defer></script>
+  <script src="/platform-plans-ui.js?v=10" defer></script>
   <script src="/platform-school-health.js?v=2" defer></script>
   <script src="/planner.js?v=5" defer></script>
   <script src="/manual-folio.js?v=25" defer></script>
