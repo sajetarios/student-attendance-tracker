@@ -10,7 +10,7 @@
     const response = await fetch(path,{credentials:'same-origin',cache:'no-store',
       ...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});
     const data = await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.error || ('Request failed ('+response.status+')'));
+    if(!response.ok)throw Object.assign(new Error(data.error || ('Request failed ('+response.status+')')),{status:response.status});
     return data;
   }
   function initScanner(user) {
@@ -141,6 +141,11 @@
     windowToggle?.addEventListener('change',()=>{if(windowFields)windowFields.hidden=!windowToggle.checked;});
     let eligibleTeachers=[];
     let assigned=false,expiryMonotonicDeadline=0,rotationMonotonicDeadline=0,busy=false;
+    let generation=0,retryAt=0;
+    const disconnected=()=>navigator.onLine===false;
+    const offlineText='Offline. Reconnect to generate a lunch QR or record your own attendance.';
+    const explain=error=>disconnected()?offlineText:error instanceof TypeError?
+      'Unable to reach Attendigo. Check your connection and try again.':error.message;
     function setStatus(message,failed=false) {
       status.textContent=message;
       status.classList.toggle('is-error',failed);
@@ -153,7 +158,7 @@
     function setBusy(value) {
       busy=value;
       slot.disabled=value;
-      action.disabled=value || (!admin&&!assigned);
+      action.disabled=value || (!admin&&(!assigned||!!expiryMonotonicDeadline||!!retryAt));
       if(revoked)revoked.disabled=value||!assigned;
       if(teacherSelect)teacherSelect.querySelectorAll('input[type="checkbox"]').forEach(input=>{input.disabled=value;});
       if(departmentSelect)departmentSelect.disabled=value;
@@ -161,11 +166,20 @@
     }
     async function refresh() {
       if(busy)return;
+      const current=++generation;
       clearQr();
+      if(!admin){
+        assigned=false;
+        retryAt=0;
+        setBusy(false);
+        if(disconnected()){setStatus(offlineText,true);return;}
+        setStatus('Checking presenter assignment…');
+      }
       if(day)day.textContent=dateNow();
       try {
         const info=await request('/api/staff-attendance/lunch/presenter?'+
           new URLSearchParams({slot:slot.value}).toString());
+        if(current!==generation)return;
         assigned=!!info.assigned;
         if(admin) {
           if(enabledSwitch)enabledSwitch.checked=info.enabled!==false;
@@ -208,7 +222,7 @@
           setStatus(presenters.length+' active presenter(s) for '+slotLabel(slot.value)+'. Select additional teachers to authorize.');
           revoked.disabled=true;
         }else{
-          assigned=!!info.isCurrentPresenter;
+          assigned=info.enabled!==false&&!!info.isCurrentPresenter;
           setStatus(info.enabled===false?'Lunch QR is disabled in your department. Use supervised Gatekeeper scanning.':assigned
             ? 'You are assigned to present the '+slotLabel(slot.value)+' QR today.'
             : info.assigned
@@ -216,7 +230,7 @@
               : 'No presenter assigned. Ask your Department Head.');
           action.disabled=!assigned;
         }
-      }catch(error){assigned=false;action.disabled=true;if(revoked)revoked.disabled=true;setStatus(error.message,true);}
+      }catch(error){if(current!==generation)return;assigned=false;action.disabled=true;if(revoked)revoked.disabled=true;setStatus(explain(error),true);}
     }
     slot.addEventListener('change',()=>{refresh().catch(()=>{});});
     if(admin) {
@@ -321,15 +335,22 @@
     }else{
       const selfButtons={AM_OUT:$('staffLunchSelfOut'),PM_IN:$('staffLunchSelfIn')};
       const selfStatus=$('staffLunchSelfStatus');
-      let selfBusy=false;
+      let selfBusy=false,selfVersion=0,selfUnavailable=true;
+      const disableSelf=()=>Object.values(selfButtons).forEach(b=>{if(b)b.disabled=true;});
       const selfMessage=(message,error=false)=>{
         if(!selfStatus)return;
         selfStatus.textContent=message;
         selfStatus.classList.toggle('is-error',error);
       };
       async function refreshSelf(){
+        const version=++selfVersion;
+        disableSelf();
+        selfUnavailable=true;
+        if(disconnected()){selfMessage(offlineText,true);return;}
         try{
           const result=await request('/api/staff-attendance/lunch/self/status');
+          if(version!==selfVersion)return;
+          selfUnavailable=false;
           const events=Array.isArray(result.events)?result.events:[];
           const granted=new Set(result.authorizedSlots||[]);
           for(const entry of ['AM_OUT','PM_IN']){
@@ -343,8 +364,9 @@
           }
           selfMessage('Only authorized presenter slots can be recorded. Times are assigned by the server.');
         }catch(error){
-          Object.values(selfButtons).forEach(button=>{if(button)button.disabled=true;});
-          selfMessage(error.message,true);
+          if(version!==selfVersion)return;
+          disableSelf();
+          selfMessage(explain(error),true);
         }
       }
       for(const [entry,button] of Object.entries(selfButtons)){
@@ -367,15 +389,31 @@
           finally{selfBusy=false;await refreshSelf();}
         });
       }
+      window.addEventListener('offline',()=>{
+        ++generation;
+        retryAt=0;
+        assigned=false;
+        clearQr();
+        setBusy(false);
+        setStatus(offlineText,true);
+        void refreshSelf();
+      });
+      window.addEventListener('online',()=>{
+        void refresh();
+        if(!selfBusy)void refreshSelf();
+      });
+      slot.addEventListener('change',()=>{if(selfUnavailable&&!selfBusy)void refreshSelf();});
       void refreshSelf();
-      action.addEventListener('click',()=>issue().catch(()=>{}));
-      async function issue(){
-        if(busy||!assigned)return;
-        setBusy(true);clearQr();setStatus('Verifying your location before generating the QR…');
+      action.addEventListener('click',()=>{if(!action.disabled)void issue();});
+      async function issue(retried=false){
+        if(busy||!assigned||disconnected()||retryAt)return;
+        const current=generation;
+        setBusy(true);setStatus('Verifying your location before generating the QR…');
         let position=null,gpsError='';
         try{
           if(!window.attendigoPreciseLocation)throw Error('Location service unavailable. Refresh Attendigo.');
           position=await window.attendigoPreciseLocation.collectPreciseLocation({onProgress:quality=>{
+            if(current!==generation)return;
             setStatus('Checking department GPS: about '+quality.accuracyMeters+' m accuracy…');
           }});
         }catch(error){
@@ -383,31 +421,56 @@
             'Could not capture fresh GPS. Enable location services and retry near your department.';
         }
         try{
+          if(current!==generation)return;
+          const started=performance.now();
           // Report missing GPS too, allowing the server to revoke this presenter's old QR.
           const result=await request('/api/staff-attendance/lunch/challenges',{
             method:'POST',body:JSON.stringify({slot:slot.value,location:position})
           });
+          if(current!==generation)return;
           if(result.locationVerified!==true)throw Error('Presenter location was not verified. Refresh Attendigo and try again.');
           if(typeof result.qrImage!=='string'||!result.qrImage.startsWith('data:image/png;base64,'))
             throw Error('QR image unavailable. Please retry.');
           output.src=result.qrImage;
           output.hidden=false;
-          if(!Number.isFinite(Number(result.remainingMs)))
+          if(!Number.isFinite(Number(result.remainingMs))||Number(result.remainingMs)<=performance.now()-started)
             throw Error('Secure lunch QR lifetime unavailable.');
           // Monotonic time does not shift when someone changes the device wall clock.
-          expiryMonotonicDeadline=performance.now()+Math.max(0,Math.min(60000,Number(result.remainingMs)));
+          expiryMonotonicDeadline=started+Math.max(0,Math.min(60000,Number(result.remainingMs)));
           rotationMonotonicDeadline=performance.now()+30000;
+          if(selfUnavailable&&!selfBusy)void refreshSelf();
           setStatus('Location verified — '+slotLabel(slot.value)+' QR ready. Staff scan with their own signed-in phone.');
           if(expiry)expiry.textContent='Changes every 30 seconds. Previous QR remains valid briefly for slow connections.';
-        }catch(error){clearQr();setStatus(error.message+(gpsError?' '+gpsError:'')+' QR stopped. Use the Gatekeeper fallback if needed.',true);}finally{setBusy(false);}
+        }catch(error){
+          if(current!==generation)return;
+          if(error.status===429&&!retried&&position&&!disconnected()){
+            retryAt=performance.now()+21000;
+            setStatus('QR rotation is already in progress. Retrying in 21 seconds…');
+            return;
+          }
+          clearQr();
+          setStatus(explain(error)+(gpsError?' '+gpsError:'')+' Use the Gatekeeper fallback if needed.',true);
+        }finally{if(current===generation)setBusy(false);}
       }
-      // Rotations happen only in the visible presenter view. The backend
-      // overlaps at most a short 60-second validity window for slow networks.
-      window.setInterval(()=>{
+      function tick(){
+        const now=performance.now();
+        if(expiryMonotonicDeadline&&now>=expiryMonotonicDeadline){
+          clearQr();
+          setBusy(busy);
+          if(!busy&&!retryAt)setStatus('QR expired. Generate a new code.');
+        }
         const view=$('teacherLunchQrView');
-        if(!document.hidden && view&&!view.hidden && assigned && expiryMonotonicDeadline &&
-           performance.now()>=rotationMonotonicDeadline && !busy)issue().catch(()=>{});
-      },5000);
+        const visible=!document.hidden&&view&&!view.hidden;
+        if(!visible||!assigned||busy||disconnected())return;
+        if(retryAt){
+          if(now>=retryAt){retryAt=0;void issue(true);}
+          return;
+        }
+        if(rotationMonotonicDeadline&&now>=rotationMonotonicDeadline)void issue();
+      }
+      window.setInterval(tick,1000);
+      document.addEventListener('visibilitychange',tick);
+      window.addEventListener('pageshow',tick);
     }
     await refresh();
   }
