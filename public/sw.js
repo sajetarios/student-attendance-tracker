@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v636-lunch-slot";
+const CACHE = "attendigo-v637-student-workspace";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -117,8 +117,8 @@ const SHELL = [
   "/session-guard.js?v=11",
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
-  "/student-portal-refinement.css?v=5",
-  "/student-portal.js?v=39",
+  "/student-portal-refinement.css?v=6",
+  "/student-portal.js?v=40",
   "/student-qr-offline.js?v=6",
   "/student-qr-offline.html",
   "/student-qr-offline-page.js?v=6",

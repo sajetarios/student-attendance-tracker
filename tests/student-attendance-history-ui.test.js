@@ -25,8 +25,8 @@ test('date, subject, area and search filters combine without treating missing re
 test('student history is compact, private and supports light/dark appearance',()=>{
  assert.doesNotMatch(html,/<table class="student-table">/);
  assert.match(html,/id="studentAttendanceCard" hidden/);
- assert.ok(html.indexOf('id="studentProfileCard"')<html.indexOf('id="studentQrEntryTitle"'));
- assert.ok(html.indexOf('id="studentQrEntryTitle"')<html.indexOf('id="studentAttendanceCard"'));
+ assert.ok(html.indexOf('id="studentQrEntryTitle"')<html.indexOf('id="studentProfileCard"'));
+ assert.ok(html.indexOf('id="studentProfileCard"')<html.indexOf('id="studentAttendanceCard"'));
  assert.match(js,/<details class="student-history-group"/);
  assert.match(js,/HISTORY_DAYS_PER_PAGE = 5/);
  assert.match(html,/up to 200 latest accepted records/);
@@ -52,7 +52,7 @@ test('responsive student workspace preserves control IDs, contrast and scanner a
  const responsive=html.match(/<style id="student-responsive-workspace">([\s\S]*?)<\/style>/)?.[1];
  assert.ok(responsive);
  assert.ok(html.indexOf('attendigo-signature.css')<html.indexOf('student-portal-refinement.css'));
- assert.match(html,/<div class="student-primary-workspace">\s*<section[^>]*id="studentProfileCard"[\s\S]*?id="studentScanQr"[\s\S]*?<\/section>\s*<\/div>\s*<section[^>]*id="studentQrScannerCard"/);
+ assert.match(html,/<div class="student-primary-workspace">\s*<section[^>]*id="studentQrEntryCard"[\s\S]*?id="studentScanQr"[\s\S]*?id="studentProfileCard"[\s\S]*?<\/section>\s*<\/div>\s*<section[^>]*id="studentQrScannerCard"/);
  assert.match(css,/@media \(min-width: 960px\)[\s\S]*?grid-template-columns:\s*minmax\(0, 1\.32fr\) minmax\(0, 0\.92fr\)/);
  assert.match(css,/@media \(max-width: 767px\)[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
  assert.match(css,/student-header #studentWelcomeDescription\s*\{[\s\S]*?color:\s*var\(--sp-muted\) !important/);
