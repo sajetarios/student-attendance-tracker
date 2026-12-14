@@ -10,6 +10,9 @@ const OFFLINE_REQUIRED = [
   "/staff-lunch-checkin.js?v=7",
   "/staff-precise-location.js?v=1",
   "/portal.css",
+  // A saved native portal shell can still reference v20 during this update.
+  "/attendigo-sidebar-adaptive.css?v=20",
+  "/attendigo-sidebar-adaptive.css?v=21",
   "/assets/attendigo-symbol-transparent.svg?v=2",
   "/offline-dashboard.html",
   "/offline-dashboard-shell.css?v=2",
@@ -97,7 +100,6 @@ const SHELL = [
   "/assets/attendigo-wordmark-on-dark.svg?v=5",
   "/assets/attendigo-wordmark-on-light.svg?v=5",
   "/assets/attendigo-symbol-transparent.svg?v=5",
-  "/attendigo-sidebar-adaptive.css?v=20",
   "/user-management-readability.css?v=6",
   "/user-nav-reorg.css?v=1",
   "/attendigo-sidebar-adaptive.js?v=9",
