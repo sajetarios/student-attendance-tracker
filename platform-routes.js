@@ -3,6 +3,7 @@
 const { hashPassword } = require('./auth-security');
 
 function registerPlatformRoutes(app, pool, { authenticatePlatform, requirePlatformAdmin }) {
+  require('./resource-management').registerResources(app, pool, { authenticatePlatform, requirePlatformAdmin });
   const guard = [authenticatePlatform, requirePlatformAdmin];
   require('./platform-plan-routes').registerPlatformPlanRoutes(app,pool,{authenticatePlatform,requirePlatformAdmin});
   require('./platform-school-deletion-routes').registerPlatformSchoolDeletionRoutes(app, pool, { authenticatePlatform, requirePlatformAdmin });

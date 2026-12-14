@@ -1,5 +1,5 @@
 {
-  "review": "Reviewed encrypted Lunch QR recovery, presenter actions, staff scan and connectivity help for the same browser and valid session. 2026-12-14: Verified that the four login-media redirects and login-only CSP leave schedule creation, staffing queue routes and their role checks unchanged. Hybrid Lunch QR review covers presenter GPS, session expiry, personal punches, signed scans and independent review. 2026-12-14: Rechecked presenter selection, personal lunch confirmation and staff scan guides against the v13 script and portal. Rotation requires connectivity and never submits a personal punch. 2026-12-14: Checked Lunch QR duplicate and chronology handling. The staff guide still distinguishes verified scans from independent review and pending offline captures. 2026-12-14: Rechecked student confirmation and staff register guides. Batched online scans acknowledge individual committed events. Pending offline records, teacher finalization and staffing steps remain unchanged. 2026-12-14: Reviewed check-in and Lunch QR guidance after batching online reads. Student confirmations remain individual, offline staff scans require review, and teacher, monitoring and staffing permissions are unchanged. 2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged. 2026-12-12: Reviewed the liquid-card and semantic-icon release against production c36d2eee. Refreshed only the 18 workflow reviews affected by four role-matched dashboard icon assignments, decorative leave navigation icons, the expanded Official Business Reviews label, and the Gatekeeper page stylesheet version. Tour instructions, role plans, navigation and form locators, authorization dependencies, QR capture/retry and reconciliation behavior remain unchanged. Rechecked the SF1 Students navigation icon separately; import preview, commit controls and adviser scope are unchanged. Reviewed the Department Head mobile spacing fix: the Gatekeeper offline page only advances its shared stylesheet URL from v10 to v11; the new selectors cannot match that page. Refreshed only that source digest in gatekeeper-scan; guide steps, anchors, authorization, capture/retry behavior and governance scopes are unchanged. 2026-12-13: Reviewed Phases 1-5 comprehensive remediation across all 49 help topics (cookie-only browser auth, MFA lockout/rotation, tenant isolation, async error/pool resilience, SY 2026+ ECR & SF1/SF2/SF9/Form 48/Lunch QR accuracy, offline QR renderer & snapshot parity, WCAG 2.1 AA accessibility & sanitized Help AI question passthrough). All role boundaries, navigation anchors, and step instructions remain accurate and unchanged. 2026-12-13: Updated Principal workspace walkthrough nav anchor from refreshDashboard to principalOverviewNav so launching Ask Attendigo from the Principal Help & Support panel highlights Overview navigation cleanly instead of hidden filter controls, bumped attendigo-help-topics.js cache version to v=23 across portals and service worker.",
+  "review": "Resource controls are inside the existing Super Admin tab, with filter and navigation anchors preserved. The shared portal only changes the diagnostics script URL. QR admission, snapshot reads and roster batching preserve verification, retry, and role boundaries. Reviewed encrypted Lunch QR recovery, presenter actions, staff scan and connectivity help for the same browser and valid session. 2026-12-14: Verified that the four login-media redirects and login-only CSP leave schedule creation, staffing queue routes and their role checks unchanged. Hybrid Lunch QR review covers presenter GPS, session expiry, personal punches, signed scans and independent review. 2026-12-14: Rechecked presenter selection, personal lunch confirmation and staff scan guides against the v13 script and portal. Rotation requires connectivity and never submits a personal punch. 2026-12-14: Checked Lunch QR duplicate and chronology handling. The staff guide still distinguishes verified scans from independent review and pending offline captures. 2026-12-14: Rechecked student confirmation and staff register guides. Batched online scans acknowledge individual committed events. Pending offline records, teacher finalization and staffing steps remain unchanged. 2026-12-14: Reviewed check-in and Lunch QR guidance after batching online reads. Student confirmations remain individual, offline staff scans require review, and teacher, monitoring and staffing permissions are unchanged. 2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged. 2026-12-12: Reviewed the liquid-card and semantic-icon release against production c36d2eee. Refreshed only the 18 workflow reviews affected by four role-matched dashboard icon assignments, decorative leave navigation icons, the expanded Official Business Reviews label, and the Gatekeeper page stylesheet version. Tour instructions, role plans, navigation and form locators, authorization dependencies, QR capture/retry and reconciliation behavior remain unchanged. Rechecked the SF1 Students navigation icon separately; import preview, commit controls and adviser scope are unchanged. Reviewed the Department Head mobile spacing fix: the Gatekeeper offline page only advances its shared stylesheet URL from v10 to v11; the new selectors cannot match that page. Refreshed only that source digest in gatekeeper-scan; guide steps, anchors, authorization, capture/retry behavior and governance scopes are unchanged. 2026-12-13: Reviewed Phases 1-5 comprehensive remediation across all 49 help topics (cookie-only browser auth, MFA lockout/rotation, tenant isolation, async error/pool resilience, SY 2026+ ECR & SF1/SF2/SF9/Form 48/Lunch QR accuracy, offline QR renderer & snapshot parity, WCAG 2.1 AA accessibility & sanitized Help AI question passthrough). All role boundaries, navigation anchors, and step instructions remain accurate and unchanged. 2026-12-13: Updated Principal workspace walkthrough nav anchor from refreshDashboard to principalOverviewNav so launching Ask Attendigo from the Principal Help & Support panel highlights Overview navigation cleanly instead of hidden filter controls, bumped attendigo-help-topics.js cache version to v=23 across portals and service worker.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -211,15 +211,15 @@
         ],
         [
           "class-qr-routes.js",
-          "21e9ffa3c65d6b74b2b6e013ea991c422cffa2d0"
+          "aef3aa746e908526f501652d3976e7e8b4d3d13f"
         ],
         [
           "manual-attendance-routes.js",
-          "202f8dd05b2131978ad734480584be04220fb4a8"
+          "28135751ff5a11cc3c56a13f3798ee6c05cbacf3"
         ],
         [
           "offline-sync-routes.js",
-          "83990694d35f01dabfbb8d9975152fdf18a0a0b2"
+          "de671f086c331565c04bab0654f80fc1ebf4b0d8"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -342,7 +342,7 @@
         ],
         [
           "offline-sync-routes.js",
-          "83990694d35f01dabfbb8d9975152fdf18a0a0b2"
+          "de671f086c331565c04bab0654f80fc1ebf4b0d8"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -366,7 +366,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/workspace-policy.js",
@@ -466,7 +466,7 @@
       [
         [
           "class-qr-routes.js",
-          "21e9ffa3c65d6b74b2b6e013ea991c422cffa2d0"
+          "aef3aa746e908526f501652d3976e7e8b4d3d13f"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -1375,7 +1375,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/workspace-policy.js",
@@ -1554,7 +1554,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/workspace-policy.js",
@@ -1717,7 +1717,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/workspace-policy.js",
@@ -1833,7 +1833,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/workspace-policy.js",
@@ -2186,11 +2186,11 @@
       [
         [
           "class-qr-routes.js",
-          "41eb916774e5a30f52df23e10a3e7fcf37a204a7"
+          "de24459c57f6a378d0abb610705b9ec8295ebedf"
         ],
         [
           "offline-sync-routes.js",
-          "83990694d35f01dabfbb8d9975152fdf18a0a0b2"
+          "de671f086c331565c04bab0654f80fc1ebf4b0d8"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -2890,7 +2890,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3045,7 +3045,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3174,15 +3174,23 @@
         ],
         [
           "public/platform-reliability.js",
-          "a54d443264ff9c77fdb8effbf6cf987a3750a682"
+          "da127e47e54bdada8c560285efe35dafef9cf015"
+        ],
+        [
+          "public/platform-resources.js",
+          "cdb7e032b8d8a21e7292152df64e834a4ba4716f"
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/workspace-policy.js",
           "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "resource-management.js",
+          "71ae1b63dd7276a44d35f2878a1823f0b1fcbda4"
         ],
         [
           "system-reliability.js",
@@ -3276,7 +3284,7 @@
       [
         [
           "platform-routes.js",
-          "9ed6c7d76ee2805c597ae03a00dcf54642e1cf88"
+          "348c7cb2d546a0fa599345eae4807bce7a763a48"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -3284,7 +3292,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/workspace-policy.js",
@@ -3579,7 +3587,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3761,7 +3769,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3882,7 +3890,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3986,7 +3994,7 @@
       [
         [
           "class-qr-routes.js",
-          "21e9ffa3c65d6b74b2b6e013ea991c422cffa2d0"
+          "aef3aa746e908526f501652d3976e7e8b4d3d13f"
         ],
         [
           "public/app-dialog.js",
@@ -3998,7 +4006,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -4382,7 +4390,7 @@
         ],
         [
           "public/portal.js",
-          "8451184c253477bf87b89ef541d8125ac851af89"
+          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
         ],
         [
           "public/workspace-policy.js",
@@ -5375,7 +5383,7 @@
       [
         [
           "offline-sync-routes.js",
-          "83990694d35f01dabfbb8d9975152fdf18a0a0b2"
+          "de671f086c331565c04bab0654f80fc1ebf4b0d8"
         ],
         [
           "public/attendance-sync-center.js",

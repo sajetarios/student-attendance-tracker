@@ -139,6 +139,7 @@ function actorIdentity(auth) {
 }
 
 function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles }) {
+  const snapshotRead = require('./snapshot-reads').snapshotReads(pool);
   const teacherOnly = requireSchoolRoles('TEACHER');
 
   let pendingProbe;
@@ -444,7 +445,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         };
         await require('./verified-offline-gate').addGatePhotos(pool,actor.schoolId,data.directory,learners.rows,staff.rows);
       } else if (actor.role === 'TEACHER') {
-        const periods = await pool.query(
+        const periods = await snapshotRead(
           `SELECT p.period_id AS "periodId", p.grade_level AS "gradeLevel", p.section,
                   COALESCE(sub.subject_name, p.subject_name) AS "subjectName",
                   COALESCE(sub.subject_category, psub.subject_category, 'ACADEMIC_SUBJECT') AS "subjectCategory",
@@ -522,7 +523,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         const uniqueLearnerIds = new Set();
         const qrSelect = canIncludeQrToken ? ', s.qr_token AS "qrToken"' : '';
         if (sectionEntries.size) {
-          const studentsBySection = await pool.query(
+          const studentsBySection = await snapshotRead(
             `WITH learners AS MATERIALIZED (
                SELECT s.student_id AS "studentId", s.full_name AS "fullName",
                     s.last_name AS "lastName", s.first_name AS "firstName", s.middle_name AS "middleName",

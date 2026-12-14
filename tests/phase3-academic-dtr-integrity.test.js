@@ -270,7 +270,7 @@ test('Phase 3: Manual attendance rejects PRESENT/LATE when a confirmed SF2 absen
         if (sql.includes('FROM class_period_days')) return { rows: [], rowCount: 0 };
         if (sql.includes('FROM school_calendar_exceptions')) return { rows: [], rowCount: 0 };
         if (sql.includes('FROM class_attendance_finalizations')) return { rows: [], rowCount: 0 };
-        if (sql.includes('FROM students s')) return { rows: [{ '?column?': 1 }], rowCount: 1 };
+        if (sql.includes('FROM students s')) return { rows: params[1].map(student_id=>({student_id})), rowCount: 1 };
         if (sql.includes('FROM sf2_daily_overrides')) return { rows: [{ '?column?': 1 }], rowCount: 1 };
         return { rows: [], rowCount: 0 };
       },
