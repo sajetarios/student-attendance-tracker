@@ -43,6 +43,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script defer src="/attendigo-module-layout.js?v=4"></script>
 <link rel="stylesheet" href="/attendigo-revamp.css?v=11">
 <link rel="stylesheet" href="/principal-operations.css?v=1">
+<script src="/account-authenticator.js?v=3" defer></script>
 </head>
 <body>
 <a class="skip" href="#principalContent">Skip to dashboard content</a>
@@ -105,7 +106,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <p class="principal-nav-group-label" id="principalMyWorkspace">My account</p>
      <button type="button" class="principal-nav-item" data-section="personal" aria-controls="personalPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="timecard" aria-hidden="true"></span><span class="nav-label">My Attendance, Leave &amp; OB</span></button>
      <button type="button" class="principal-nav-item" data-section="badge" aria-controls="badgePanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="nav-label">My QR Badge</span></button>
-     <a class="principal-nav-item" href="/account-authenticator.html"><span class="principal-nav-icon" data-ui-icon="key" aria-hidden="true"></span><span class="nav-label">Two-step sign-in</span></a>
+     <button class="principal-nav-item" type="button" data-mfa-open><span class="principal-nav-icon" data-ui-icon="key" aria-hidden="true"></span><span class="nav-label">Two-step verification</span><small data-mfa-state></small></button>
     </div>
     <div class="principal-nav-group" role="group" aria-labelledby="principalHelpMenu">
      <p class="principal-nav-group-label" id="principalHelpMenu">Help &amp; reference</p>

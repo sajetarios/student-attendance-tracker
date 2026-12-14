@@ -263,7 +263,7 @@ function registerAuthRoutes(app, pool) {
       const school = schoolResult.rows[0];
       const accountResult = await pool.query(
         `SELECT sa.student_account_id, sa.student_id, sa.username, sa.password_hash,
-                sa.active, sa.must_change_password, sa.failed_login_attempts, sa.locked_until,
+                sa.active, sa.must_change_password, sa.failed_login_attempts, sa.locked_until, sa.privileged_mfa,
                 s.full_name, s.grade_level, s.section
          FROM student_accounts sa
          JOIN students s ON s.school_id=sa.school_id AND s.student_id=sa.student_id AND s.active=TRUE
@@ -292,12 +292,7 @@ function registerAuthRoutes(app, pool) {
         await recordAuthAudit({ schoolId: school.school_id, actorType: 'SYSTEM', actorUserId: null, action: 'AUTH_STUDENT_LOGIN_FAILED', entityType: 'student_account', entityId: account.student_account_id });
         return res.status(401).json({ error: 'Invalid login credentials.' });
       }
-      await pool.query(
-        `UPDATE student_accounts
-         SET failed_login_attempts=0, locked_until=NULL, last_login_at=NOW(), updated_at=NOW()
-         WHERE student_account_id=$1`,
-        [account.student_account_id]
-      );
+
       if(staffCookieToken(req)) {
       const existingStaff=await pool.query('SELECT session_id FROM user_sessions WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>NOW() LIMIT 1',[hashToken(staffCookieToken(req))]);
       if(existingStaff.rowCount)return res.status(409).json({error:'A staff account is signed in on this browser. Sign out before switching to a student.',accountSwitchRequired:true});
@@ -307,14 +302,29 @@ function registerAuthRoutes(app, pool) {
         const active=await pool.query(`SELECT ss.student_account_id FROM student_sessions ss WHERE ss.token_hash=$1 AND ss.revoked_at IS NULL AND ss.expires_at>NOW() LIMIT 1`,[hashToken(existingCookie)]);
         if(active.rowCount && String(active.rows[0].student_account_id)!==String(account.student_account_id))
           return res.status(409).json({error:'Another student is signed in on this browser. Sign out of that account to continue.',accountSwitchRequired:true});
-        if(active.rowCount)await pool.query('UPDATE student_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL',[hashToken(existingCookie)]);
       }
+      const identity = principal(account.student_account_id, school.school_id, 'STUDENT');
+      const factor = await verifyLoginFactor(pool, identity, account, req.body.factor);
+      if (factor.version === undefined) {
+        if (factor.invalid) {
+          await recordFailedLogin('student_accounts', account.student_account_id);
+          await recordAuthAudit({schoolId:school.school_id, actorType:'SYSTEM', actorUserId:null,
+            action:'AUTH_STUDENT_MFA_FAILED', entityType:'student_account', entityId:account.student_account_id});
+        }
+        return factorRequired(res, factor);
+      }
+      await pool.query(
+        `UPDATE student_accounts
+         SET failed_login_attempts=0, locked_until=NULL, last_login_at=NOW(), updated_at=NOW()
+         WHERE student_account_id=$1`, [account.student_account_id]
+      );
+      if (existingCookie) await endStudentBrowserSession(req,res);
       const token = createOpaqueToken();
       const expiresAt = new Date(Date.now() + studentSessionDays * 86400000);
       await pool.query(
-        `INSERT INTO student_sessions(token_hash, school_id, student_account_id, expires_at)
-         VALUES($1,$2,$3,$4)`,
-        [hashToken(token), school.school_id, account.student_account_id, expiresAt]
+        `INSERT INTO student_sessions(token_hash, school_id, student_account_id, expires_at, mfa_version)
+         VALUES($1,$2,$3,$4,$5)`,
+        [hashToken(token), school.school_id, account.student_account_id, expiresAt, factor.version]
       );
       await recordAuthAudit({ schoolId: school.school_id, actorType: 'SYSTEM', actorUserId: null, action: 'AUTH_STUDENT_LOGIN_SUCCESS', entityType: 'student_account', entityId: account.student_account_id });
       const studentSetCookie = studentCookie + '=' + token + '; ' + cookieOptions + '; Max-Age=' + Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
@@ -585,6 +595,7 @@ function registerAuthRoutes(app, pool) {
            JOIN students st ON st.school_id=sa.school_id AND st.student_id=sa.student_id AND st.active=TRUE
            JOIN schools s ON s.school_id=ss.school_id AND s.active=TRUE
            WHERE ss.token_hash=$1 AND ss.revoked_at IS NULL AND ss.expires_at>NOW()
+             AND ss.mfa_version::text IS NOT DISTINCT FROM (sa.privileged_mfa->>'version')
            LIMIT 1`, [tokenHash]
         );
         if (!studentSession.rowCount) return res.status(401).json({ error: 'Session is invalid or expired.' });

@@ -137,7 +137,8 @@ const REQUIRED_MIGRATIONS = [
   '125_privileged_authenticator.sql',
   '126_batch_lunch_review_notifications.sql',
   '127_security_audit_privacy_and_function_hardening.sql',
-  '128_resource_budgets.sql'
+  '128_resource_budgets.sql',
+  '129_student_authenticator.sql'
 ];
 
 function checksum(content) {
