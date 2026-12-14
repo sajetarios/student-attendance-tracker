@@ -11,7 +11,7 @@ window.attendigoStaffIdentity.then(user => {
    const loadResources = () => {
      host.textContent = 'Loading Cost & resources…';
      const script = document.createElement('script');
-     script.src = '/platform-resources.js?v=2';
+     script.src = '/platform-resources.js?v=3';
      const failed = () => {
        if (host.shadowRoot) return;
        script.remove();
