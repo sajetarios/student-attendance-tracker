@@ -26,8 +26,15 @@ async function classCalendarSuspended(db,schoolId,date){
  const found=await db.query(`${classCalendarException('$1','$2::date')} LIMIT 1`,[schoolId,date]);
  return found.rowCount>0;
 }
-async function readCheckinContext(db,schoolId,sessionId,studentId){
- const {rows:[context]}=await db.query(`SELECT s.session_id,s.school_id,s.period_id,s.school_date,
+// Batch only the read. Each request still verifies its own rotating token
+// and commits under the existing period/date lock with a fresh policy check.
+function createCheckinLookup(pool){
+ return require('./database-batch-queue').createDatabaseBatchQueue({
+  pool,batchSize:64,maxQueued:2048,delayMs:4,reservedConnections:1,
+  groupKey:r=>r.schoolId,memberKey:r=>JSON.stringify([r.schoolId,r.studentId]),
+  operation:'Class QR context lookup failed:',unavailable:()=>null,
+  async execute(batch){
+   const {rows}=await pool.query(`SELECT input.ordinal,s.session_id,s.school_id,s.period_id,s.school_date,
     s.closed_at,s.starts_at,s.closes_at,s.secret,
     saved.attendance_status AS saved_status,saved.checked_in_at AS saved_at,
     EXISTS(${classCalendarException('s.school_id','s.school_date')}) AS suspended,
@@ -36,11 +43,17 @@ async function readCheckinContext(db,schoolId,sessionId,studentId){
         AND e.grade_level=s.grade_level AND lower(e.section)=lower(s.section) AND e.enrollment_status='ENROLLED'
       JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id AND sy.status='ACTIVE'
       WHERE st.school_id=input.school_id AND st.student_id=input.student_id AND st.active=TRUE) AS eligible
-   FROM (SELECT $1::uuid AS school_id,$2::uuid AS session_id,$3::text AS student_id) input
+   FROM (SELECT $1::uuid AS school_id,scans.* FROM
+     unnest($2::uuid[],$3::text[]) WITH ORDINALITY AS scans(session_id,student_id,ordinal)) input
    LEFT JOIN class_qr_sessions s ON s.school_id=input.school_id AND s.session_id=input.session_id
    LEFT JOIN class_qr_checkins saved ON saved.school_id=input.school_id AND saved.session_id=input.session_id
-     AND saved.student_id=input.student_id`,[schoolId,sessionId,studentId]);
- return context;
+     AND saved.student_id=input.student_id ORDER BY input.ordinal`,
+    [batch[0].schoolId,batch.map(r=>r.sessionId),batch.map(r=>r.studentId)]);
+   if(rows.length!==batch.length||rows.some((row,i)=>Number(row.ordinal)!==i+1))
+    throw new Error('Class QR lookup identity mismatch');
+   return rows;
+  }
+ });
 }
 async function saveAttendance(pool,s,studentId,method,actor,reason,verificationMethod=null){
  const client=await pool.connect();
@@ -84,6 +97,7 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
 }
 function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
+ const lookupCheckin=createCheckinLookup(pool);
  const staff=requireSchoolRoles('SCHOOL_ADMIN','TEACHER');
  const teacher=requireSchoolRoles(...rolesForOperation('classQr.present'));
  const admin=requireSchoolRoles(...rolesForOperation('classQr.monitor'));
@@ -266,7 +280,8 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   if((expectedStudentAccountId&&String(expectedStudentAccountId)!==String(req.auth.studentAccountId))||(expectedSchoolId&&String(expectedSchoolId)!==String(req.auth.schoolId)))return res.status(409).json({error:'Different student account is active.',code:'ACCOUNT_CHANGED'});
   if(!uuid.test(String(sessionId||''))||!(/^[a-f0-9]{64}$/i).test(String(token||'')))return res.status(400).json({error:'Invalid QR.'});
   try{
-   const s=await readCheckinContext(pool,req.auth.schoolId,sessionId,req.auth.studentId);
+   const s=await lookupCheckin({schoolId:req.auth.schoolId,sessionId,studentId:req.auth.studentId});
+   if(!s)return res.status(503).json({error:'Unable to verify attendance. Please retry.'});
    if(s.saved_status)return res.status(409).json({error:'Attendance already recorded for this class.',alreadyRecorded:true,status:s.saved_status,checkedInAt:s.saved_at});
    if(!s.session_id||s.closed_at||Date.now()>=new Date(s.closes_at).getTime()||Date.now()<new Date(s.starts_at).getTime())
     return res.status(410).json({error:'QR attendance is closed.'});

@@ -445,3 +445,11 @@ For online redemption, staff-lunch-redemption.js decodes each locked challenge's
 ### Class QR register write
 
 After acquiring the existing period and date lock, class-qr-routes.js reads register finalization and school calendar policy in the statement that conditionally inserts a check-in and its attendance event. Both must succeed before returning a receipt. Portal QR, PIN and teacher manual entry retain their existing eligibility checks. A finalized register returns HTTP 409 on all three paths. No offline lease, roster, report or parent permission changes. Verify class QR capacity, replay, PIN refusal, finalization and school closure behavior together.
+
+### Online QR burst reads
+
+For POST /api/class-qr/check-in, class-qr-routes.js uses database-batch-queue.js to group authenticated students by school across concurrent class sessions. PostgreSQL pairs each session with its own student by input position. Reject incomplete or misordered results before checking tokens. Queue exhaustion or a database failure returns 503. Check each learner's existing record, eligibility and token separately. The register lock and individual transaction still govern each accepted write.
+
+For POST /api/staff-attendance/lunch/redeem, staff-lunch-redemption.js reads each department's settings once per school batch. Window time comes from the individual locked challenge. Staff authorization, presence, leave, chronology and duplicate checks remain per person. Events, redemptions and audit entries must commit before acknowledgement.
+
+Neither lookup persists across requests or changes offline storage, PIN entry, parent access, historical records or exports. Run the class capacity, department lunch scale, unified offline PostgreSQL and authenticated browser suites. Verify identity reconciliation, duplicate handling, offline reopening and sign-out revocation. Firefox exercises keyboard submission of the actionable staffing confirmation button with the same assignment response and reason audit checks.
