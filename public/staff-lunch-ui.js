@@ -145,6 +145,14 @@
     const disconnected=()=>navigator.onLine===false||window.AttendigoConnectivity?.isOnline?.()===false;
     const snapshots=window.AttendigoOfflineSnapshots;
     let persisted=false,eventsDate='',saving=null;
+    const entries=['AM_OUT','PM_IN'];
+    let preferred='',selectedByTeacher=false;
+    // A remembered choice is a display preference, never permission to issue a QR.
+    function restoreChoice(active){
+      const available=entries.filter(entry=>active?.[entry]);
+      const choice=[preferred,slot.value,...available].find(entry=>available.includes(entry));
+      slot.value=choice||[preferred,slot.value,...entries].find(entry=>entries.includes(entry));
+    }
     async function remember(){
       const current=pass;
       if(!current||!snapshots?.saveLunch)return;
@@ -152,7 +160,7 @@
         const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
         if(!claims||current!==pass||!matches(current,claims))return;
         const recorded=eventsDate===current.date?knownEvents.map(e=>e.slot):[];
-        saving=(saving||Promise.resolve()).catch(()=>{}).then(()=>snapshots.saveLunch(claims,{pass:current,recorded}));
+        saving=(saving||Promise.resolve()).catch(()=>{}).then(()=>snapshots.saveLunch(claims,{pass:current,recorded,selectedSlot:preferred||slot.value}));
         await saving;
         if(current===pass)persisted=true;
       }catch{if(current===pass)persisted=false;}
@@ -168,11 +176,16 @@
       await snapshots?.clearLunch?.();
     }
     async function restore(){
-      if(!snapshots?.readLunch||!user.userId||!disconnected()||pass)return;
+      if(!snapshots?.readLunch||!user.userId||pass)return;
       const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
       if(!claims)return;
       const saved=await snapshots.readLunch(claims);
-      if(pass||!disconnected()||!matches(saved?.pass,claims))return;
+      if(pass||!matches(saved?.pass,claims))return;
+      if(!selectedByTeacher&&saved.pass.date===new Date(Date.now()+28800000).toISOString().slice(0,10)&&entries.includes(saved.selectedSlot)&&saved.pass.slots[saved.selectedSlot]){
+        preferred=saved.selectedSlot;
+        slot.value=preferred;
+      }
+      if(!disconnected())return;
       pass=saved.pass;persisted=true;
       eventsDate=pass.date;
       knownEvents=saved.recorded.map(slot=>({slot}));
@@ -254,7 +267,7 @@
       pending.add(operationId);
       if(!disconnected())void window.AttendigoOffline.sync();
     }
-    const offlineText='Offline. No current Lunch QR pass for this slot. Reconnect to prepare it.';
+    const offlineText='No Lunch QR is available offline right now. Check the time window or reconnect to update your access.';
     const explain=error=>disconnected()?offlineText:error instanceof TypeError?
       'Unable to reach Attendigo. Check your connection and try again.':error.message;
     function setStatus(message,failed=false) {
@@ -286,9 +299,12 @@
         if(disconnected()){
           const ctx=await access().catch(()=>null);
           if(current!==generation)return;
+          if(!selectedByTeacher||!entries.includes(slot.value))restoreChoice(ctx?.active);
           assigned=!!ctx?.active[slot.value];
           setBusy(false);
-          setStatus(assigned?'Offline · GPS required. Staff scans will need independent review.':offlineText,!assigned);
+          const other=entries.find(entry=>ctx?.active[entry]);
+          const unavailable=other?'Choose '+slotLabel(other)+' to generate an offline QR.':offlineText;
+          setStatus(assigned?'Offline · GPS required. Staff scans will need independent review.':unavailable,!assigned);
           return;
         }
         setStatus('Checking presenter assignment…');
@@ -350,7 +366,14 @@
         }
       }catch(error){if(current!==generation)return;assigned=false;action.disabled=true;if(revoked)revoked.disabled=true;setStatus(explain(error),true);}
     }
-    slot.addEventListener('change',()=>{refresh().catch(()=>{});});
+    slot.addEventListener('change',()=>{
+      if(!admin&&entries.includes(slot.value)){
+        preferred=slot.value;
+        selectedByTeacher=true;
+        void remember();
+      }
+      refresh().catch(()=>{});
+    });
     if(admin) {
       if(saveEnabled&&enabledSwitch)saveEnabled.addEventListener('click',async()=>{
         saveEnabled.disabled=true;
@@ -468,7 +491,7 @@
           const ctx=await access().catch(()=>null);
           const queue=ctx?await window.AttendigoOffline.pending().catch(()=>null):null;
           if(version!==selfVersion)return;
-          if(!queue){selfMessage(offlineText,true);return;}
+          if(!queue){selfMessage(ctx?'Cannot check your saved punches. Open Sync Center and retry.':offlineText,true);return;}
           for(const {id} of queue)pending.add(id);
           let saved=false;
           for(const [entry,button] of Object.entries(selfButtons)){
@@ -541,7 +564,7 @@
         assigned=false;
         clearQr();
         setBusy(false);
-        if(next)setStatus(offlineText,true);
+        if(next)setStatus('Checking saved Lunch QR access…');
         else lastAttempt=0;
         if(next&&!pass){void bootPresenter();return;}
         void prepare();void refresh();
@@ -556,7 +579,8 @@
         }
       }
       window.addEventListener('attendigo:offline-readiness',bootPresenter);
-      if(disconnected())await restore().catch(()=>{});
+      if(user.userId)await restore().catch(()=>{});
+      if(!entries.includes(slot.value))restoreChoice();
       void prepare();
       for(const event of ['online','offline','attendigo:connectivity-change'])window.addEventListener(event,updateConnection);
       window.addEventListener('attendigo-offline-status',({detail})=>{
@@ -653,7 +677,13 @@
       }
       window.setInterval(tick,1000);
       document.addEventListener('visibilitychange',tick);
-      window.addEventListener('pageshow',tick);
+      window.addEventListener('pageshow',()=>{
+        if(!entries.includes(slot.value)&&!busy){
+          restoreChoice();
+          void refresh();
+        }
+        tick();
+      });
     }
     await refresh();
   }

@@ -117,7 +117,7 @@ async function queueRows(page) {
         await tab.route('**/api/staff-attendance/lunch/self/status',r=>r.fulfill({json:{schoolDate:date,authorizedSlots:entries,events:[]}}));
       }
       await prepareRoutes(tab,['AM_OUT']);
-      async function mountPresenter(tab) {
+      async function mountPresenter(tab,blank=false) {
         await tab.evaluate(async ({html,user})=>{
           const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
           window.AttendigoInlineOffline={getContext:()=>({claims})};
@@ -128,8 +128,16 @@ async function queueRows(page) {
         },{html:'<section id="teacherLunchQrView">'+portal.slice(portal.indexOf('<section class="staff-lunch-panel" id="staffLunchPresenterCard"'),portal.indexOf('<section id="officialBusinessView"')),user});
         await tab.addScriptTag({path:path.join(publicRoot,'offline-snapshot-store.js')});
         await tab.addScriptTag({path:path.join(publicRoot,'offline-qr-render.js')});
+        if(blank)await tab.evaluate(()=>document.querySelector('#staffLunchPresenterSlot').selectedIndex=-1);
         await tab.addScriptTag({path:path.join(publicRoot,'staff-lunch-ui.js')});
         await tab.waitForFunction(()=>document.querySelector('#staffLunchReady').textContent.includes('Saved on this device'),null,{timeout:5000});
+      }
+      async function chooseAndSave(page,slot){
+        await page.selectOption('#staffLunchPresenterSlot',slot);
+        await page.waitForFunction(async expected=>{
+          const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
+          return (await window.AttendigoOfflineSnapshots.readLunch(claims))?.selectedSlot===expected;
+        },slot,{timeout:5000});
       }
       await mountPresenter(tab);
       const profile=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lunch-restart-'));
@@ -145,6 +153,7 @@ async function queueRows(page) {
         await first.goto(qrLink(701));await prepare(first);
         await prepareRoutes(first,['AM_OUT','PM_IN']);
         await mountPresenter(first);
+        await chooseAndSave(first,'PM_IN');
         await first.evaluate(async ()=>{
           const store=window.AttendigoOfflineSnapshots;
           const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
@@ -154,7 +163,7 @@ async function queueRows(page) {
           if(!(await store.read(claims)).data.dashboard)throw Error('Dashboard lost');
         });
         await persistent.close();
-        for(const slot of ['AM_OUT','PM_IN']){
+        for(const [index,slot] of ['PM_IN','AM_OUT','PM_IN'].entries()){
           persistent=await launch();
           await persistent.setOffline(true);
           const cold=await persistent.newPage();
@@ -163,20 +172,39 @@ async function queueRows(page) {
           await cold.reload();
           for(const file of ['offline-lease-crypto.js','offline-authorization-store.js','offline-attendance.js'])
             await cold.addScriptTag({path:path.join(publicRoot,file)});
-          await mountPresenter(cold);
-          await cold.selectOption('#staffLunchPresenterSlot',slot);
+          await mountPresenter(cold,true);
+          await cold.waitForSelector('#staffLunchIssueQr:enabled',{timeout:5000});
+          assert.equal(await cold.inputValue('#staffLunchPresenterSlot'),slot);
+          assert.match(await cold.innerText('#staffLunchPresenterStatus'),/GPS required/);
+          assert.equal(await cold.isHidden('#staffLunchQrImage'),true);
           await cold.click('#staffLunchIssueQr',{timeout:5000});
           await cold.waitForFunction(()=>document.querySelector('#staffLunchQrImage').naturalWidth>100,null,{timeout:5000});
-          if(slot==='PM_IN')assert.equal(await cold.isDisabled('#staffLunchSelfOut'),true);
+          if(index===2){
+            // The saved AM slot expired. PM remains valid for display even
+            // though both self punches have already been queued.
+            assert.equal(await cold.isDisabled('#staffLunchSelfIn'),true);
+            assert.equal(await cold.isDisabled('#staffLunchSelfOut'),true);
+            assert.equal((await queueRows(cold)).length,2);
+            break;
+          }
+          if(slot==='AM_OUT')assert.equal(await cold.isDisabled('#staffLunchSelfIn'),true);
           await cold.click(slot==='AM_OUT'?'#staffLunchSelfOut':'#staffLunchSelfIn',{timeout:5000});
           await cold.waitForFunction(()=>document.querySelector('#staffLunchSelfStatus').textContent.includes('Saved on this device')&&
-            document.querySelector('#staffLunchSelfOut').disabled,null,{timeout:5000});
-          const expected=slot==='AM_OUT'?1:2;
+            document.querySelector('#staffLunchSelfIn').disabled,null,{timeout:5000});
+          const expected=slot==='PM_IN'?1:2;
           for(let i=0;i<30&&(await queueRows(cold)).length<expected;i++)await cold.waitForTimeout(100);
           assert.equal((await queueRows(cold)).length,expected);
+          if(slot==='PM_IN')await chooseAndSave(cold,'AM_OUT');
+          else await cold.evaluate(async()=>{
+            const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
+            const store=window.AttendigoOfflineSnapshots;
+            const saved=await store.readLunch(claims);
+            saved.pass.slots.AM_OUT.until=Date.now()-1;
+            await store.saveLunch(claims,saved);
+          });
           await persistent.close();
         }
-        console.log('PASS two offline Chromium restarts, both slots, signed punches, isolation and duplicate prevention');
+        console.log('PASS three offline Chromium restarts, blank selection recovery, expired slot fallback, signed punches, isolation and duplicate prevention');
       }finally{await persistent.close();fs.rmSync(profile,{recursive:true,force:true});}
       await context.setOffline(true);
       await tab.waitForFunction(()=>document.querySelector('#staffLunchPresenterStatus').textContent.includes('Offline'),null,{timeout:5000});
@@ -194,6 +222,8 @@ async function queueRows(page) {
       assert.equal(await tab.isDisabled('#staffLunchSelfIn'),true);
       await tab.selectOption('#staffLunchPresenterSlot','PM_IN');
       assert.equal(await tab.isHidden('#staffLunchQrImage'),true);
+      await tab.getByText('Choose AM Out to generate an offline QR.',{exact:true}).waitFor({timeout:5000});
+      assert.equal(await tab.isDisabled('#staffLunchIssueQr'),true);
       state.receiptMode='good';await context.setOffline(false);
       await tab.evaluate(()=>window.AttendigoOffline.sync({manual:true}));
       for(let n=0;n<30&&(await queueRows(tab)).length;n++)await tab.waitForTimeout(100);
