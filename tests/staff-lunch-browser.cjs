@@ -108,19 +108,76 @@ async function queueRows(page) {
       const scope=offlineAuthorizationContext(leaseInput()).expected;
       const now=Date.now(),codes={};
       for(let i=0;i<10;i++)codes[Math.floor(now/30000)*30+i*30]={id:uuid(100+i).replace('-4aaa-','-8aaa-'),token:qrToken};
-      await tab.route('**/api/staff-attendance/lunch/offline-pass',r=>r.fulfill({json:{...scope,
-        date:new Date(now+28800000).toISOString().slice(0,10),slots:{AM_OUT:{codes,point:{latitude:7.1,longitude:125.6,radiusMeters:100},until:now+300000}}}}));
-      await tab.route('**/api/staff-attendance/lunch/presenter?*',r=>r.fulfill({json:{assigned:true,isCurrentPresenter:true}}));
-      await tab.route('**/api/staff-attendance/lunch/self/status',r=>r.fulfill({json:{authorizedSlots:['AM_OUT'],events:[]}}));
-      await tab.evaluate(({html,user})=>{
-        document.body.insertAdjacentHTML('beforeend',html);
-        window.attendigoStaffIdentity=Promise.resolve(user);
-        Object.defineProperty(window,'attendigoPreciseLocation',{value:{collectPreciseLocation:async()=>({
-          latitude:7.1,longitude:125.6,accuracyMeters:window.fixtureAccuracy||5,capturedAt:Date.now()})}});
-      },{html:'<section id="teacherLunchQrView">'+portal.slice(portal.indexOf('<section class="staff-lunch-panel" id="staffLunchPresenterCard"'),portal.indexOf('<section id="officialBusinessView"')),user});
-      await tab.addScriptTag({url:'/offline-qr-render.js?v=1'});
-      await tab.addScriptTag({url:scannerSrc});
-      await tab.waitForFunction(()=>document.querySelector('#staffLunchReady').textContent.includes('ready offline'),null,{timeout:5000});
+      async function prepareRoutes(tab,entries){
+        const grant={codes,point:{latitude:7.1,longitude:125.6,radiusMeters:100},until:now+300000};
+        const date=new Date(now+28800000).toISOString().slice(0,10);
+        await tab.route('**/api/staff-attendance/lunch/offline-pass',r=>r.fulfill({json:{...scope,date,
+          slots:Object.fromEntries(entries.map(slot=>[slot,grant]))}}));
+        await tab.route('**/api/staff-attendance/lunch/presenter?*',r=>r.fulfill({json:{assigned:true,isCurrentPresenter:true}}));
+        await tab.route('**/api/staff-attendance/lunch/self/status',r=>r.fulfill({json:{schoolDate:date,authorizedSlots:entries,events:[]}}));
+      }
+      await prepareRoutes(tab,['AM_OUT']);
+      async function mountPresenter(tab) {
+        await tab.evaluate(async ({html,user})=>{
+          const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
+          window.AttendigoInlineOffline={getContext:()=>({claims})};
+          document.body.insertAdjacentHTML('beforeend',html);
+          window.attendigoStaffIdentity=Promise.resolve(user);
+          Object.defineProperty(window,'attendigoPreciseLocation',{value:{collectPreciseLocation:async()=>({
+            latitude:7.1,longitude:125.6,accuracyMeters:window.fixtureAccuracy||5,capturedAt:Date.now()})}});
+        },{html:'<section id="teacherLunchQrView">'+portal.slice(portal.indexOf('<section class="staff-lunch-panel" id="staffLunchPresenterCard"'),portal.indexOf('<section id="officialBusinessView"')),user});
+        await tab.addScriptTag({path:path.join(publicRoot,'offline-snapshot-store.js')});
+        await tab.addScriptTag({path:path.join(publicRoot,'offline-qr-render.js')});
+        await tab.addScriptTag({path:path.join(publicRoot,'staff-lunch-ui.js')});
+        await tab.waitForFunction(()=>document.querySelector('#staffLunchReady').textContent.includes('Saved on this device'),null,{timeout:5000});
+      }
+      await mountPresenter(tab);
+      const profile=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lunch-restart-'));
+      const launch=()=>playwright.chromium.launchPersistentContext(profile,{
+        executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox']
+      });
+      // Use the actual lease, QR renderer, storage and queue. Supply only the
+      // cached shell locally so this test never depends on the school network.
+      let persistent=await launch();
+      try {
+        const first=await persistent.newPage();
+        await first.goto(origin+'/fixture/sign-in');
+        await first.goto(qrLink(701));await prepare(first);
+        await prepareRoutes(first,['AM_OUT','PM_IN']);
+        await mountPresenter(first);
+        await first.evaluate(async ()=>{
+          const store=window.AttendigoOfflineSnapshots;
+          const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
+          await store.save(claims,{data:{dashboard:true}});
+          if(!(await store.readLunch(claims))?.pass.slots.PM_IN)throw Error("Missing saved pass");
+          if(await store.readLunch({...claims,epoch:'other'}))throw Error('Session mismatch accepted');
+          if(!(await store.read(claims)).data.dashboard)throw Error('Dashboard lost');
+        });
+        await persistent.close();
+        for(const slot of ['AM_OUT','PM_IN']){
+          persistent=await launch();
+          await persistent.setOffline(true);
+          const cold=await persistent.newPage();
+          await cold.route(origin+'/fixture/cached',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><body></body>'}));
+          await cold.goto(origin+'/fixture/cached');
+          await cold.reload();
+          for(const file of ['offline-lease-crypto.js','offline-authorization-store.js','offline-attendance.js'])
+            await cold.addScriptTag({path:path.join(publicRoot,file)});
+          await mountPresenter(cold);
+          await cold.selectOption('#staffLunchPresenterSlot',slot);
+          await cold.click('#staffLunchIssueQr',{timeout:5000});
+          await cold.waitForFunction(()=>document.querySelector('#staffLunchQrImage').naturalWidth>100,null,{timeout:5000});
+          if(slot==='PM_IN')assert.equal(await cold.isDisabled('#staffLunchSelfOut'),true);
+          await cold.click(slot==='AM_OUT'?'#staffLunchSelfOut':'#staffLunchSelfIn',{timeout:5000});
+          await cold.waitForFunction(()=>document.querySelector('#staffLunchSelfStatus').textContent.includes('Saved on this device')&&
+            document.querySelector('#staffLunchSelfOut').disabled,null,{timeout:5000});
+          const expected=slot==='AM_OUT'?1:2;
+          for(let i=0;i<30&&(await queueRows(cold)).length<expected;i++)await cold.waitForTimeout(100);
+          assert.equal((await queueRows(cold)).length,expected);
+          await persistent.close();
+        }
+        console.log('PASS two offline Chromium restarts, both slots, signed punches, isolation and duplicate prevention');
+      }finally{await persistent.close();fs.rmSync(profile,{recursive:true,force:true});}
       await context.setOffline(true);
       await tab.waitForFunction(()=>document.querySelector('#staffLunchPresenterStatus').textContent.includes('Offline'),null,{timeout:5000});
       await tab.evaluate(()=>window.fixtureAccuracy=80);

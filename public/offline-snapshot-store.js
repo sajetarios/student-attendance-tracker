@@ -96,10 +96,28 @@
     }
   }
 
+  // A separate row and authenticated namespace prevent a presenter pass
+  // from replacing or being substituted for the teacher dashboard.
+  const lunchRole = 'TEACHER:LUNCH';
+  function lunchScope(claims) {
+    if (!validClaims(claims) || claims.role !== 'TEACHER' || !claims.departmentId)
+      throw Error('Verified teacher access required.');
+    return { ...claims, role: lunchRole };
+  }
+  const saveLunch = (claims, data) => writeRow(lunchScope(claims), { data });
+  const readLunch = async claims => (await readRow(lunchScope(claims)))?.data ?? null;
+  const clearLunch = () => transact([SNAPSHOTS], 'readwrite', tx => {
+    tx.objectStore(SNAPSHOTS).delete(lunchRole);
+  });
+
   async function save(claims, snapshot) {
     if (!validClaims(claims) || !snapshot || typeof snapshot !== 'object') {
       throw Error('Verified offline claims and snapshot payload are required.');
     }
+    return writeRow(claims, snapshot);
+  }
+
+  async function writeRow(claims, snapshot) {
     const key = await getOrCreateKey(claims.role);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const plaintext = encoder.encode(JSON.stringify(snapshot.data ?? snapshot));
@@ -125,6 +143,10 @@
 
   async function read(claims) {
     if (!validClaims(claims)) return null;
+    return readRow(claims);
+  }
+
+  async function readRow(claims) {
     try {
       const bundle = await transact([SNAPSHOTS, KEYS], 'readonly', (tx, done) => {
         let row = null, keyRow = null, pending = 2;
@@ -252,5 +274,5 @@
 
   function getDiagnostics() { return { ...diag }; }
 
-  window.AttendigoOfflineSnapshots = Object.freeze({ save, read, getEtag, clearAll, readLegacyInventory, getDiagnostics });
+  window.AttendigoOfflineSnapshots = Object.freeze({ saveLunch, readLunch, clearLunch, save, read, getEtag, clearAll, readLegacyInventory, getDiagnostics });
 })();
