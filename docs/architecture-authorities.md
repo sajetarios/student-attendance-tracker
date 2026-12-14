@@ -461,3 +461,9 @@ The disposable PostgreSQL workflow uses four synchronized Python standard-librar
 
 ### Teacher lunch QR recovery
 The teacher presenter reads /api/staff-attendance/lunch/presenter and /self/status under the same lunch prefix. Only the current assigned teacher can issue /challenges after fresh GPS verification. The server owns challenge expiry, assignment, rate limits and official DTR events. Keep only a still-valid image during rotation, discard stale results after disconnect or slot changes, and recheck permissions on reconnect. Personal /self writes require a separate tap and are never replayed by this screen. Prepared offline scan capture remains separate. No changes to Department Head assignments, historical attendance, exports, parent access or schema. Test rotation, expiry, denied access, offline transitions, slot switching and personal status recovery alongside staff scanner and DTR integration.
+
+## Login media bandwidth
+
+All roles share public/attendigo-cinematic.js on portal-login.html. The optional public MP4 comes from the existing same-origin media route. A complete HTTP 200 video response supplies playback and one optional offline copy. A cache hit skips the network. Direct sign-in and data saver avoid initial media requests. Staging opens sign-in by default. Use /portal-login.html?testCinema=1 to test autoplay on staging. No authentication, role, API, database, attendance queue, parent access, history or report changes.
+
+Run tests/cinema-playback.test.js. After the quota reset verify first play, repeat visits, rotation, denied autoplay, direct sign-in, interrupted requests and offline reopening on an authorized device. Check queued attendance and reconciliation separately before promotion. Compare hourly staging and production bandwidth. Revert this change to restore the previous controller without clearing device data.
