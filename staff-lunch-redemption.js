@@ -99,16 +99,18 @@ function challengeDenial(request, challenge) {
 async function readScanContext(client, schoolId, inputs) {
   // Resolve date-wide conditions once. A possible memo still goes through the
   // canonical personnel policy for each employee and the exact cutoff time.
-  const { rows } = await client.query(`WITH input AS MATERIALIZED (
-    SELECT * FROM json_to_recordset($2::json) AS i(user_id uuid,school_date date,slot text,challenge_id uuid,department_id uuid)
-  ), departments AS MATERIALIZED (
-    SELECT d.department_id,config.setting_value AS config,point.setting_value AS point
-    FROM (SELECT DISTINCT department_id FROM input) d
-    LEFT JOIN school_settings config ON config.school_id=$1
-      AND config.setting_key='staff_lunch_config_'||d.department_id::text
-    LEFT JOIN school_settings point ON point.school_id=$1
-      AND point.setting_key='staff_lunch_geo_'||d.department_id::text
-  ), scan AS MATERIALIZED (SELECT input.user_id,input.school_date,input.slot,
+  const { rows } = await client.query(`WITH scan AS MATERIALIZED (
+    WITH input AS MATERIALIZED (
+        SELECT * FROM json_to_recordset($2::json) AS i(user_id uuid,school_date date,slot text,challenge_id uuid,department_id uuid)
+      ), departments AS MATERIALIZED (
+        SELECT d.department_id,config.setting_value AS config,point.setting_value AS point
+        FROM (SELECT DISTINCT department_id FROM input) d
+        LEFT JOIN school_settings config ON config.school_id=$1
+          AND config.setting_key='staff_lunch_config_'||d.department_id::text
+        LEFT JOIN school_settings point ON point.school_id=$1
+          AND point.setting_key='staff_lunch_geo_'||d.department_id::text
+    )
+    SELECT input.user_id,input.school_date,input.slot,
     (SELECT verification_status FROM staff_attendance_events e
        WHERE e.school_id=$1 AND e.staff_user_id=input.user_id AND e.school_date=input.school_date
          AND e.dtr_slot=input.slot AND e.event_kind='DTR_SLOT'
@@ -275,7 +277,7 @@ async function redeemBatch(pool, schoolId, batch) {
       if (!presence.verified) reasons.push(presence.reason);
       if (challenge.presenter_user_id === request.userId) reasons.push('SELF_SCAN_BY_PRESENTER');
       if (config?.windows != null) {
-        const time = challenge.windowTime ??= localTime(new Date(now));
+        const time = localTime(new Date(now));
         if (!withinWindow(config.windows, challenge.dtr_slot, time)) reasons.push('OUTSIDE_DEPARTMENT_QR_WINDOW');
         scheduled.push({ staffUserId: request.userId, date: challenge.school_date, slot: challenge.dtr_slot, time });
       }
