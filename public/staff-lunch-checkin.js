@@ -6,6 +6,7 @@
   // Keep the short-lived QR credential only in memory. Cookies remain the
   // authority for the staff account; no browser profile or local stamp can log in.
   history.replaceState(null,'',location.pathname);
+  const hybrid=challengeId[14]==='8';
   const valid=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(challengeId) &&
               /^[a-zA-Z0-9_-]{43}$/.test(token);
   const status=$('lunchStatus'),confirm=$('lunchConfirm'),retry=$('lunchRetry');
@@ -217,6 +218,11 @@
       $('lunchName').textContent='Signed in: '+(me.displayName||me.username||'School staff');
       $('lunchName').hidden=false;
       confirm.hidden=false;confirm.disabled=false;
+      if(hybrid){
+        confirm.textContent='Save for independent review';
+        message('This presenter is offline. Use your prepared staff device. Your DTR requires independent review.');
+        return;
+      }
       message('Confirm your own lunch attendance. The server will check the QR, department and location before confirming the entry.');
     }catch{
       if(superseded)return;
@@ -263,7 +269,7 @@
       }
       if(!pendingCapture)position=await currentPosition();
       if(superseded)return;
-      if(offlineClaims||navigator.onLine===false||pendingCapture){
+      if(hybrid||offlineClaims||navigator.onLine===false||pendingCapture){
         triedOffline=true;await saveOfflineCapture(capturedAtDevice,position);return;
       }
       const {response,body}=await request('/api/staff-attendance/lunch/redeem',{

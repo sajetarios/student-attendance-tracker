@@ -126,6 +126,36 @@ async function main(){
   const lostNotifications=(await pool.query("SELECT count(*)::int AS n FROM user_notifications WHERE school_id=$1 AND recipient_id=$2 AND request_type='LUNCH_QR_REVIEW'",[a.school,interruptedTeacher.id])).rows[0].n;assert.equal(lostNotifications,0);
   assert.equal((await post(route,interruptedItem,interruptedTeacher)).status,201);
   passed('interruption before receipt rolls back event, redemption, audit and notification; same saved operation retries safely');
+  const pass=async user=>(await fetch(base+'/api/staff-attendance/lunch/offline-pass',{headers:{Authorization:'Bearer '+user.token}})).json();
+  assert.deepEqual((await pass(teacher)).slots,{});
+  const prepared=await pass(presenter);
+  assert.ok(prepared.slots?.AM_OUT,JSON.stringify(Object.keys(prepared)));
+  const codes=Object.values(prepared.slots.AM_OUT.codes);
+  const hybrid=codes[0];
+  assert.equal(hybrid.id[14],'8');
+  const hybridUser=await staff(a);
+  const signedNow=(user,code)=>{
+   const record=saved(user,code);
+   record.capturedAtDevice=new Date().toISOString();
+   record.location.capturedAt=Date.parse(record.capturedAtDevice);
+   record.proof.signature=crypto.sign('sha256',Buffer.from(captureBytes(record)),{key:device.privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url');
+   return record;
+  };
+  const payload=signedNow(hybridUser,hybrid);
+  assert.equal((await post('/api/staff-attendance/lunch/redeem',payload,hybridUser)).status,409);
+  if(codes.length>2)assert.equal((await post(route,signedNow(hybridUser,codes[2]),hybridUser)).status,403);
+  const changed={...hybrid,token:hybrid.token.slice(0,30)+(hybrid.token[30]==='a'?'b':'a')+hybrid.token.slice(31)};
+  assert.equal((await post(route,signedNow(hybridUser,changed),hybridUser)).status,403);
+  const scan=await post(route,payload,hybridUser);
+  assert.equal(scan.status,201,JSON.stringify(scan.body));
+  assert.equal(scan.body.status,'PENDING_VERIFICATION');
+  assert.equal((await post(route,payload,hybridUser)).body.eventId,scan.body.eventId);
+  const ownHybrid=await post(route,signedNow(presenter,hybrid),presenter);
+  assert.equal(ownHybrid.body.status,'PENDING_VERIFICATION',JSON.stringify(ownHybrid.body));
+  assert.equal((await post(route,signedNow(presenter,hybrid),presenter)).body.eventId,ownHybrid.body.eventId);
+  await pool.query('UPDATE user_sessions SET revoked_at=NOW() WHERE session_id=$1',[presenter.session]);
+  assert.equal((await post(route,signedNow(head,hybrid),head)).status,403);
+  passed('hybrid QR and personal punches require review, prevent replay and reject altered, future and revoked passes');
   console.log(JSON.stringify({passed:total,failed:0,synthetic:true,automaticVerifiedOfflineEvents:0}));
  }finally{if(server)await new Promise(resolve=>server.close(resolve));await pool.end();}
 }

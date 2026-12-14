@@ -119,7 +119,7 @@ test('Lunch QR guidance preserves the signed-in staff browser and separates offl
   }
   for(const role of ['STUDENT','PARENT','GATE_KEEPER','PRINCIPAL'])assert.deepEqual(guide.tourPlan('lunch-qr-scan',role),[]);
   assert.equal(guide.match('generate lunch qr','TEACHER')?.id,'lunch-qr-presenter');
-  assert.match(guide.answer('generate lunch qr','TEACHER').steps.join(' '),/New presenter codes require the school server/);
+  assert.match(guide.answer('generate lunch qr','TEACHER').steps.join(' '),/Lunch QR ready offline.*Keep this tab open.*fresh location check/);
 });
 
 test('student and Gatekeeper guidance distinguishes durable pending captures, receipt confirmation and review',()=>{

@@ -142,8 +142,87 @@
     let eligibleTeachers=[];
     let assigned=false,expiryMonotonicDeadline=0,rotationMonotonicDeadline=0,busy=false;
     let generation=0,retryAt=0;
-    const disconnected=()=>navigator.onLine===false;
-    const offlineText='Offline. Reconnect to generate a lunch QR or record your own attendance.';
+    const disconnected=()=>navigator.onLine===false||window.AttendigoConnectivity?.isOnline?.()===false;
+    // Keep presenter credentials only in this authenticated portal. Signed
+    // attendance survives tab closure in the existing encrypted queue.
+    let pass=null,preparing=false,knownEvents=[],readyText='',lastAttempt=0;
+    const ownId=entry=>'lunch:'+user.schoolId+':'+user.userId+':'+pass.date+':'+entry;
+    const pending=new Set();
+    function showReady(text){
+      readyText=text;
+      const line=$('staffLunchReady');
+      if(line)line.textContent=text;
+      const center=$('ascReadiness');
+      if(center&&!$('ascLunchReady')){
+        const row=document.createElement('p');
+        row.id='ascLunchReady';row.className='asc-readiness-line';
+        center.after(row);
+      }
+      if($('ascLunchReady'))$('ascLunchReady').textContent=text;
+    }
+    async function access(){
+      const store=window.AttendigoOfflineAuthorizationStore;
+      if(!pass||!store?.signLunchCapture||!window.AttendigoOffline?.enqueueForVerifiedClaims||
+        !window.AttendigoOfflineQrRender?.renderToCanvas)return null;
+      const claims=await store.authorize('TEACHER');
+      if(!claims||!pass||claims.schoolId!==pass.schoolId||claims.accountId!==pass.accountId||
+        claims.departmentId!==pass.departmentId||claims.epoch!==pass.epoch||
+        claims.schoolId!==String(user.schoolId)||claims.accountId!==String(user.userId))return null;
+      const at=await store.captureTimestamp('TEACHER'),ms=Date.parse(at);
+      if(!pass||!Number.isFinite(ms)||new Date(ms+28800000).toISOString().slice(0,10)!==pass.date)return null;
+      const active={};
+      for(const [entry,grant] of Object.entries(pass.slots)){
+        const code=grant.codes[Math.floor(ms/30000)*30];
+        if(code&&ms<grant.until)active[entry]={...code,point:grant.point,until:grant.until};
+      }
+      return {claims,at,ms,active};
+    }
+    async function prepare(){
+      if(admin||!user.userId||preparing)return;
+      preparing=true;
+      try{
+        if(!disconnected()&&Date.now()-lastAttempt>(pass&&Object.keys(pass.slots).length?900000:60000)){
+          lastAttempt=Date.now();
+          const data=await request('/api/staff-attendance/lunch/offline-pass');
+          pass=data;
+          if(!Object.keys(pass.slots).length){showReady('');return;}
+        }
+        if(pass&&!Object.keys(pass.slots).length){showReady('');return;}
+        const ctx=await access();
+        const slots=ctx?Object.keys(ctx.active):[];
+        showReady(slots.length?'Lunch QR ready offline · '+slots.map(slotLabel).join(' / ')+'. Keep this tab open.':
+          'Lunch QR offline unavailable. Check your assignment, operating hours and prepared staff access while online.');
+      }catch(error){
+        if(error.status===401||error.status===403)pass=null;
+        showReady('Lunch QR preparation unavailable. Reconnect and reopen this page.');
+      }finally{preparing=false;}
+    }
+    async function offlineCode(entry,position){
+      const ctx=await access(),code=ctx?.active[entry];
+      if(!code)throw Error('No current offline pass for this slot. Reconnect to prepare Lunch QR.');
+      const p=code.point,g=position;
+      if(!g||![g.latitude,g.longitude,g.accuracyMeters,g.capturedAt,p.latitude,p.longitude,p.radiusMeters].every(Number.isFinite)||
+        Math.abs(Date.now()-g.capturedAt)>30000||g.accuracyMeters<=0||g.accuracyMeters>25)
+        throw Error('A fresh GPS reading accurate to 25 m or better is required offline.');
+      const rad=Math.PI/180;
+      const h=Math.sin((p.latitude-g.latitude)*rad/2)**2+Math.cos(p.latitude*rad)*Math.cos(g.latitude*rad)*Math.sin((p.longitude-g.longitude)*rad/2)**2;
+      if(!(12742000*Math.asin(Math.sqrt(h))+g.accuracyMeters<=p.radiusMeters))
+        throw Error('Move closer to the approved department location and retry.');
+      return {...ctx,code};
+    }
+    async function saveOwn(entry,position){
+      const {claims,at,code}=await offlineCode(entry,position);
+      const operationId=ownId(entry);
+      const payload={operationId,challengeId:code.id,token:code.token,capturedAtDevice:at,location:position,
+        expectedSchoolId:claims.schoolId,expectedStaffUserId:claims.accountId};
+      payload.proof=await window.AttendigoOfflineAuthorizationStore.signLunchCapture(payload);
+      if(!payload.proof)throw Error('Unable to sign your attendance. Check prepared staff access.');
+      const result=await window.AttendigoOffline.enqueueForVerifiedClaims(claims,{type:'LUNCH_OFFLINE_QR',operationId,payload});
+      if(!result?.committed)throw Error('Storage did not confirm your punch. Check Sync Center.');
+      pending.add(operationId);
+      if(!disconnected())void window.AttendigoOffline.sync();
+    }
+    const offlineText='Offline. No current Lunch QR pass for this slot. Reconnect to prepare it.';
     const explain=error=>disconnected()?offlineText:error instanceof TypeError?
       'Unable to reach Attendigo. Check your connection and try again.':error.message;
     function setStatus(message,failed=false) {
@@ -172,7 +251,14 @@
         assigned=false;
         retryAt=0;
         setBusy(false);
-        if(disconnected()){setStatus(offlineText,true);return;}
+        if(disconnected()){
+          const ctx=await access().catch(()=>null);
+          if(current!==generation)return;
+          assigned=!!ctx?.active[slot.value];
+          setBusy(false);
+          setStatus(assigned?'Offline · GPS required. Staff scans will need independent review.':offlineText,!assigned);
+          return;
+        }
         setStatus('Checking presenter assignment…');
       }
       if(day)day.textContent=dateNow();
@@ -346,18 +432,37 @@
         const version=++selfVersion;
         disableSelf();
         selfUnavailable=true;
-        if(disconnected()){selfMessage(offlineText,true);return;}
+        if(disconnected()){
+          const ctx=await access().catch(()=>null);
+          const queue=ctx?await window.AttendigoOffline.pending().catch(()=>null):null;
+          if(version!==selfVersion)return;
+          if(!queue){selfMessage(offlineText,true);return;}
+          for(const {id} of queue)pending.add(id);
+          let saved=false;
+          for(const [entry,button] of Object.entries(selfButtons)){
+            if(!button)continue;
+            const queued=pending.has(ownId(entry));
+            saved||=queued;
+            button.disabled=selfBusy||!ctx.active[entry]||queued||knownEvents.some(e=>e.slot===entry);
+            if(queued)button.textContent=slotLabel(entry)+' · Saved for review';
+          }
+          selfMessage(saved?'Saved on this device. Reconnect to sync for independent review.':'Offline punches are saved for independent review. Your DTR is not confirmed.');
+          return;
+        }
         try{
           const result=await request('/api/staff-attendance/lunch/self/status');
           if(version!==selfVersion)return;
           selfUnavailable=false;
           const events=Array.isArray(result.events)?result.events:[];
+          knownEvents=events;
           const granted=new Set(result.authorizedSlots||[]);
           for(const entry of ['AM_OUT','PM_IN']){
             const button=selfButtons[entry];
             if(!button)continue;
             const found=events.find(e=>e.slot===entry);
-            button.disabled=selfBusy||!granted.has(entry)||!!found;
+            const queued=pass&&pending.has(ownId(entry));
+            button.disabled=selfBusy||!granted.has(entry)||!!found||!!queued;
+            if(queued&&!found){button.textContent=slotLabel(entry)+' · Check Sync Center';continue;}
             button.textContent=found?
               (entry==='AM_OUT'?'Lunch Out':'Lunch In')+' · '+(found.status==='VERIFIED'?'Recorded':'Pending Review'):
               (entry==='AM_OUT'?'Record My Lunch Out':'Record My Lunch In');
@@ -372,6 +477,8 @@
       for(const [entry,button] of Object.entries(selfButtons)){
         button?.addEventListener('click',async()=>{
           if(selfBusy||button.disabled)return;
+          const offlineTap=disconnected();
+          let failure='';
           selfBusy=true;
           Object.values(selfButtons).forEach(b=>{if(b)b.disabled=true;});
           selfMessage('Collecting fresh department GPS location for your own '+slotLabel(entry)+'…');
@@ -380,33 +487,44 @@
             const position=await window.attendigoPreciseLocation.collectPreciseLocation({
               onProgress:quality=>selfMessage('GPS accuracy: about '+quality.accuracyMeters+' m…')
             });
+            if(offlineTap){await saveOwn(entry,position);return;}
             const saved=await request('/api/staff-attendance/lunch/self',{
               method:'POST',body:JSON.stringify({slot:entry,location:position})
             });
             if(saved.status!=='VERIFIED')throw Error('Attendance is not verified. Please contact your Department Head.');
             selfMessage(slotLabel(entry)+' recorded successfully in your official DTR.');
-          }catch(error){selfMessage(error.message,true);}
-          finally{selfBusy=false;await refreshSelf();}
+           }catch(error){failure=error.message;}
+          finally{selfBusy=false;await refreshSelf();if(failure)selfMessage(failure,true);}
         });
       }
-      window.addEventListener('offline',()=>{
+      let wasOffline=disconnected();
+      function updateConnection(){
+        const next=disconnected();
+        if(next===wasOffline)return;
+        wasOffline=next;
         ++generation;
         retryAt=0;
         assigned=false;
         clearQr();
         setBusy(false);
-        setStatus(offlineText,true);
-        void refreshSelf();
-      });
-      window.addEventListener('online',()=>{
-        void refresh();
+        if(next)setStatus(offlineText,true);
+        else lastAttempt=0;
+        void prepare();void refresh();
         if(!selfBusy)void refreshSelf();
+      }
+      void prepare();
+      window.addEventListener('attendigo:offline-readiness',()=>{void prepare();});
+      for(const event of ['online','offline','attendigo:connectivity-change'])window.addEventListener(event,updateConnection);
+      window.addEventListener('attendigo-offline-status',({detail})=>{
+        if(!detail?.syncing&&!disconnected()&&pending.size&&!selfBusy&&detail?.byType?.LUNCH_OFFLINE_QR===0){
+          pending.clear();void refreshSelf();
+        }
       });
       slot.addEventListener('change',()=>{if(selfUnavailable&&!selfBusy)void refreshSelf();});
       void refreshSelf();
       action.addEventListener('click',()=>{if(!action.disabled)void issue();});
       async function issue(retried=false){
-        if(busy||!assigned||disconnected()||retryAt)return;
+        if(busy||!assigned||retryAt)return;
         const current=generation;
         setBusy(true);setStatus('Verifying your location before generating the QR…');
         let position=null,gpsError='';
@@ -422,6 +540,21 @@
         }
         try{
           if(current!==generation)return;
+          if(disconnected()){
+            const {code,ms}=await offlineCode(slot.value,position);
+            if(current!==generation)return;
+            const url=location.origin+'/staff-lunch-checkin.html#'+new URLSearchParams({id:code.id,token:code.token});
+            const canvas=document.createElement('canvas');
+            if(!window.AttendigoOfflineQrRender.renderToCanvas(canvas,url,{size:360,margin:4}).rendered)
+              throw Error('Unable to render QR on this device.');
+            output.src=canvas.toDataURL('image/png');output.hidden=false;
+            const now=performance.now();
+            expiryMonotonicDeadline=now+Math.min(60000-ms%30000,code.until-ms);
+            rotationMonotonicDeadline=now+30000-ms%30000;
+            setStatus('Offline · '+slotLabel(slot.value)+' QR ready. All scans require independent review.');
+            if(expiry)expiry.textContent='Refreshes every 30 seconds. Staff should use their prepared Attendigo scanner.';
+            return;
+          }
           const started=performance.now();
           // Report missing GPS too, allowing the server to revoke this presenter's old QR.
           const result=await request('/api/staff-attendance/lunch/challenges',{
@@ -449,10 +582,16 @@
             return;
           }
           clearQr();
-          setStatus(explain(error)+(gpsError?' '+gpsError:'')+' Use the Gatekeeper fallback if needed.',true);
+          setStatus((disconnected()?error.message:explain(error))+(gpsError?' '+gpsError:'')+' Use the Gatekeeper fallback if needed.',true);
         }finally{if(current===generation)setBusy(false);}
       }
+      let lastCheck=-15000;
       function tick(){
+        if(user.userId&&performance.now()-lastCheck>=15000&&!document.hidden){
+          lastCheck=performance.now();void prepare();
+          if(disconnected()&&!busy&&!expiryMonotonicDeadline){void refresh();if(!selfBusy)void refreshSelf();}
+        }
+        if(readyText&&$('ascReadiness')&&!$('ascLunchReady'))showReady(readyText);
         const now=performance.now();
         if(expiryMonotonicDeadline&&now>=expiryMonotonicDeadline){
           clearQr();
@@ -461,7 +600,7 @@
         }
         const view=$('teacherLunchQrView');
         const visible=!document.hidden&&view&&!view.hidden;
-        if(!visible||!assigned||busy||disconnected())return;
+        if(!visible||!assigned||busy)return;
         if(retryAt){
           if(now>=retryAt){retryAt=0;void issue(true);}
           return;

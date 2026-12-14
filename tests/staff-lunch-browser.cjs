@@ -102,6 +102,53 @@ async function queueRows(page) {
   }, origin);
   try {
     const login = await context.newPage(); await login.goto(origin + '/fixture/sign-in');
+    if(engine==='chromium'){
+      const tab=await context.newPage();
+      await tab.goto(qrLink(700));await tab.waitForSelector('#lunchConfirm');await prepare(tab);
+      const scope=offlineAuthorizationContext(leaseInput()).expected;
+      const now=Date.now(),codes={};
+      for(let i=0;i<10;i++)codes[Math.floor(now/30000)*30+i*30]={id:uuid(100+i).replace('-4aaa-','-8aaa-'),token:qrToken};
+      await tab.route('**/api/staff-attendance/lunch/offline-pass',r=>r.fulfill({json:{...scope,
+        date:new Date(now+28800000).toISOString().slice(0,10),slots:{AM_OUT:{codes,point:{latitude:7.1,longitude:125.6,radiusMeters:100},until:now+300000}}}}));
+      await tab.route('**/api/staff-attendance/lunch/presenter?*',r=>r.fulfill({json:{assigned:true,isCurrentPresenter:true}}));
+      await tab.route('**/api/staff-attendance/lunch/self/status',r=>r.fulfill({json:{authorizedSlots:['AM_OUT'],events:[]}}));
+      await tab.evaluate(({html,user})=>{
+        document.body.insertAdjacentHTML('beforeend',html);
+        window.attendigoStaffIdentity=Promise.resolve(user);
+        Object.defineProperty(window,'attendigoPreciseLocation',{value:{collectPreciseLocation:async()=>({
+          latitude:7.1,longitude:125.6,accuracyMeters:window.fixtureAccuracy||5,capturedAt:Date.now()})}});
+      },{html:'<section id="teacherLunchQrView">'+portal.slice(portal.indexOf('<section class="staff-lunch-panel" id="staffLunchPresenterCard"'),portal.indexOf('<section id="officialBusinessView"')),user});
+      await tab.addScriptTag({url:'/offline-qr-render.js?v=1'});
+      await tab.addScriptTag({url:scannerSrc});
+      await tab.waitForFunction(()=>document.querySelector('#staffLunchReady').textContent.includes('ready offline'),null,{timeout:5000});
+      await context.setOffline(true);
+      await tab.waitForFunction(()=>document.querySelector('#staffLunchPresenterStatus').textContent.includes('Offline'),null,{timeout:5000});
+      await tab.evaluate(()=>window.fixtureAccuracy=80);
+      await tab.click('#staffLunchIssueQr',{timeout:5000});
+      await tab.waitForFunction(()=>document.querySelector('#staffLunchPresenterStatus').textContent.includes('25 m'),null,{timeout:5000});
+      await tab.evaluate(()=>window.fixtureAccuracy=5);
+      await tab.click('#staffLunchIssueQr');
+      await tab.waitForFunction(()=>document.querySelector('#staffLunchQrImage').naturalWidth>100,null,{timeout:5000});
+      assert.equal((await queueRows(tab)).length,0);
+      await tab.click('#staffLunchSelfOut',{timeout:5000});
+      await tab.waitForFunction(()=>document.querySelector('#staffLunchSelfStatus').textContent.includes('Saved on this device'),null,{timeout:5000});
+      assert.equal((await queueRows(tab)).length,1);
+      assert.equal(await tab.isDisabled('#staffLunchSelfOut'),true);
+      assert.equal(await tab.isDisabled('#staffLunchSelfIn'),true);
+      await tab.selectOption('#staffLunchPresenterSlot','PM_IN');
+      assert.equal(await tab.isHidden('#staffLunchQrImage'),true);
+      state.receiptMode='good';await context.setOffline(false);
+      await tab.evaluate(()=>window.AttendigoOffline.sync({manual:true}));
+      for(let n=0;n<30&&(await queueRows(tab)).length;n++)await tab.waitForTimeout(100);
+      assert.equal((await queueRows(tab)).length,0);
+      assert.equal(state.officialEntries,0);
+      await tab.goto(origin+'/staff-lunch-checkin.html#'+new URLSearchParams(Object.values(codes)[0]));
+      await tab.getByText('Save for independent review',{exact:true}).click({timeout:5000});
+      await tab.waitForFunction(()=>document.querySelector('#lunchStatus').textContent.includes('server received'),null,{timeout:5000});
+      assert.equal(state.officialEntries,0);assert.equal(state.offlinePosts,2);
+      await tab.close();state.receiptMode='bad';state.receipts.clear();state.offlinePosts=0;
+      console.log('PASS prepared presenter GPS refusal, offline QR display, signed personal punch, slot switch and reconnect receipt');
+    }
     const online = await context.newPage(); await online.goto(qrLink(1));
     await online.locator('#lunchConfirm').waitFor({ state: 'visible' });
     assert.equal(await online.locator('#lunchLogin').isVisible(), false);
@@ -190,7 +237,7 @@ async function queueRows(page) {
     assert.equal((await queueRows(cold)).length, 0);
     assert.equal(state.offlinePosts, 1, 'receipt recovery avoids replaying the committed upload');
     const receiptState = await cold.evaluate(async () => { const claims = await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER'); return window.AttendigoOffline.snapshotForVerifiedClaims(claims); });
-    assert.equal(receiptState.confirmedCount, 1); assert.equal(state.officialEntries, officialEntries);
+    assert.equal(receiptState.confirmedCount, engine==='chromium'?3:1); assert.equal(state.officialEntries, officialEntries);
     console.log('PASS mismatched receipt retains the capture; matching scoped receipt recovers and dequeues without duplicate upload or DTR verification');
 
     for (const code of [401, 403, 428]) {

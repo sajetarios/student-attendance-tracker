@@ -34,16 +34,18 @@
    display(false);
    async function refresh(){
      const current=++sequence;
-     if(document.hidden)return;
+     if(document.hidden||window.navigator?.onLine===false||window.AttendigoConnectivity?.isOnline?.()===false)return;
      // The two lunch slots are independently assigned. An assigned teacher
      // must remain able to open their duty even if only one slot is assigned.
      const results=await Promise.allSettled([
        assignedForSlot('AM_OUT'),assignedForSlot('PM_IN')
      ]);
-     if(current!==sequence)return;
+     if(current!==sequence||window.navigator?.onLine===false||window.AttendigoConnectivity?.isOnline?.()===false)return;
      display(results.some(result=>result.status==='fulfilled'&&result.value===true));
    }
    void refresh();
+   window.addEventListener('online',()=>{void refresh();});
+   window.addEventListener('attendigo:connectivity-change',e=>{if(e.detail?.online&&e.detail.previousState!=='ONLINE')void refresh();});
    window.addEventListener('pageshow',()=>{void refresh();});
    document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
    document.addEventListener('attendigo:requests-changed',()=>{void refresh();});
