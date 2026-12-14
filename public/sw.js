@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v634-hybrid-lunch";
+const CACHE = "attendigo-v635-lunch-reopen";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -18,7 +18,7 @@ const OFFLINE_REQUIRED = [
   "/offline-dashboard-policy.js?v=1",
   "/offline-lease-crypto.js?v=1",
   "/offline-authorization-store.js?v=2",
-  "/offline-snapshot-store.js?v=1",
+  "/offline-snapshot-store.js?v=2",
   "/offline-qr-client.js?v=1",
   "/offline-qr-render.js?v=1",
   "/offline-dashboard-runtime.js?v=8",
@@ -162,7 +162,7 @@ const SHELL = [
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
   "/attendigo-help-topics.js?v=23",
-  "/attendigo-help-topics.js?v=24",
+  "/attendigo-help-topics.js?v=25",
   "/attendigo-help-guide.js?v=16",
   "/attendigo-help-guide.js?v=17",
   "/attendigo-help-guide.js?v=18",
@@ -203,7 +203,7 @@ const SHELL = [
   "/role-controls-responsive.css?v=2",
   "/smart-attendance-overview.js?v=10",
   "/my-gate-insights.css?v=4",
-  "/staff-lunch-ui.js?v=14",
+  "/staff-lunch-ui.js?v=15",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=17",

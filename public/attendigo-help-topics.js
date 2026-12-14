@@ -697,7 +697,7 @@
   ],
   "steps": [
     "Open My lunch QR. The presenter workspace is available only when authorized.",
-    "Select AM Out or PM In while connected. Wait for Lunch QR ready offline for that slot. Keep the tab open and enable precise location.",
+    "Select AM Out or PM In while connected. Wait for Lunch QR ready offline for that slot. Check for Saved on this device and enable precise location.",
     "When authorized, use Generate secure QR. Other staff open My Attendance → Scan lunch QR in their own signed-in Attendigo. Displaying the code does not record the presenter's attendance.",
     "If either phone is offline, use prepared staff access. Reconnect and check My Attendance. Offline scans require independent review before DTR confirmation."
   ],
@@ -1368,7 +1368,7 @@
       "id": "lunch-qr-presenter",
       "steps": [
         "Open My lunch QR and review your current presenter assignment.",
-        "Choose AM Out or PM In while connected. Wait for Lunch QR ready offline for your slot. Keep this tab open. Generating a code requires a fresh location check.",
+        "Choose AM Out or PM In while connected. Wait for Lunch QR ready offline for your slot. Wait for Saved on this device before closing the tab. Generating a code requires a fresh location check.",
         "Other staff use My Attendance → Scan lunch QR in their signed-in Attendigo. When either phone is offline, prepared devices save scans for independent review. Displaying a code does not record your own attendance."
       ],
       "anchors": [
@@ -1388,7 +1388,7 @@
       "id": "lunch-self",
       "steps": [
         "Open My lunch QR and find My lunch attendance.",
-        "Confirm your own authorized AM Out or PM In action. Keep the prepared tab open. Offline punches require precise location and independent review after synchronization.",
+        "Confirm your own authorized AM Out or PM In action. You can reopen the same browser while your saved pass is valid. Offline punches require precise location and independent review after synchronization.",
         "Read the result and check My Attendance if confirmation is uncertain. Do not record both entries at once or treat a saved offline scan as a verified DTR entry."
       ],
       "anchors": [

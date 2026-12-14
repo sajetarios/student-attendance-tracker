@@ -45,7 +45,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
     '/offline-dashboard-policy.js?v=1',
     '/offline-lease-crypto.js?v=1',
     assertCachedAsset(fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8'), worker, 'offline-authorization-store.js', {minimumVersion:2}),
-    '/offline-snapshot-store.js?v=1',
+    '/offline-snapshot-store.js?v=2',
     '/offline-qr-client.js?v=1',
     '/offline-qr-render.js?v=1',
     assertCachedAsset(fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8'), worker, 'offline-dashboard-runtime.js', {minimumVersion:7}),

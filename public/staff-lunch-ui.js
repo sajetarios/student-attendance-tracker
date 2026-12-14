@@ -143,8 +143,40 @@
     let assigned=false,expiryMonotonicDeadline=0,rotationMonotonicDeadline=0,busy=false;
     let generation=0,retryAt=0;
     const disconnected=()=>navigator.onLine===false||window.AttendigoConnectivity?.isOnline?.()===false;
-    // Keep presenter credentials only in this authenticated portal. Signed
-    // attendance survives tab closure in the existing encrypted queue.
+    const snapshots=window.AttendigoOfflineSnapshots;
+    let persisted=false,eventsDate='',saving=null;
+    async function remember(){
+      const current=pass;
+      if(!current||!snapshots?.saveLunch)return;
+      try{
+        const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
+        if(!claims||current!==pass||!matches(current,claims))return;
+        const recorded=eventsDate===current.date?knownEvents.map(e=>e.slot):[];
+        saving=(saving||Promise.resolve()).catch(()=>{}).then(()=>snapshots.saveLunch(claims,{pass:current,recorded}));
+        await saving;
+        if(current===pass)persisted=true;
+      }catch{if(current===pass)persisted=false;}
+    }
+    function matches(data,claims){
+      return data&&claims.schoolId===data.schoolId&&claims.accountId===data.accountId&&
+        claims.departmentId===data.departmentId&&claims.epoch===data.epoch&&
+        claims.schoolId===String(user.schoolId)&&claims.accountId===String(user.userId);
+    }
+    async function forget(){
+      pass=null;persisted=false;
+      await saving?.catch(()=>{});
+      await snapshots?.clearLunch?.();
+    }
+    async function restore(){
+      if(!snapshots?.readLunch||!user.userId||!disconnected()||pass)return;
+      const claims=await window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
+      if(!claims)return;
+      const saved=await snapshots.readLunch(claims);
+      if(pass||!disconnected()||!matches(saved?.pass,claims))return;
+      pass=saved.pass;persisted=true;
+      eventsDate=pass.date;
+      knownEvents=saved.recorded.map(slot=>({slot}));
+    }
     let pass=null,preparing=false,knownEvents=[],readyText='',lastAttempt=0;
     const ownId=entry=>'lunch:'+user.schoolId+':'+user.userId+':'+pass.date+':'+entry;
     const pending=new Set();
@@ -165,9 +197,7 @@
       if(!pass||!store?.signLunchCapture||!window.AttendigoOffline?.enqueueForVerifiedClaims||
         !window.AttendigoOfflineQrRender?.renderToCanvas)return null;
       const claims=await store.authorize('TEACHER');
-      if(!claims||!pass||claims.schoolId!==pass.schoolId||claims.accountId!==pass.accountId||
-        claims.departmentId!==pass.departmentId||claims.epoch!==pass.epoch||
-        claims.schoolId!==String(user.schoolId)||claims.accountId!==String(user.userId))return null;
+      if(!claims||!matches(pass,claims))return null;
       const at=await store.captureTimestamp('TEACHER'),ms=Date.parse(at);
       if(!pass||!Number.isFinite(ms)||new Date(ms+28800000).toISOString().slice(0,10)!==pass.date)return null;
       const active={};
@@ -184,16 +214,18 @@
         if(!disconnected()&&Date.now()-lastAttempt>(pass&&Object.keys(pass.slots).length?900000:60000)){
           lastAttempt=Date.now();
           const data=await request('/api/staff-attendance/lunch/offline-pass');
-          pass=data;
+          if(!Object.keys(data.slots).length)await forget();
+          pass=data;persisted=false;
           if(!Object.keys(pass.slots).length){showReady('');return;}
         }
         if(pass&&!Object.keys(pass.slots).length){showReady('');return;}
+        if(pass&&!persisted)await remember();
         const ctx=await access();
         const slots=ctx?Object.keys(ctx.active):[];
-        showReady(slots.length?'Lunch QR ready offline · '+slots.map(slotLabel).join(' / ')+'. Keep this tab open.':
+        showReady(slots.length?'Lunch QR ready offline · '+slots.map(slotLabel).join(' / ')+(persisted?'. Saved on this device.':'. Storage unavailable. Keep this tab open.'):
           'Lunch QR offline unavailable. Check your assignment, operating hours and prepared staff access while online.');
       }catch(error){
-        if(error.status===401||error.status===403)pass=null;
+        if(error.status===401||error.status===403)await forget().catch(()=>{});
         showReady('Lunch QR preparation unavailable. Reconnect and reopen this page.');
       }finally{preparing=false;}
     }
@@ -455,6 +487,8 @@
           selfUnavailable=false;
           const events=Array.isArray(result.events)?result.events:[];
           knownEvents=events;
+          eventsDate=result.schoolDate;
+          if(pass&&eventsDate===pass.date)void remember();
           const granted=new Set(result.authorizedSlots||[]);
           for(const entry of ['AM_OUT','PM_IN']){
             const button=selfButtons[entry];
@@ -509,11 +543,21 @@
         setBusy(false);
         if(next)setStatus(offlineText,true);
         else lastAttempt=0;
+        if(next&&!pass){void bootPresenter();return;}
         void prepare();void refresh();
         if(!selfBusy)void refreshSelf();
       }
+      async function bootPresenter(){
+        await restore().catch(()=>{});
+        void prepare();
+        if(disconnected()&&!busy&&!expiryMonotonicDeadline){
+          void refresh();
+          if(!selfBusy)void refreshSelf();
+        }
+      }
+      window.addEventListener('attendigo:offline-readiness',bootPresenter);
+      if(disconnected())await restore().catch(()=>{});
       void prepare();
-      window.addEventListener('attendigo:offline-readiness',()=>{void prepare();});
       for(const event of ['online','offline','attendigo:connectivity-change'])window.addEventListener(event,updateConnection);
       window.addEventListener('attendigo-offline-status',({detail})=>{
         if(!detail?.syncing&&!disconnected()&&pending.size&&!selfBusy&&detail?.byType?.LUNCH_OFFLINE_QR===0){
