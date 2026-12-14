@@ -15,6 +15,7 @@ on:
       - 'public/portal.html'
       - 'public/sw.js'
       - 'tests/staff-lunch-*'
+      - 'tests/department-lunch-*'
       - '.github/workflows/secure-department-lunch-ci.yml'
   workflow_dispatch:
 
@@ -45,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24.22.1'
           cache: npm
       - run: npm ci
       - name: Validate API and browser JavaScript syntax
@@ -83,6 +84,7 @@ jobs:
           ATTENDIGO_LUNCH_TEST_POOL_MAX: 4
           ATTENDIGO_LUNCH_TEST_BACKLOG: 2048
           ATTENDIGO_LUNCH_MAX_FRESH_P95_MS: ${{ inputs.max_fresh_p95_ms || 0 }}
+          ATTENDIGO_LUNCH_HTTP_WORKER: python
           ATTENDIGO_LUNCH_PROFILE: '1'
         run: |
           result=0

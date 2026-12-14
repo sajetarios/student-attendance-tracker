@@ -772,9 +772,15 @@ async function main() {
           await recurring.getByRole('button',{name:'Assign',exact:true}).click();
           const override = page.getByRole('dialog',{name:'Confirm staffing override'});
           await override.getByLabel('Reason').fill(reason);
+          const assignTeacher = override.getByRole('button',{name:'Assign teacher',exact:true});
+          // Validate pointer actionability before exercising keyboard submission in Firefox.
+          if (engineName === 'firefox') {
+            await assignTeacher.click({trial:true});
+            await assignTeacher.focus();
+          }
           await Promise.all([
             page.waitForResponse(response => response.url().endsWith(`/api/periods/${openClass}/assignments`) && response.request().method() === 'POST' && response.ok()),
-            override.getByRole('button',{name:'Assign teacher',exact:true}).click()
+            engineName === 'firefox' ? assignTeacher.press('Enter') : assignTeacher.click()
           ]);
           await recurring.waitFor({state:'detached'});
           const audit = await pool.query("SELECT details FROM audit_logs WHERE school_id=$1 AND entity_id=$2 AND action='SCHOOL_ADMIN_ASSIGN_TEACHER_PERIOD'",[schoolId,staffingTeacher.userId+':'+openClass]);

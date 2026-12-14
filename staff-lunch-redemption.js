@@ -70,21 +70,25 @@ async function lockRedemptionBatch(client, schoolId, batch) {
   )
   SELECT challenges.*, (SELECT count(*) FROM leave_locks) AS locks_taken FROM challenges`,
   [schoolId, ids, JSON.stringify(scans)]);
+  // Only reuse immutable challenge data inside this locked transaction.
+  for (const row of rows) {
+    row.nowMs = new Date(row.server_now).getTime();
+    row.issuedMs = new Date(row.issued_at).getTime();
+    row.endMs = new Date(row.expires_at).getTime();
+    row.expectedHash = sha256Hex.test(row.challenge_hash) ? Buffer.from(row.challenge_hash, 'hex') : null;
+  }
   return new Map(rows.map(row => [row.challenge_id, row]));
 }
 
 function challengeDenial(request, challenge) {
   if (!challenge) return expired();
-  const now = new Date(challenge.server_now).getTime();
-  const issued = new Date(challenge.issued_at).getTime();
-  const end = new Date(challenge.expires_at).getTime();
+  const { nowMs: now, issuedMs: issued, endMs: end } = challenge;
   if (challenge.school_date !== challenge.server_today || !Number.isFinite(now) ||
       !Number.isFinite(issued) || !Number.isFinite(end) || end <= issued ||
       end - issued > 5 * 60_000 || now < issued || now >= end + 90_000) return expired();
-  if (!sha256Hex.test(challenge.challenge_hash)) return failure(403, 'Invalid lunch QR.');
-  const expected = Buffer.from(challenge.challenge_hash, 'hex');
-  const received = Buffer.from(request.challengeHash, 'hex');
-  if (expected.length !== 32 || !timingSafeEqual(expected, received)) return failure(403, 'Invalid lunch QR.');
+  const expected = challenge.expectedHash;
+  const received = request.hashBytes;
+  if (!expected || expected.length !== 32 || !timingSafeEqual(expected, received)) return failure(403, 'Invalid lunch QR.');
   if (challenge.presenter_role !== 'TEACHER') return presenterUnavailable();
   if (!request.departmentId || challenge.department_id !== request.departmentId) {
     return failure(403, 'Use your own department QR or Gatekeeper scanning.');
@@ -95,19 +99,36 @@ function challengeDenial(request, challenge) {
 async function readScanContext(client, schoolId, inputs) {
   // Resolve date-wide conditions once. A possible memo still goes through the
   // canonical personnel policy for each employee and the exact cutoff time.
-  const { rows } = await client.query(`WITH scan AS MATERIALIZED (SELECT input.user_id,input.school_date,input.slot,
-    (SELECT verification_status FROM staff_attendance_events e
-       WHERE e.school_id=$1 AND e.staff_user_id=input.user_id AND e.school_date=input.school_date
-         AND e.dtr_slot=input.slot AND e.event_kind='DTR_SLOT'
-         AND e.verification_status IN ('VERIFIED','PENDING_VERIFICATION') LIMIT 1) AS existing_status,
-    EXISTS (SELECT 1 FROM staff_attendance_challenge_redemptions r
-      WHERE r.school_id=$1 AND r.challenge_id=input.challenge_id AND r.staff_user_id=input.user_id) AS prior_redemption,
-    config.setting_value AS config, point.setting_value AS point
-    FROM json_to_recordset($2::json) AS input(user_id uuid,school_date date,slot text,challenge_id uuid,department_id uuid)
-    LEFT JOIN school_settings config ON config.school_id=$1
-      AND config.setting_key='staff_lunch_config_'||input.department_id::text
-    LEFT JOIN school_settings point ON point.school_id=$1
-      AND point.setting_key='staff_lunch_geo_'||input.department_id::text),
+  const { rows } = await client.query(`WITH scan AS MATERIALIZED (
+    WITH input AS MATERIALIZED (
+        SELECT * FROM json_to_recordset($2::json) AS i(user_id uuid,school_date date,slot text,challenge_id uuid,department_id uuid)
+      ), departments AS MATERIALIZED (
+        SELECT d.department_id,config.setting_value AS config,point.setting_value AS point
+        FROM (SELECT DISTINCT department_id FROM input) d
+        LEFT JOIN school_settings config ON config.school_id=$1
+          AND config.setting_key='staff_lunch_config_'||d.department_id::text
+        LEFT JOIN school_settings point ON point.school_id=$1
+          AND point.setting_key='staff_lunch_geo_'||d.department_id::text
+    )
+    SELECT input.user_id,input.school_date,input.slot,
+    day_slots.existing_status,day_slots.chronology_conflict,
+    -- Use the exact redemption primary key. A hashed EXISTS can otherwise
+    -- read the school's whole redemption history for each incoming batch.
+    COALESCE((SELECT TRUE FROM staff_attendance_challenge_redemptions r
+      WHERE r.school_id=$1 AND r.challenge_id=input.challenge_id AND r.staff_user_id=input.user_id),FALSE) AS prior_redemption,
+    departments.config,departments.point
+    FROM input JOIN departments USING(department_id)
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN bool_or(e.dtr_slot=input.slot AND e.verification_status='VERIFIED') THEN 'VERIFIED'
+        WHEN bool_or(e.dtr_slot=input.slot AND e.verification_status='PENDING_VERIFICATION') THEN 'PENDING_VERIFICATION'
+        END AS existing_status,
+        bool_or(e.verification_status='VERIFIED' AND
+          ((input.slot='AM_OUT' AND e.dtr_slot IN ('PM_IN','PM_OUT'))
+            OR (input.slot='PM_IN' AND e.dtr_slot='PM_OUT'))) AS chronology_conflict
+      FROM staff_attendance_events e
+      WHERE e.school_id=$1 AND e.staff_user_id=input.user_id AND e.school_date=input.school_date
+        AND e.event_kind='DTR_SLOT' AND e.verification_status IN ('VERIFIED','PENDING_VERIFICATION')
+    ) day_slots),
     date_policy AS MATERIALIZED (
       SELECT dates.school_date,
         EXISTS (SELECT 1 FROM school_calendar_exceptions e
@@ -128,7 +149,7 @@ async function readScanContext(client, schoolId, inputs) {
       WHERE c.school_id=$1 AND c.active=TRUE
       ORDER BY c.campus_id FOR SHARE OF c
     )
-    SELECT scan.*,campus.point AS campus,policy.*
+    SELECT scan.user_id,scan.existing_status,scan.chronology_conflict,scan.prior_redemption,scan.config,scan.point,campus.point AS campus,policy.*
     FROM scan JOIN date_policy USING (school_date)
     LEFT JOIN campus ON campus.campus_id::text=lower(scan.point->>'campusId')
     LEFT JOIN LATERAL (SELECT
@@ -149,12 +170,7 @@ async function readScanContext(client, schoolId, inputs) {
       ELSE FALSE END AS suspended,
     (SELECT day_reviews->>scan.school_date::text FROM staff_form48_monthly_reviews
       WHERE school_id=$1 AND staff_user_id=scan.user_id
-        AND report_month=date_trunc('month',scan.school_date)::date) AS review_status,
-    EXISTS (SELECT 1 FROM staff_attendance_events e
-      WHERE e.school_id=$1 AND e.staff_user_id=scan.user_id AND e.school_date=scan.school_date
-        AND e.event_kind='DTR_SLOT' AND e.verification_status='VERIFIED'
-        AND ((scan.slot='AM_OUT' AND e.dtr_slot IN ('PM_IN','PM_OUT'))
-          OR (scan.slot='PM_IN' AND e.dtr_slot='PM_OUT'))) AS chronology_conflict
+        AND report_month=date_trunc('month',scan.school_date)::date) AS review_status
     WHERE scan.existing_status IS NULL AND NOT scan.prior_redemption
       AND scan.config->'enabled' IS DISTINCT FROM 'false'::jsonb
     ) policy ON TRUE`, [schoolId, JSON.stringify(inputs)]);
@@ -207,8 +223,13 @@ async function redeemBatch(pool, schoolId, batch) {
   const results = new Map();
   const hashes = new Map();
   const hashed = batch.map(request => {
-    if (!hashes.has(request.token)) hashes.set(request.token, hashLunchChallenge(request.token));
-    return { ...request, challengeHash: hashes.get(request.token) };
+    let digest = hashes.get(request.token);
+    if (!digest) {
+      const challengeHash = hashLunchChallenge(request.token);
+      digest = { challengeHash, hashBytes: Buffer.from(challengeHash, 'hex') };
+      hashes.set(request.token, digest);
+    }
+    return { ...request, challengeHash: digest.challengeHash, hashBytes: digest.hashBytes };
   });
   let client;
   try {
@@ -231,18 +252,19 @@ async function redeemBatch(pool, schoolId, batch) {
       user_id: request.userId, school_date: challenge.school_date, slot: challenge.dtr_slot,
       challenge_id: request.challengeId, department_id: challenge.department_id
     })));
-    const located = [];
-    for (const entry of allowed) {
-      const { request } = entry;
-      const scan = context.get(request.userId);
-      if (scan.existing_status) results.set(request.userId, duplicate(scan.existing_status === 'VERIFIED'));
-      else if (scan.config?.enabled === false) results.set(request.userId, failure(410, 'Lunch QR is disabled. Use Gatekeeper scanning.'));
-      else located.push({ ...entry, scan });
-    }
-
     const ready = [];
     const scheduled = [];
-    for (const { request, challenge, scan } of located) {
+    for (const entry of allowed) {
+      const { request, challenge } = entry;
+      const scan = context.get(request.userId);
+      if (scan.existing_status) {
+        results.set(request.userId, duplicate(scan.existing_status === 'VERIFIED'));
+        continue;
+      }
+      if (scan.config?.enabled === false) {
+        results.set(request.userId, failure(410, 'Lunch QR is disabled. Use Gatekeeper scanning.'));
+        continue;
+      }
       const { config, point, campus, prior_redemption } = scan;
       if (point?.relocationPending || (point?.campusId &&
           !containsDepartment(campus, point))) {
@@ -253,10 +275,10 @@ async function redeemBatch(pool, schoolId, batch) {
         results.set(request.userId, failure(409, 'This DTR slot was already recorded.', { alreadyRecorded: true }));
         continue;
       }
-      const now = new Date(challenge.server_now).getTime();
+      const now = challenge.nowMs;
       const presence = classifyDepartmentPresence(point, request.location, now);
       const reasons = [];
-      if (now >= new Date(challenge.expires_at).getTime()) reasons.push('LATE_DELIVERY');
+      if (now >= challenge.endMs) reasons.push('LATE_DELIVERY');
       if (!presence.verified) reasons.push(presence.reason);
       if (challenge.presenter_user_id === request.userId) reasons.push('SELF_SCAN_BY_PRESENTER');
       if (config?.windows != null) {

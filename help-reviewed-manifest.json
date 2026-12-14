@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged. 2026-12-12: Reviewed the liquid-card and semantic-icon release against production c36d2eee. Refreshed only the 18 workflow reviews affected by four role-matched dashboard icon assignments, decorative leave navigation icons, the expanded Official Business Reviews label, and the Gatekeeper page stylesheet version. Tour instructions, role plans, navigation and form locators, authorization dependencies, QR capture/retry and reconciliation behavior remain unchanged. Rechecked the SF1 Students navigation icon separately; import preview, commit controls and adviser scope are unchanged. Reviewed the Department Head mobile spacing fix: the Gatekeeper offline page only advances its shared stylesheet URL from v10 to v11; the new selectors cannot match that page. Refreshed only that source digest in gatekeeper-scan; guide steps, anchors, authorization, capture/retry behavior and governance scopes are unchanged. 2026-12-13: Reviewed Phases 1-5 comprehensive remediation across all 49 help topics (cookie-only browser auth, MFA lockout/rotation, tenant isolation, async error/pool resilience, SY 2026+ ECR & SF1/SF2/SF9/Form 48/Lunch QR accuracy, offline QR renderer & snapshot parity, WCAG 2.1 AA accessibility & sanitized Help AI question passthrough). All role boundaries, navigation anchors, and step instructions remain accurate and unchanged. 2026-12-13: Updated Principal workspace walkthrough nav anchor from refreshDashboard to principalOverviewNav so launching Ask Attendigo from the Principal Help & Support panel highlights Overview navigation cleanly instead of hidden filter controls, bumped attendigo-help-topics.js cache version to v=23 across portals and service worker.",
+  "review": "2026-12-14: Checked Lunch QR duplicate and chronology handling. The staff guide still distinguishes verified scans from independent review and pending offline captures. 2026-12-14: Rechecked student confirmation and staff register guides. Batched online scans acknowledge individual committed events. Pending offline records, teacher finalization and staffing steps remain unchanged. 2026-12-14: Reviewed check-in and Lunch QR guidance after batching online reads. Student confirmations remain individual, offline staff scans require review, and teacher, monitoring and staffing permissions are unchanged. 2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged. 2026-12-12: Reviewed the liquid-card and semantic-icon release against production c36d2eee. Refreshed only the 18 workflow reviews affected by four role-matched dashboard icon assignments, decorative leave navigation icons, the expanded Official Business Reviews label, and the Gatekeeper page stylesheet version. Tour instructions, role plans, navigation and form locators, authorization dependencies, QR capture/retry and reconciliation behavior remain unchanged. Rechecked the SF1 Students navigation icon separately; import preview, commit controls and adviser scope are unchanged. Reviewed the Department Head mobile spacing fix: the Gatekeeper offline page only advances its shared stylesheet URL from v10 to v11; the new selectors cannot match that page. Refreshed only that source digest in gatekeeper-scan; guide steps, anchors, authorization, capture/retry behavior and governance scopes are unchanged. 2026-12-13: Reviewed Phases 1-5 comprehensive remediation across all 49 help topics (cookie-only browser auth, MFA lockout/rotation, tenant isolation, async error/pool resilience, SY 2026+ ECR & SF1/SF2/SF9/Form 48/Lunch QR accuracy, offline QR renderer & snapshot parity, WCAG 2.1 AA accessibility & sanitized Help AI question passthrough). All role boundaries, navigation anchors, and step instructions remain accurate and unchanged. 2026-12-13: Updated Principal workspace walkthrough nav anchor from refreshDashboard to principalOverviewNav so launching Ask Attendigo from the Principal Help & Support panel highlights Overview navigation cleanly instead of hidden filter controls, bumped attendigo-help-topics.js cache version to v=23 across portals and service worker.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -53,7 +53,7 @@
     "sf2-routes.js": "46dec677802cc49c72f237682b11c71e878371a8",
     "staff-gate-dtr-routes.js": "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c",
     "staff-lunch-presenter-self.js": "814bb17377b12a575654900d4849eade88ea4318",
-    "staff-lunch-routes.js": "fc282b5af14babaa9f454295cafd49a00e0bc31c"
+    "staff-lunch-routes.js": "c363666d1e7289f688e080c96b3f34dd69331ee9"
   },
   "scopedTopics": {
     "sf1-import": {
@@ -211,7 +211,7 @@
         ],
         [
           "class-qr-routes.js",
-          "5f58d0b82cb3e8a7e6f41920e43b3a6558b1d74e"
+          "21e9ffa3c65d6b74b2b6e013ea991c422cffa2d0"
         ],
         [
           "manual-attendance-routes.js",
@@ -466,7 +466,7 @@
       [
         [
           "class-qr-routes.js",
-          "5f58d0b82cb3e8a7e6f41920e43b3a6558b1d74e"
+          "21e9ffa3c65d6b74b2b6e013ea991c422cffa2d0"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -1948,7 +1948,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "fc282b5af14babaa9f454295cafd49a00e0bc31c"
+          "c363666d1e7289f688e080c96b3f34dd69331ee9"
         ]
       ],
       [
@@ -2058,7 +2058,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "fc282b5af14babaa9f454295cafd49a00e0bc31c"
+          "c363666d1e7289f688e080c96b3f34dd69331ee9"
         ]
       ],
       [
@@ -2178,7 +2178,7 @@
       [
         [
           "class-qr-routes.js",
-          "576762a79e68be9a84238b9c43195793b45f3338"
+          "41eb916774e5a30f52df23e10a3e7fcf37a204a7"
         ],
         [
           "offline-sync-routes.js",
@@ -2894,7 +2894,7 @@
         ],
         [
           "server.js",
-          "76f5c0dd2ff692c45e514fb29cf87850b68c8e35"
+          "c1bb37a0dc641a3f7801dba37c4e68a2ecbbc2f5"
         ]
       ],
       [
@@ -3978,7 +3978,7 @@
       [
         [
           "class-qr-routes.js",
-          "5f58d0b82cb3e8a7e6f41920e43b3a6558b1d74e"
+          "21e9ffa3c65d6b74b2b6e013ea991c422cffa2d0"
         ],
         [
           "public/app-dialog.js",
@@ -4002,7 +4002,7 @@
         ],
         [
           "server.js",
-          "76f5c0dd2ff692c45e514fb29cf87850b68c8e35"
+          "c1bb37a0dc641a3f7801dba37c4e68a2ecbbc2f5"
         ]
       ],
       [
@@ -6069,11 +6069,11 @@
         ],
         [
           "staff-lunch-redemption.js",
-          "6508c5abd73c582a7a6f479877cd1436df3ce627"
+          "76fdf9066e6d30291bd80cbb709d7a4fa2c1bd8c"
         ],
         [
           "staff-lunch-routes.js",
-          "fc282b5af14babaa9f454295cafd49a00e0bc31c"
+          "c363666d1e7289f688e080c96b3f34dd69331ee9"
         ]
       ],
       [

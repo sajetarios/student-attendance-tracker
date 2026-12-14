@@ -168,6 +168,22 @@ async function main(){
   const permitted=await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher.token);
   assert.equal(permitted.status,201,'Assigned teacher may issue lunch QR');
   assert.match(permitted.body.qrImage,/^data:image\/png;base64,/,'Presenter receives real scannable PNG');
+  // The compression change must preserve every pixel of the original symbol.
+  const {PNG}=require('pngjs');
+  const origin=require('../class-qr-routes').classQrOrigin(process.env.PUBLIC_BASE_URL,process.env.NODE_ENV);
+  const scanUrl=origin+'/staff-lunch-checkin.html#'+new URLSearchParams({
+   id:permitted.body.challengeId,token:permitted.body.token
+  }).toString();
+  const reference=await require('qrcode').toBuffer(scanUrl,{width:360,margin:2,errorCorrectionLevel:'M'});
+  const actual=PNG.sync.read(Buffer.from(permitted.body.qrImage.split(',')[1],'base64'));
+  assert.equal(actual.width,360);
+  assert.equal(actual.height,360);
+  assert.ok(actual.data.equals(PNG.sync.read(reference).data),'Lunch QR pixels must match the original renderer');
+  const issuance=await pool.query(`SELECT 1 FROM staff_attendance_audit
+   WHERE school_id=$1 AND actor_user_id=$2 AND target_id=$3
+     AND target_type='LUNCH_CHALLENGE' AND action='LUNCH_CHALLENGE_ISSUED'`,
+   [a.school,teacher.id,permitted.body.challengeId]);
+  assert.equal(issuance.rowCount,1,'A committed challenge has exactly one matching presenter audit');
   const rapidQr=await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher.token);
   assert.equal(rapidQr.status,429,'Presenter cannot flood QR issues within 20 seconds');
   const additional=await presenterChange('PUT',{slot:'PM_IN',presenterUserId:teacher2.id});

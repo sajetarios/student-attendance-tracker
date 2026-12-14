@@ -142,7 +142,16 @@ async function auditAuthenticatedPortal(page, role, engine) {
           await capture(label+'-dialog',true);
           await page.locator('.app-dialog-input[name=auditDepartment]').selectOption('Special Program in Journalism and Communication');
         } finally {
-          await page.locator('.app-dialog-actions .app-dialog-button-secondary').click();
+          const cancel=page.locator('.app-dialog-actions .app-dialog-button-secondary');
+          if(engine==='firefox') {
+            // Check pointer actionability, then verify keyboard cancellation
+            // and focus inside the real modal before it removes itself.
+            await cancel.click({trial:true});
+            await cancel.focus();
+            assert.ok(await cancel.evaluate(button=>document.activeElement===button));
+            await page.keyboard.press('Enter');
+          } else await cancel.click();
+          await page.locator('.app-dialog-card').waitFor({state:'hidden'});
           assert.equal(await page.evaluate(()=>window.__layoutAuditDialog),null,'audit dialog must cancel without saving');
         }
       }

@@ -56,7 +56,14 @@ test('all QR recording modes enforce current school calendar cutoff without clea
  assert.match(qr,/async function classCalendarSuspended/);
  assert.match(qr,/calendar_date\+suspension_time/);
  assert.match(qr,/if\(result\.suspended\)/);
- assert.match(qr,/await classCalendarSuspended\(client,s\.school_id,s\.school_date\)/);
+ const write=qr.slice(qr.indexOf('async function saveAttendance('),qr.indexOf('function registerClassQrRoutes('));
+ // The lock must finish before the policy snapshot. No caller may write past either guard.
+ assert.match(write,/await client\.query\(`SELECT pg_advisory_xact_lock[\s\S]+?await client\.query\(`WITH policy AS MATERIALIZED/);
+ assert.ok(write.includes("EXISTS(${classCalendarException('$2','$10::date')}) AS suspended"));
+ assert.match(write,/class_attendance_finalizations[\s\S]*school_id=\$2 AND period_id=\$9 AND school_date=\$10::date AND finalized=TRUE/);
+ assert.match(write,/INSERT INTO class_qr_checkins[\s\S]*FROM policy WHERE NOT finalized AND NOT suspended[\s\S]*INSERT INTO attendance_events[\s\S]*FROM checkin ON CONFLICT/);
+ assert.match(write,/if\(result\.finalized\|\|result\.suspended\|\|!result\.event_id\)\{\s*await client\.query\('ROLLBACK'\)/);
+ assert.match(pin,/if\(result\.finalized\)return res\.status\(409\)/);
  assert.match(pin,/if\(result\.suspended\)/);
  assert.doesNotMatch(qr,/DELETE FROM class_qr_checkins/);
 });

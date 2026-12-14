@@ -26,8 +26,15 @@ async function classCalendarSuspended(db,schoolId,date){
  const found=await db.query(`${classCalendarException('$1','$2::date')} LIMIT 1`,[schoolId,date]);
  return found.rowCount>0;
 }
-async function readCheckinContext(db,schoolId,sessionId,studentId){
- const {rows:[context]}=await db.query(`SELECT s.session_id,s.school_id,s.period_id,s.school_date,
+// Batch the lookup. Each request still verifies its own rotating token
+// and commits under the existing period/date lock with a fresh policy check.
+function createCheckinLookup(pool){
+ return require('./database-batch-queue').createDatabaseBatchQueue({
+  pool,batchSize:64,maxQueued:2048,delayMs:4,reservedConnections:1,
+  groupKey:r=>r.schoolId,memberKey:r=>JSON.stringify([r.schoolId,r.studentId]),
+  operation:'Class QR context lookup failed:',unavailable:()=>null,
+  async execute(batch){
+   const {rows}=await pool.query(`SELECT input.ordinal,s.session_id,s.school_id,s.period_id,s.school_date,
     s.closed_at,s.starts_at,s.closes_at,s.secret,
     saved.attendance_status AS saved_status,saved.checked_in_at AS saved_at,
     EXISTS(${classCalendarException('s.school_id','s.school_date')}) AS suspended,
@@ -36,11 +43,17 @@ async function readCheckinContext(db,schoolId,sessionId,studentId){
         AND e.grade_level=s.grade_level AND lower(e.section)=lower(s.section) AND e.enrollment_status='ENROLLED'
       JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id AND sy.status='ACTIVE'
       WHERE st.school_id=input.school_id AND st.student_id=input.student_id AND st.active=TRUE) AS eligible
-   FROM (SELECT $1::uuid AS school_id,$2::uuid AS session_id,$3::text AS student_id) input
+   FROM (SELECT $1::uuid AS school_id,scans.* FROM
+     unnest($2::uuid[],$3::text[]) WITH ORDINALITY AS scans(session_id,student_id,ordinal)) input
    LEFT JOIN class_qr_sessions s ON s.school_id=input.school_id AND s.session_id=input.session_id
    LEFT JOIN class_qr_checkins saved ON saved.school_id=input.school_id AND saved.session_id=input.session_id
-     AND saved.student_id=input.student_id`,[schoolId,sessionId,studentId]);
- return context;
+     AND saved.student_id=input.student_id ORDER BY input.ordinal`,
+    [batch[0].schoolId,batch.map(r=>r.sessionId),batch.map(r=>r.studentId)]);
+   if(rows.length!==batch.length||rows.some((row,i)=>Number(row.ordinal)!==i+1))
+    throw new Error('Class QR lookup identity mismatch');
+   return rows;
+  }
+ });
 }
 async function saveAttendance(pool,s,studentId,method,actor,reason,verificationMethod=null){
  const client=await pool.connect();
@@ -48,17 +61,18 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
   await client.query('BEGIN');
   await client.query(`SELECT pg_advisory_xact_lock(hashtext($1::text),
     hashtext($2::text || '|' || to_char($3::date,'YYYY-MM-DD')))`,[s.school_id,s.period_id,s.school_date]);
-  const fin=await client.query('SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE LIMIT 1',[s.school_id,s.period_id,s.school_date]);
-  if(fin.rowCount){await client.query('ROLLBACK');return {finalized:true};}
-  if(await classCalendarSuspended(client,s.school_id,s.school_date)){
-   await client.query('ROLLBACK');return {suspended:true};
-  }
+  // Take a fresh statement snapshot *after* acquiring the register lock.
+  // Evaluate both guards in the write statement, including on duplicate scans.
   const status=Date.now()<=new Date(s.starts_at).getTime()+600000?'PRESENT':'LATE';
   const id=crypto.randomUUID();
-  const event=await client.query(`WITH checkin AS (
+  const event=await client.query(`WITH policy AS MATERIALIZED (
+    SELECT EXISTS(SELECT 1 FROM class_attendance_finalizations
+      WHERE school_id=$2 AND period_id=$9 AND school_date=$10::date AND finalized=TRUE) AS finalized,
+      EXISTS(${classCalendarException('$2','$10::date')}) AS suspended
+   ), checkin AS (
     INSERT INTO class_qr_checkins
       (session_id,school_id,student_id,attendance_status,method,recorded_by_user_id,reason)
-    VALUES($1,$2,$3,$4,$5,$6,$7)
+    SELECT $1,$2,$3,$4,$5,$6,$7 FROM policy WHERE NOT finalized AND NOT suspended
     ON CONFLICT(session_id,student_id) DO NOTHING RETURNING checked_in_at
    ), accepted AS (
     INSERT INTO attendance_events
@@ -67,15 +81,87 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
     SELECT $8,$2,'CLASS_QR',$3,'CLASS',$9,'TIME_IN',checked_in_at,$10,$4='LATE','ACCEPTED',$11::jsonb
     FROM checkin ON CONFLICT DO NOTHING RETURNING event_id
    )
-   SELECT checkin.checked_in_at FROM checkin CROSS JOIN accepted`,
+   SELECT policy.finalized,policy.suspended,checkin.checked_in_at,accepted.event_id
+   FROM policy LEFT JOIN checkin ON TRUE LEFT JOIN accepted ON TRUE`,
    [s.session_id,s.school_id,studentId,status,method,actor||null,reason||null,id,s.period_id,
     s.school_date,JSON.stringify({source:'CLASS_QR',sessionId:s.session_id,method,actor:actor||null,verificationMethod:verificationMethod||null})]);
-  if(!event.rowCount){await client.query('ROLLBACK');return {duplicate:true};}
+  const result=event.rows[0];
+  if(result.finalized||result.suspended||!result.event_id){
+   await client.query('ROLLBACK');
+   if(result.finalized)return {finalized:true};
+   if(result.suspended)return {suspended:true};
+   return {duplicate:true};
+  }
   await client.query('COMMIT');
   return {status,checkedInAt:event.rows[0].checked_in_at,eventId:id};
  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
 }
+// Only authenticated student scans enter this queue, after per-request token
+// and enrollment validation. A batch never spans a school or a school date.
+function createStudentWriter(pool){
+ const single=({session,studentId})=>saveAttendance(pool,session,studentId,'QR',null,null);
+ return require('./database-batch-queue').createDatabaseBatchQueue({
+  pool,batchSize:32,maxQueued:2048,delayMs:3,reservedConnections:1,
+  groupKey:r=>JSON.stringify([r.session.school_id,r.session.school_date]),
+  memberKey:r=>JSON.stringify([r.session.school_id,r.studentId]),
+  operation:'Class QR write failed:',unavailable:()=>null,
+  async execute(batch){
+   if(batch.length===1)return [await single(batch[0])];
+   const {school_id:school,school_date:day}=batch[0].session;
+   let client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    // The same two-part register locks as saveAttendance, in stable order.
+    // Read finalizations in a new statement after all waits complete.
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1::text),lock_id)
+      FROM (SELECT DISTINCT hashtext(period_id::text||'|'||to_char($2::date,'YYYY-MM-DD')) AS lock_id
+        FROM unnest($3::uuid[]) AS periods(period_id)) locks ORDER BY lock_id`,
+      [school,day,batch.map(r=>r.session.period_id)]);
+    const now=Date.now();
+    const inputs=batch.map(({session:s,studentId})=>({
+     student_id:studentId,session_id:s.session_id,period_id:s.period_id,event_id:crypto.randomUUID(),
+     status:now<=new Date(s.starts_at).getTime()+600000?'PRESENT':'LATE'
+    }));
+    const {rows}=await client.query(`WITH scans AS MATERIALIZED (
+      SELECT * FROM json_to_recordset($3::json) AS i(student_id text,session_id uuid,period_id uuid,event_id uuid,status text)
+     ), checkins AS (
+      INSERT INTO class_qr_checkins(session_id,school_id,student_id,attendance_status,method)
+      SELECT i.session_id,$1,i.student_id,i.status,'QR' FROM scans i
+      WHERE NOT EXISTS(${classCalendarException('$1','$2::date')})
+        AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f
+          WHERE f.school_id=$1 AND f.period_id=i.period_id AND f.school_date=$2::date AND f.finalized=TRUE)
+      ON CONFLICT(session_id,student_id) DO NOTHING RETURNING session_id,student_id,checked_in_at
+     ), accepted AS (
+      INSERT INTO attendance_events(event_id,school_id,device_id,student_id,attendance_scope,period_id,event_type,
+       occurred_at_device,school_date,late,sync_status,metadata)
+      SELECT i.event_id,$1,'CLASS_QR',i.student_id,'CLASS',i.period_id,'TIME_IN',
+       c.checked_in_at,$2::date,i.status='LATE','ACCEPTED',
+       jsonb_build_object('source','CLASS_QR','sessionId',i.session_id,'method','QR','actor',NULL,'verificationMethod',NULL)
+      FROM checkins c JOIN scans i USING(session_id,student_id)
+      ON CONFLICT DO NOTHING RETURNING event_id,student_id,occurred_at_device
+     ) SELECT * FROM accepted`,[school,day,JSON.stringify(inputs)]);
+    const byId=new Map(rows.map(row=>[row.event_id,row]));
+    if(inputs.every(i=>byId.get(i.event_id)?.student_id===i.student_id)){
+     await client.query('COMMIT');
+     return inputs.map(i=>({status:i.status,eventId:i.event_id,checkedInAt:byId.get(i.event_id).occurred_at_device}));
+    }
+    // A denied or conflicting row must never leave an unpaired check-in.
+    // Only retry after a confirmed rollback and after releasing the connection.
+    await client.query('ROLLBACK');
+   }catch(error){
+    client=await require('./auth-security').rollbackTransaction(client);
+    throw error;
+   }finally{client?.release();}
+   return Promise.all(batch.map(r=>single(r).catch(error=>{
+    require('./auth-security').logSecurityError('Individual Class QR retry failed',error);
+    return null;
+   })));
+  }
+ });
+}
 function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
+ const lookupCheckin=createCheckinLookup(pool);
+ const recordStudent=createStudentWriter(pool);
  const staff=requireSchoolRoles('SCHOOL_ADMIN','TEACHER');
  const teacher=requireSchoolRoles(...rolesForOperation('classQr.present'));
  const admin=requireSchoolRoles(...rolesForOperation('classQr.monitor'));
@@ -258,7 +344,8 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   if((expectedStudentAccountId&&String(expectedStudentAccountId)!==String(req.auth.studentAccountId))||(expectedSchoolId&&String(expectedSchoolId)!==String(req.auth.schoolId)))return res.status(409).json({error:'Different student account is active.',code:'ACCOUNT_CHANGED'});
   if(!uuid.test(String(sessionId||''))||!(/^[a-f0-9]{64}$/i).test(String(token||'')))return res.status(400).json({error:'Invalid QR.'});
   try{
-   const s=await readCheckinContext(pool,req.auth.schoolId,sessionId,req.auth.studentId);
+   const s=await lookupCheckin({schoolId:req.auth.schoolId,sessionId,studentId:req.auth.studentId});
+   if(!s)return res.status(503).json({error:'Unable to verify attendance. Please retry.'});
    if(s.saved_status)return res.status(409).json({error:'Attendance already recorded for this class.',alreadyRecorded:true,status:s.saved_status,checkedInAt:s.saved_at});
    if(!s.session_id||s.closed_at||Date.now()>=new Date(s.closes_at).getTime()||Date.now()<new Date(s.starts_at).getTime())
     return res.status(410).json({error:'QR attendance is closed.'});
@@ -266,7 +353,8 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    const matches=currentQrTokenMatches(s.secret,s.session_id,token);
    if(!matches)return res.status(410).json({error:'QR expired. Scan the latest code.'});
    if(!s.eligible)return res.status(403).json({error:'Student is not enrolled in this class.'});
-   const result=await saveAttendance(pool,s,req.auth.studentId,'QR',null,null);
+   const result=await recordStudent({session:s,studentId:req.auth.studentId});
+   if(!result)return res.status(503).json({error:'Unable to confirm attendance. Please retry.'});
    if(result.finalized)return res.status(409).json({error:'This class attendance register is already finalized.',code:'FINALIZED_REGISTER'});
    if(result.suspended)return res.status(410).json({error:'Classes are suspended. Check-in has closed.'});
    if(result.duplicate){
