@@ -48,17 +48,18 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
   await client.query('BEGIN');
   await client.query(`SELECT pg_advisory_xact_lock(hashtext($1::text),
     hashtext($2::text || '|' || to_char($3::date,'YYYY-MM-DD')))`,[s.school_id,s.period_id,s.school_date]);
-  const fin=await client.query('SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE LIMIT 1',[s.school_id,s.period_id,s.school_date]);
-  if(fin.rowCount){await client.query('ROLLBACK');return {finalized:true};}
-  if(await classCalendarSuspended(client,s.school_id,s.school_date)){
-   await client.query('ROLLBACK');return {suspended:true};
-  }
+  // Take a fresh statement snapshot *after* acquiring the register lock.
+  // Evaluate both guards in the write statement, including on duplicate scans.
   const status=Date.now()<=new Date(s.starts_at).getTime()+600000?'PRESENT':'LATE';
   const id=crypto.randomUUID();
-  const event=await client.query(`WITH checkin AS (
+  const event=await client.query(`WITH policy AS MATERIALIZED (
+    SELECT EXISTS(SELECT 1 FROM class_attendance_finalizations
+      WHERE school_id=$2 AND period_id=$9 AND school_date=$10::date AND finalized=TRUE) AS finalized,
+      EXISTS(${classCalendarException('$2','$10::date')}) AS suspended
+   ), checkin AS (
     INSERT INTO class_qr_checkins
       (session_id,school_id,student_id,attendance_status,method,recorded_by_user_id,reason)
-    VALUES($1,$2,$3,$4,$5,$6,$7)
+    SELECT $1,$2,$3,$4,$5,$6,$7 FROM policy WHERE NOT finalized AND NOT suspended
     ON CONFLICT(session_id,student_id) DO NOTHING RETURNING checked_in_at
    ), accepted AS (
     INSERT INTO attendance_events
@@ -67,10 +68,17 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
     SELECT $8,$2,'CLASS_QR',$3,'CLASS',$9,'TIME_IN',checked_in_at,$10,$4='LATE','ACCEPTED',$11::jsonb
     FROM checkin ON CONFLICT DO NOTHING RETURNING event_id
    )
-   SELECT checkin.checked_in_at FROM checkin CROSS JOIN accepted`,
+   SELECT policy.finalized,policy.suspended,checkin.checked_in_at,accepted.event_id
+   FROM policy LEFT JOIN checkin ON TRUE LEFT JOIN accepted ON TRUE`,
    [s.session_id,s.school_id,studentId,status,method,actor||null,reason||null,id,s.period_id,
     s.school_date,JSON.stringify({source:'CLASS_QR',sessionId:s.session_id,method,actor:actor||null,verificationMethod:verificationMethod||null})]);
-  if(!event.rowCount){await client.query('ROLLBACK');return {duplicate:true};}
+  const result=event.rows[0];
+  if(result.finalized||result.suspended||!result.event_id){
+   await client.query('ROLLBACK');
+   if(result.finalized)return {finalized:true};
+   if(result.suspended)return {suspended:true};
+   return {duplicate:true};
+  }
   await client.query('COMMIT');
   return {status,checkedInAt:event.rows[0].checked_in_at,eventId:id};
  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}

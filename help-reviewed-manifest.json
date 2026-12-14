@@ -211,7 +211,7 @@
         ],
         [
           "class-qr-routes.js",
-          "5f58d0b82cb3e8a7e6f41920e43b3a6558b1d74e"
+          "e386e688be0eb7ecd06054cb79729110c1cb09ee"
         ],
         [
           "manual-attendance-routes.js",
@@ -466,7 +466,7 @@
       [
         [
           "class-qr-routes.js",
-          "5f58d0b82cb3e8a7e6f41920e43b3a6558b1d74e"
+          "e386e688be0eb7ecd06054cb79729110c1cb09ee"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -2178,7 +2178,7 @@
       [
         [
           "class-qr-routes.js",
-          "576762a79e68be9a84238b9c43195793b45f3338"
+          "9197d77cfacb40d8ab2a2bc1c23f8b1c5c77e133"
         ],
         [
           "offline-sync-routes.js",
@@ -3978,7 +3978,7 @@
       [
         [
           "class-qr-routes.js",
-          "5f58d0b82cb3e8a7e6f41920e43b3a6558b1d74e"
+          "e386e688be0eb7ecd06054cb79729110c1cb09ee"
         ],
         [
           "public/app-dialog.js",
