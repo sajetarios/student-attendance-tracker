@@ -113,6 +113,7 @@ function computeStaticCspScriptHashes(publicDir) {
   return [...hashes].sort().join(' ');
 }
 const STATIC_CSP_SCRIPT_HASHES = computeStaticCspScriptHashes(path.join(__dirname, 'public'));
+const loginMedia = require('./login-media');
 const ENFORCED_CSP = [
   "default-src 'self'",
   `script-src 'self' blob:${STATIC_CSP_SCRIPT_HASHES ? ' ' + STATIC_CSP_SCRIPT_HASHES : ''}`,
@@ -153,8 +154,8 @@ app.use((req, res, next) => {
   }
   // Enforced CSP eliminates 'unsafe-inline' in script-src via startup SHA-256 hashes
   // of reviewed first-party HTML inline scripts; Report-Only monitors remaining inline styles.
-  res.setHeader('Content-Security-Policy', ENFORCED_CSP);
-  res.setHeader('Content-Security-Policy-Report-Only', REPORT_ONLY_CSP);
+  res.setHeader('Content-Security-Policy', loginMedia.policy(req.path, ENFORCED_CSP));
+  res.setHeader('Content-Security-Policy-Report-Only', loginMedia.policy(req.path, REPORT_ONLY_CSP));
 
   const hasVersionTag = Boolean(req.query && typeof req.query.v === 'string' && /^[a-z0-9._-]{1,24}$/i.test(req.query.v));
   const isVersionedStaticAsset = hasVersionTag && /\.(?:js|css|svg|png|webp|woff2)$/i.test(req.path) && req.path !== '/sw.js';
@@ -4757,6 +4758,7 @@ app.get('/admin-sdo-coordination.html', authenticateSchoolClient, requireSchoolR
   res.set('Cache-Control','no-store, private');
   return res.sendFile(path.join(__dirname,'public','admin-sdo-coordination.html'));
 });
+app.use(loginMedia.redirect);
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
 

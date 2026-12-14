@@ -50,6 +50,8 @@
     });
     // Optional offline cinema cache is separate from Attendigo's critical
     // attendance/authorization service-worker caches. Failure is non-fatal.
+    // Keep the original cache keys so devices can reuse their existing offline copy.
+    const mediaOrigin = 'https://media.attendigo.tech';
     const landscape = '/media/Attendigo-4K-Landscape.mp4';
     const portrait = '/media/Attendigo-4K-Portrait.mp4';
     const cinemaCacheName = 'attendigo-optional-cinema-v1';
@@ -79,7 +81,7 @@
       if (!cache || blob.size > 48 * 1024 * 1024) return;
       try {
         const info = await navigator.storage?.estimate?.();
-        if (info?.quota && info.quota - info.usage < 96 * 1024 * 1024) return;
+        if (info?.quota && info.quota - info.usage < blob.size + 96 * 1024 * 1024) return;
         if (token !== generation) return;
         await cache.put(path, new Response(blob));
         if (token === generation) await cache.delete(path === portrait ? landscape : portrait);
@@ -103,6 +105,7 @@
     const showPreview = token => {
       if (token !== generation || mediaAvailable || motion || loginOpen() ||
           !navigator.onLine || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      clearTimeout(timer);
       const img = document.createElement('img');
       img.alt = '';
       img.className = 'attendigo-cinema-motion';
@@ -113,8 +116,9 @@
         img.remove();
         if (motion === img) motion = null;
       }, { once: true });
-      img.src = currentPath === portrait ? '/media/attendigo-preview-portrait.webp' :
-        '/media/attendigo-preview-landscape.webp';
+      img.crossOrigin = 'anonymous';
+      img.src = mediaOrigin + (currentPath === portrait ? '/media/attendigo-preview-portrait.webp' :
+        '/media/attendigo-preview-landscape.webp');
       root.insertBefore(img, video);
       motion = img;
     };
@@ -146,6 +150,7 @@
       if (token !== generation) return;
       if (saved) return playBlob(saved, token);
       if (!navigator.onLine) {
+        clearTimeout(timer);
         const alternate = await cachedBlob(cache, path === portrait ? landscape : portrait);
         if (alternate) playBlob(alternate, token);
         return;
@@ -154,25 +159,36 @@
       if (!cache || typeof AbortController === 'undefined') {
         // Private browsing without Cache Storage can still stream directly.
         timer = setTimeout(() => showPreview(token), 4000);
-        video.src = path;
+        video.crossOrigin = 'anonymous';
+        video.src = mediaOrigin + path;
         video.load();
         tryPlay();
         return;
       }
       const controller = pending = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 30000);
+      timer = setTimeout(() => showPreview(token), 6000);
+      const timeout = setTimeout(() => controller.abort(), 120000);
       try {
-        const response = await fetch(path, { signal: controller.signal, credentials: 'same-origin' });
+        const response = await fetch(mediaOrigin + path, {
+          signal: controller.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer'
+        });
         if (response.status !== 200 || !/^video\/mp4\b/i.test(response.headers.get('content-type') || '')) {
           throw new Error('Video unavailable');
         }
+        const size = Number(response.headers.get('content-length'));
+        if (size > 48 * 1024 * 1024) {
+          controller.abort();
+          throw new Error('Video exceeds offline budget');
+        }
         const blob = await response.blob();
+        if (size && size !== blob.size) throw new Error('Incomplete video');
         if (token !== generation) return;
         if (!blob.size) throw new Error('Empty video');
         playBlob(blob, token);
         void remember(cache, path, blob, token);
       } catch {
         if (token !== generation) return;
+        clearTimeout(timer);
         const alternate = await cachedBlob(cache, path === portrait ? landscape : portrait);
         if (alternate) playBlob(alternate, token);
         else showPreview(token);

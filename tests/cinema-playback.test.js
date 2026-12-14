@@ -19,10 +19,11 @@ test('blocked sign-in autoplay automatically shows matching motion without a pla
     { window, document, setTimeout, clearTimeout, location: {search: ''}, navigator: {onLine: true} });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(calls, 1);
-  assert.match(video.src, /Portrait.mp4/);
+  assert.equal(video.src, 'https://media.attendigo.tech/media/Attendigo-4K-Portrait.mp4');
+  assert.equal(video.crossOrigin, 'anonymous');
   assert.equal(video.muted && video.playsInline, true);
   assert.equal(root.child.className, 'attendigo-cinema-motion');
-  assert.match(root.child.src, /portrait.webp/);
+  assert.equal(root.child.src, 'https://media.attendigo.tech/media/attendigo-preview-portrait.webp');
   const portrait = root.child;
   portrait.dispatchEvent(new Event('load'));
   assert.ok(root.classList.contains('has-media'));
@@ -86,7 +87,7 @@ test('one transfer for play and storage, cache reuse, and no staging or direct s
     put: async (key, response) => data.set(key, response),
     delete: async key => data.delete(key)
   };
-  let transfers = 0;
+  let transfers = 0, request;
   async function boot({ hostname = 'attendigo.tech', search = '', onLine = true, fail = false, saveData = false } = {}) {
     const { root, video, open, panel, window, document } = fixture();
     window.caches = { open: async name => {
@@ -99,7 +100,8 @@ test('one transfer for play and storage, cache reuse, and no staging or direct s
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/attendigo-cinematic.js'), 'utf8'), {
       window, document, caches: window.caches, location: {hostname, search},
       navigator: {onLine, connection: {saveData}}, URL, URLSearchParams, Response, AbortController,
-      setTimeout, clearTimeout, fetch: async () => {
+      setTimeout, clearTimeout, fetch: async (url, options) => {
+        request = {url, options};
         transfers++;
         if (fail) throw new Error('connection interrupted');
         return new Response('fixture', {headers: {'Content-Type': 'video/mp4'}});
@@ -118,6 +120,10 @@ test('one transfer for play and storage, cache reuse, and no staging or direct s
   const first = await boot();
   assert.match(first.video.src, /^blob:/);
   assert.equal(data.size, 1);
+  assert.equal(request.url, 'https://media.attendigo.tech/media/Attendigo-4K-Portrait.mp4');
+  assert.equal(request.options.credentials, 'omit');
+  assert.equal(request.options.redirect, 'error');
+  assert.ok(data.has('/media/Attendigo-4K-Portrait.mp4'));
   const second = await boot();
   if (!second.video.src) await require("node:events").once(second.video, "playing", {signal:AbortSignal.timeout(1500)});
   assert.match(second.video.src, /^blob:/);
@@ -133,4 +139,26 @@ test('one transfer for play and storage, cache reuse, and no staging or direct s
   assert.ok(failed.document.body.classList.contains('attendigo-cinema-opened'));
   assert.equal(data.size, 0);
   assert.equal(transfers, 2);
+});
+
+test('media access is scoped to login and only four legacy assets redirect', () => {
+  const {policy, redirect} = require('../login-media');
+  const csp = "script-src 'self'; media-src 'self' blob:; img-src 'self' data:; connect-src 'self'";
+  assert.equal(policy('/portal.html', csp), csp);
+  const login = policy('/portal-login.html', csp);
+  assert.equal(login.split('https://media.attendigo.tech/media/').length, 4);
+  assert.equal(login.split(';')[0], "script-src 'self'");
+  const urls = [];
+  let passed = 0;
+  const res = {setHeader() {}, redirect: (code, url) => urls.push([code, url])};
+  for (const path of ['/media/Attendigo-4K-Landscape.mp4','/media/Attendigo-4K-Portrait.mp4',
+    '/media/attendigo-preview-landscape.webp','/media/attendigo-preview-portrait.webp']) {
+    redirect({path, method:'GET', query:{token:'private'}}, res, () => passed++);
+    assert.deepEqual(urls.at(-1), [302, 'https://media.attendigo.tech' + path]);
+  }
+  for (const path of ['/api/sync/events','/media/other.mp4','/offline-dashboard.html','/sw.js']) {
+    redirect({path, method:'GET'}, res, () => passed++);
+  }
+  assert.equal(passed, 4);
+  assert.equal(urls.length, 4);
 });
