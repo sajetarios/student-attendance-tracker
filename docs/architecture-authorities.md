@@ -28,6 +28,8 @@ Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (
 
 ## Portal navigation and dashboard charts
 
+The staff sidebar inherits portal visibility during online session verification and offline lease hydration. The session guard and existing role navigation continue to control which workspace is shown. Reload acceptance checks that the sidebar and dashboard appear together for an authorized online session and a prepared offline device, while a locked device shows its existing recovery screen.
+
 Staff navigation keeps existing role decisions, URLs and route handlers. It groups teaching, planning and grading, personal attendance, requests, and school operations around staff tasks. The current link opens its section, and the existing search and on-screen guide can reveal authorized menu items. The shared visual stylesheet and existing AppDialog keyboard and focus handling apply to dashboards and secondary screens, including cached portal shells.
 
 School navigation uses the saved `schools.brand_color` via the existing school branding and Principal overview responses. The browser computes compatible accents and readable text from that color. Offline shells use branding supplied with their authorized snapshot when available. School Admins with custom branding access can sample a color from their displayed logo into the existing form. The authorized branding save request applies the change school-wide. The sampler does not upload or persist an image.
