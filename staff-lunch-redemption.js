@@ -111,14 +111,24 @@ async function readScanContext(client, schoolId, inputs) {
           AND point.setting_key='staff_lunch_geo_'||d.department_id::text
     )
     SELECT input.user_id,input.school_date,input.slot,
-    (SELECT verification_status FROM staff_attendance_events e
-       WHERE e.school_id=$1 AND e.staff_user_id=input.user_id AND e.school_date=input.school_date
-         AND e.dtr_slot=input.slot AND e.event_kind='DTR_SLOT'
-         AND e.verification_status IN ('VERIFIED','PENDING_VERIFICATION') LIMIT 1) AS existing_status,
-    EXISTS (SELECT 1 FROM staff_attendance_challenge_redemptions r
-      WHERE r.school_id=$1 AND r.challenge_id=input.challenge_id AND r.staff_user_id=input.user_id) AS prior_redemption,
+    day_slots.existing_status,day_slots.chronology_conflict,
+    -- Use the exact redemption primary key. A hashed EXISTS can otherwise
+    -- read the school's whole redemption history for each incoming batch.
+    COALESCE((SELECT TRUE FROM staff_attendance_challenge_redemptions r
+      WHERE r.school_id=$1 AND r.challenge_id=input.challenge_id AND r.staff_user_id=input.user_id),FALSE) AS prior_redemption,
     departments.config,departments.point
-    FROM input JOIN departments USING(department_id)),
+    FROM input JOIN departments USING(department_id)
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN bool_or(e.dtr_slot=input.slot AND e.verification_status='VERIFIED') THEN 'VERIFIED'
+        WHEN bool_or(e.dtr_slot=input.slot AND e.verification_status='PENDING_VERIFICATION') THEN 'PENDING_VERIFICATION'
+        END AS existing_status,
+        bool_or(e.verification_status='VERIFIED' AND
+          ((input.slot='AM_OUT' AND e.dtr_slot IN ('PM_IN','PM_OUT'))
+            OR (input.slot='PM_IN' AND e.dtr_slot='PM_OUT'))) AS chronology_conflict
+      FROM staff_attendance_events e
+      WHERE e.school_id=$1 AND e.staff_user_id=input.user_id AND e.school_date=input.school_date
+        AND e.event_kind='DTR_SLOT' AND e.verification_status IN ('VERIFIED','PENDING_VERIFICATION')
+    ) day_slots),
     date_policy AS MATERIALIZED (
       SELECT dates.school_date,
         EXISTS (SELECT 1 FROM school_calendar_exceptions e
@@ -139,7 +149,7 @@ async function readScanContext(client, schoolId, inputs) {
       WHERE c.school_id=$1 AND c.active=TRUE
       ORDER BY c.campus_id FOR SHARE OF c
     )
-    SELECT scan.user_id,scan.existing_status,scan.prior_redemption,scan.config,scan.point,campus.point AS campus,policy.*
+    SELECT scan.user_id,scan.existing_status,scan.chronology_conflict,scan.prior_redemption,scan.config,scan.point,campus.point AS campus,policy.*
     FROM scan JOIN date_policy USING (school_date)
     LEFT JOIN campus ON campus.campus_id::text=lower(scan.point->>'campusId')
     LEFT JOIN LATERAL (SELECT
@@ -160,12 +170,7 @@ async function readScanContext(client, schoolId, inputs) {
       ELSE FALSE END AS suspended,
     (SELECT day_reviews->>scan.school_date::text FROM staff_form48_monthly_reviews
       WHERE school_id=$1 AND staff_user_id=scan.user_id
-        AND report_month=date_trunc('month',scan.school_date)::date) AS review_status,
-    EXISTS (SELECT 1 FROM staff_attendance_events e
-      WHERE e.school_id=$1 AND e.staff_user_id=scan.user_id AND e.school_date=scan.school_date
-        AND e.event_kind='DTR_SLOT' AND e.verification_status='VERIFIED'
-        AND ((scan.slot='AM_OUT' AND e.dtr_slot IN ('PM_IN','PM_OUT'))
-          OR (scan.slot='PM_IN' AND e.dtr_slot='PM_OUT'))) AS chronology_conflict
+        AND report_month=date_trunc('month',scan.school_date)::date) AS review_status
     WHERE scan.existing_status IS NULL AND NOT scan.prior_redemption
       AND scan.config->'enabled' IS DISTINCT FROM 'false'::jsonb
     ) policy ON TRUE`, [schoolId, JSON.stringify(inputs)]);
