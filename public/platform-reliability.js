@@ -58,7 +58,10 @@ window.attendigoStaffIdentity.then(user=>{
   return app?.latencySamples>0&&app?.apiLatencyOverflow>0?'Above the measured range':'Unavailable';
  }
  const visible=()=>!panel.hidden&&panel.getClientRects().length>0&&!document.hidden;
- const resources=el("script"); resources.src="/platform-resources.js?v=1"; document.head.append(resources);
+ // Older open portals may still rely on this script to start the panel.
+ if(!document.getElementById('platformResourceHost')){
+  const resources=el("script"); resources.src="/platform-resources.js?v=2"; document.head.append(resources);
+ }
  function setState(state,label,stamp){dot.dataset.state=state;dot.dataset.auto=String(auto.checked&&visible());statusText.textContent=label;statusTime.textContent=stamp;}
  function kpi(parent,label,value,note,tone){const item=el('div',null,'rh-kpi');if(tone)item.dataset.tone=tone;const top=el('div',null,'rh-kpi-top'),icon=el('span',null,'rh-kpi-icon');icon.setAttribute('aria-hidden','true');const paths={'Database':'M3 6c0-2 4-3 9-3s9 1 9 3-4 3-9 3-9-1-9-3M3 6v12c0 2 4 3 9 3s9-1 9-3V6M3 12c0 2 4 3 9 3s9-1 9-3','API latency':'M3 12a9 9 0 1 1 18 0M12 12l5-5M5 18h14','API 5xx':'M3 12h4l3-7 4 14 3-7h4','Critical incidents':'M12 3 3 20h18L12 3zM12 9v5m0 3h.01','High-priority incidents':'M12 3v11m-4-4 4 4 4-4M5 18h14','Cloud queue':'M7 18h11a4 4 0 0 0 0-8 6 6 0 0 0-11-2 5 5 0 0 0 0 10z'};const svg=svgEl('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round'});svg.append(svgEl('path',{d:paths[label]||paths['API 5xx']}));icon.append(svg);top.append(icon,el('span',label,'rh-kpi-label'));const v=el('strong',value,'rh-kpi-value'+(/^[A-Za-z]/.test(String(value))?' rh-text-value':''));item.append(top,v,el('small',note));parent.append(item);}
  function svgEl(tag,attrs={}){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;}
