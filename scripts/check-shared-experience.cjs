@@ -6,10 +6,40 @@ const path=require('node:path');
 const {chromium,webkit}=require('playwright');
 const css=fs.readFileSync(path.join(__dirname,'..','public','attendigo-experience.css'),'utf8');
 const roles=['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATEKEEPER','STUDENT','PARENT','PRINCIPAL'];
+async function checkWelcome(browser) {
+ const read=name=>fs.readFileSync(path.join(__dirname,'..','public',name),'utf8');
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ try{
+  const html=read('portal-login.html');
+  const root=html.slice(html.indexOf('<div class="attendigo-cinema"'),html.indexOf('<main class="login-shell">'));
+  await page.route('**/*',route=>route.abort());
+  await page.setContent('<body class="login-page attendigo-cinema-ready">'+root+
+    '<main class="login-shell"><div class="login-panel"><input></div></main></body>');
+  await page.addStyleTag({content:read('attendigo-cinematic.css')});
+  // The still must render before any media script runs, even without a network.
+  for(const [width,height] of [[390,844],[1908,854]]){
+   await page.setViewportSize({width,height});
+   const size=await page.locator('#attendigoCinema').evaluate(async node=>{
+    const style=getComputedStyle(node);
+    const poster=new Image();
+    poster.src=style.backgroundImage.slice(5,-2);
+    await poster.decode();
+    return [poster.naturalWidth,poster.naturalHeight,style.backgroundSize];
+   });
+   assert.deepEqual(size,width<height?[288,512,'cover']:[512,288,'cover']);
+  }
+  await page.addScriptTag({content:read('attendigo-cinematic.js')});
+  await page.locator('#attendigoCinemaOpen').click({timeout:5000});
+  assert.ok(await page.locator('.login-panel input').isVisible());
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#attendigoCinemaOpen').isVisible());
+ }finally{await page.close();}
+}
 (async()=>{
  for(const engine of [chromium,webkit]){
   const browser=await engine.launch({headless:true});
   try{
+   await checkWelcome(browser);
    const page=await browser.newPage();
    for(const role of roles)for(const theme of ['light','dark'])for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:720});

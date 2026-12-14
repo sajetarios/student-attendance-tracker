@@ -1355,8 +1355,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div class="section-toolbar"><div><h3>My lunch QR — authorized presenter</h3>
                 <p>Only assigned teachers may display the QR for staff to scan and confirm on their own signed-in phone. Codes refresh every 30 seconds, with brief overlap for slow connections.</p></div>
                 <small id="staffLunchPresenterDay" class="field-hint"></small></div>
+              <p id="staffLunchReady" class="field-hint" role="status">Checking offline Lunch QR access…</p>
               <div class="staff-lunch-controls">
-                <label>DTR entry<select id="staffLunchPresenterSlot"><option value="AM_OUT">AM Out</option><option value="PM_IN">PM In</option></select></label>
+                <label>DTR entry<select id="staffLunchPresenterSlot" autocomplete="off"><option value="AM_OUT">AM Out</option><option value="PM_IN">PM In</option></select></label>
                 <button id="staffLunchIssueQr" type="button" class="primary-button" disabled>Generate secure QR</button>
               </div>
               <section class="surface-card section-card" aria-label="Presenter personal lunch attendance">
@@ -3013,7 +3014,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/photo-editor.js?v=12" defer></script>
   <script src="/offline-lease-crypto.js?v=1" defer></script>
   <script src="/offline-authorization-store.js?v=2" defer></script>
-  <script src="/offline-snapshot-store.js?v=1" defer></script>
+  <script src="/offline-snapshot-store.js?v=2" defer></script>
   <script src="/offline-provisioning.js?v=2" defer></script>
   <script src="/offline-lifecycle.js?v=12" defer></script>
 <script src="/offline-dashboard-policy.js?v=1" defer></script>
@@ -3033,7 +3034,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/portal.js?v=297" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
   <script src="/schedule-list-filters.js?v=4" defer></script>
-  <script src="/staff-lunch-ui.js?v=13" defer></script>
+  <script src="/staff-lunch-ui.js?v=16" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
   <script src="/staff-department-location.js?v=8" defer></script>
 
@@ -3076,8 +3077,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/leave-approval-inbox.js?v=10" defer></script>
   <script src="/staff-leave-ui.js?v=19" defer></script>
   <script src="/missing-scan-ui.js?v=9" defer></script>
-  <script src="/attendigo-presenter-nav.js?v=1" defer></script>
-  <script src="/attendigo-help-topics.js?v=23" defer></script>
+  <script src="/attendigo-presenter-nav.js?v=2" defer></script>
+  <script src="/attendigo-help-topics.js?v=25" defer></script>
   <script src="/attendigo-help-guide.js?v=18" defer></script>
   <script src="/platform-help-center.js?v=2" defer></script>
   <script src="/modal-focus-trap.js?v=1" defer></script>

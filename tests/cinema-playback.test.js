@@ -128,6 +128,7 @@ test('one transfer for play and storage, cache reuse, and no staging or direct s
   if (!second.video.src) await require("node:events").once(second.video, "playing", {signal:AbortSignal.timeout(1500)});
   assert.match(second.video.src, /^blob:/);
   assert.equal(second.video.paused, false);
+  assert.equal(second.root.child, undefined, 'cached playback skips the animated preview');
   const offline = await boot({onLine:false});
   offline.panel.child.dispatchEvent(new Event('click'));
   await require("node:events").once(offline.video, "playing", {signal:AbortSignal.timeout(1500)});
@@ -161,4 +162,46 @@ test('media access is scoped to login and only four legacy assets redirect', () 
   }
   assert.equal(passed, 4);
   assert.equal(urls.length, 4);
+});
+
+test('a cold visit requests the preview before a stalled MP4 and keeps sign-in usable', async () => {
+  const {root, video, open, panel, window, document} = fixture();
+  const events = [];
+  const create = document.createElement;
+  document.createElement = tag => {
+    const node = create();
+    if (tag === 'img') Object.defineProperty(node, 'src', { set(url) { events.push(url); } });
+    return node;
+  };
+  window.caches = {open: async () => ({match: async () => undefined})};
+  video.pause = () => { video.paused = true; };
+  video.load = () => {};
+  video.play = async () => video.dispatchEvent(new Event('playing'));
+  let finish;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/attendigo-cinematic.js'), 'utf8'), {
+    window, document, caches: window.caches, location: {search:''}, navigator: {onLine:true},
+    URL, URLSearchParams, Response, AbortController, setTimeout, clearTimeout,
+    fetch: (url, options) => {
+      events.push(url);
+      assert.equal(options.priority, 'low');
+      return new Promise(resolve => { finish = resolve; });
+    }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, [
+    'https://media.attendigo.tech/media/attendigo-preview-portrait.webp',
+    'https://media.attendigo.tech/media/Attendigo-4K-Portrait.mp4'
+  ]);
+  assert.equal(root.child.fetchPriority, 'high');
+  root.child.dispatchEvent(new Event('load'));
+  assert.ok(root.classList.contains('has-media'));
+  open.dispatchEvent(new Event('click'));
+  assert.ok(document.body.classList.contains('attendigo-cinema-opened'));
+  finish(new Response('fixture', {headers: {'Content-Type':'video/mp4'}}));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(video.classList.contains('is-playing'), false);
+  panel.child.dispatchEvent(new Event('click'));
+  assert.ok(video.classList.contains('is-playing'));
+  assert.ok(root.child.removed);
+  URL.revokeObjectURL(video.src);
 });

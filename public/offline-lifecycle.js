@@ -542,7 +542,7 @@
       '/offline-dashboard-policy.js?v=1',
       '/offline-lease-crypto.js?v=1',
       '/offline-authorization-store.js?v=2',
-      '/offline-snapshot-store.js?v=1',
+      '/offline-snapshot-store.js?v=2',
       '/offline-attendance.js?v=8',
       '/offline-inline.js?v=5',
       '/offline-lifecycle.js?v=12',

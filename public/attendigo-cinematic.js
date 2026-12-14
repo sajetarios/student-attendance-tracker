@@ -96,26 +96,24 @@
     };
     const loginOpen = () => document.body.classList.contains('attendigo-cinema-opened');
     let motion = null;
-    let timer;
     const clearPreview = () => {
-      clearTimeout(timer);
       motion?.remove();
       motion = null;
     };
     const showPreview = token => {
       if (token !== generation || mediaAvailable || motion || loginOpen() ||
           !navigator.onLine || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      clearTimeout(timer);
       const img = document.createElement('img');
       img.alt = '';
       img.className = 'attendigo-cinema-motion';
       img.addEventListener('load', () => {
-        if (img === motion) root.classList.add('has-media');
+        if (img === motion && token === generation) root.classList.add('has-media');
       }, { once: true });
       img.addEventListener('error', () => {
         img.remove();
         if (motion === img) motion = null;
       }, { once: true });
+      img.fetchPriority = 'high';
       img.crossOrigin = 'anonymous';
       img.src = mediaOrigin + (currentPath === portrait ? '/media/attendigo-preview-portrait.webp' :
         '/media/attendigo-preview-landscape.webp');
@@ -150,15 +148,16 @@
       if (token !== generation) return;
       if (saved) return playBlob(saved, token);
       if (!navigator.onLine) {
-        clearTimeout(timer);
         const alternate = await cachedBlob(cache, path === portrait ? landscape : portrait);
         if (alternate) playBlob(alternate, token);
         return;
       }
       if (loginOpen() || document.hidden) { currentPath = ''; return; }
+      // The CSS still is already visible. Start motion on a cache miss
+      // without delaying playback or fetching a second copy of the MP4.
+      showPreview(token);
       if (!cache || typeof AbortController === 'undefined') {
         // Private browsing without Cache Storage can still stream directly.
-        timer = setTimeout(() => showPreview(token), 4000);
         video.crossOrigin = 'anonymous';
         video.src = mediaOrigin + path;
         video.load();
@@ -166,11 +165,10 @@
         return;
       }
       const controller = pending = new AbortController();
-      timer = setTimeout(() => showPreview(token), 6000);
       const timeout = setTimeout(() => controller.abort(), 120000);
       try {
         const response = await fetch(mediaOrigin + path, {
-          signal: controller.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer'
+          signal: controller.signal, priority: 'low', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer'
         });
         if (response.status !== 200 || !/^video\/mp4\b/i.test(response.headers.get('content-type') || '')) {
           throw new Error('Video unavailable');
@@ -188,7 +186,6 @@
         void remember(cache, path, blob, token);
       } catch {
         if (token !== generation) return;
-        clearTimeout(timer);
         const alternate = await cachedBlob(cache, path === portrait ? landscape : portrait);
         if (alternate) playBlob(alternate, token);
         else showPreview(token);
@@ -213,7 +210,7 @@
     video.addEventListener('error', async () => {
       const token = generation;
       mediaAvailable = false;
-      root.classList.remove('has-media');
+      if (!motion) root.classList.remove('has-media');
       video.classList.remove('is-playing');
       const failedPath = currentPath;
       if (activeBlobUrl) void openCinemaCache().then(cache => cache?.delete(failedPath)).catch(() => {});
