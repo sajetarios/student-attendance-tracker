@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v632-comprehensive-remediation";
+const CACHE = "attendigo-v633-lunch-presenter";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -200,7 +200,7 @@ const SHELL = [
   "/role-controls-responsive.css?v=2",
   "/smart-attendance-overview.js?v=10",
   "/my-gate-insights.css?v=4",
-  "/staff-lunch-ui.js?v=12",
+  "/staff-lunch-ui.js?v=13",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=17",
