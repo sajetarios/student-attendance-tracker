@@ -32,7 +32,8 @@
       shell.removeAttribute('aria-modal');
       shell.removeAttribute('aria-label');
       (previouslyFocused.element?.focus ? previouslyFocused.element : open).focus({ preventScroll: true });
-      tryPlay();
+      if (currentPath && video.src) tryPlay();
+      else if (!pending) void loadVideo(choosePath());
     };
     open.addEventListener('click', openLogin);
     close.addEventListener('click', closeLogin);
@@ -49,6 +50,8 @@
     });
     // Optional offline cinema cache is separate from Attendigo's critical
     // attendance/authorization service-worker caches. Failure is non-fatal.
+    // Keep the original cache keys so devices can reuse their existing offline copy.
+    const mediaOrigin = 'https://media.attendigo.tech';
     const landscape = '/media/Attendigo-4K-Landscape.mp4';
     const portrait = '/media/Attendigo-4K-Portrait.mp4';
     const cinemaCacheName = 'attendigo-optional-cinema-v1';
@@ -57,57 +60,39 @@
     let generation = 0;
     let activeBlobUrl = '';
     let mediaAvailable = false;
-    let cacheInProgress = false;
+    const staging = location.hostname === 'attendigo-staging.onrender.com' ||
+      location.hostname === 'staging.attendigo.tech';
+    const skipMedia = staging && !new URLSearchParams(location.search).has('testCinema');
+    let pending;
     const openCinemaCache = async () => {
       if (!('caches' in window)) return null;
       try { return await caches.open(cinemaCacheName); } catch { return null; }
     };
-    const loadCachedVideo = async (path, token) => {
-      const cache = await openCinemaCache();
-      if (!cache) return false;
-      const cached = await cache.match(path).catch(() => null) ||
-        await cache.match(path === portrait ? landscape : portrait).catch(() => null);
-      if (!cached || token !== generation) return false;
-      const blob = await cached.blob().catch(() => null);
-      if (!blob || !blob.size || token !== generation) return false;
-      const objectURL = URL.createObjectURL(blob);
-      if (token !== generation) { URL.revokeObjectURL(objectURL); return false; }
-      if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
-      activeBlobUrl = objectURL;
-      video.src = objectURL;
-      video.load();
-      return true;
-    };
-    // Cache only the currently shown cut after online playback starts.
-    // Keep at most one video in this optional cache to limit storage use.
-    const saveForOffline = async path => {
-      if (cacheInProgress || !navigator.onLine || !('caches' in window) ||
-          navigator.connection?.saveData) return;
-      cacheInProgress = true;
+    // Use the same bytes for playback and offline storage. Never cache partial responses.
+    const cachedBlob = async (cache, path) => {
       try {
-        const cache = await openCinemaCache();
-        if (!cache || await cache.match(path)) return;
-        if (navigator.storage?.estimate) {
-          const info = await navigator.storage.estimate();
-          if (info.quota && info.usage &&
-              info.quota - info.usage < 96 * 1024 * 1024) return;
-        }
-        const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store' });
-        if (!response.ok || response.status !== 200) return;
-        const size = Number(response.headers.get('content-length')) || 0;
-        if (size > 48 * 1024 * 1024) return;
-        const buffer = await response.arrayBuffer();
-        if (!buffer.byteLength || buffer.byteLength > 48 * 1024 * 1024) return;
-        const type = 'video/mp4';
-        await cache.put(path, new Response(buffer, { headers: { 'Content-Type': type } }));
-        for (const request of await cache.keys()) {
-          if (new URL(request.url).pathname !== path) await cache.delete(request);
-        }
-      } catch {
-        // Storage quotas and permissions vary; offline attendance must not depend on media.
-      } finally {
-        cacheInProgress = false;
-      }
+        const response = await cache?.match(path);
+        if (response?.status !== 200) return null;
+        const blob = await response.blob();
+        return blob.size && blob.type === 'video/mp4' ? blob : null;
+      } catch { return null; }
+    };
+    const remember = async (cache, path, blob, token) => {
+      if (!cache || blob.size > 48 * 1024 * 1024) return;
+      try {
+        const info = await navigator.storage?.estimate?.();
+        if (info?.quota && info.quota - info.usage < blob.size + 96 * 1024 * 1024) return;
+        if (token !== generation) return;
+        await cache.put(path, new Response(blob));
+        if (token === generation) await cache.delete(path === portrait ? landscape : portrait);
+      } catch { /* Optional media must never block sign-in or attendance. */ }
+    };
+    const playBlob = (blob, token) => {
+      if (token !== generation) return;
+      activeBlobUrl = URL.createObjectURL(blob);
+      video.src = activeBlobUrl;
+      video.load();
+      tryPlay();
     };
     const loginOpen = () => document.body.classList.contains('attendigo-cinema-opened');
     let motion = null;
@@ -120,6 +105,7 @@
     const showPreview = token => {
       if (token !== generation || mediaAvailable || motion || loginOpen() ||
           !navigator.onLine || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      clearTimeout(timer);
       const img = document.createElement('img');
       img.alt = '';
       img.className = 'attendigo-cinema-motion';
@@ -130,13 +116,14 @@
         img.remove();
         if (motion === img) motion = null;
       }, { once: true });
-      img.src = currentPath === portrait ? '/media/attendigo-preview-portrait.webp' :
-        '/media/attendigo-preview-landscape.webp';
+      img.crossOrigin = 'anonymous';
+      img.src = mediaOrigin + (currentPath === portrait ? '/media/attendigo-preview-portrait.webp' :
+        '/media/attendigo-preview-landscape.webp');
       root.insertBefore(img, video);
       motion = img;
     };
     const tryPlay = () => {
-      if (loginOpen() || document.hidden) return;
+      if (!currentPath || !video.src || loginOpen() || document.hidden) return;
       const token = generation;
       video.muted = true;
       video.defaultMuted = true;
@@ -146,27 +133,69 @@
       });
     };
     const loadVideo = async path => {
+      if (skipMedia || navigator.connection?.saveData || !video) return;
       const token = ++generation;
+      pending?.abort();
       currentPath = path;
       mediaAvailable = false;
       video.pause();
       root.classList.remove('has-media');
       video.classList.remove('is-playing');
-      if (activeBlobUrl) {
-        video.removeAttribute('src');
-        URL.revokeObjectURL(activeBlobUrl);
-        activeBlobUrl = '';
-      }
+      video.removeAttribute('src');
+      if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
+      activeBlobUrl = '';
       clearPreview();
-      timer = setTimeout(() => showPreview(token), 4000);
-      // Try the saved offline copy first when the browser reports offline.
-      if (!navigator.onLine && await loadCachedVideo(path, token)) return;
+      const cache = await openCinemaCache();
+      const saved = await cachedBlob(cache, path);
       if (token !== generation) return;
-      // navigator.onLine can be inaccurate on mobile. Always try the URL;
-      // a failed request will fall back to the optional cache or static background.
-      video.src = path;
-      video.load();
-      tryPlay();
+      if (saved) return playBlob(saved, token);
+      if (!navigator.onLine) {
+        clearTimeout(timer);
+        const alternate = await cachedBlob(cache, path === portrait ? landscape : portrait);
+        if (alternate) playBlob(alternate, token);
+        return;
+      }
+      if (loginOpen() || document.hidden) { currentPath = ''; return; }
+      if (!cache || typeof AbortController === 'undefined') {
+        // Private browsing without Cache Storage can still stream directly.
+        timer = setTimeout(() => showPreview(token), 4000);
+        video.crossOrigin = 'anonymous';
+        video.src = mediaOrigin + path;
+        video.load();
+        tryPlay();
+        return;
+      }
+      const controller = pending = new AbortController();
+      timer = setTimeout(() => showPreview(token), 6000);
+      const timeout = setTimeout(() => controller.abort(), 120000);
+      try {
+        const response = await fetch(mediaOrigin + path, {
+          signal: controller.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer'
+        });
+        if (response.status !== 200 || !/^video\/mp4\b/i.test(response.headers.get('content-type') || '')) {
+          throw new Error('Video unavailable');
+        }
+        const size = Number(response.headers.get('content-length'));
+        if (size > 48 * 1024 * 1024) {
+          controller.abort();
+          throw new Error('Video exceeds offline budget');
+        }
+        const blob = await response.blob();
+        if (size && size !== blob.size) throw new Error('Incomplete video');
+        if (token !== generation) return;
+        if (!blob.size) throw new Error('Empty video');
+        playBlob(blob, token);
+        void remember(cache, path, blob, token);
+      } catch {
+        if (token !== generation) return;
+        clearTimeout(timer);
+        const alternate = await cachedBlob(cache, path === portrait ? landscape : portrait);
+        if (alternate) playBlob(alternate, token);
+        else showPreview(token);
+      } finally {
+        clearTimeout(timeout);
+        if (pending === controller) pending = null;
+      }
     };
     video.addEventListener('loadeddata', tryPlay);
     video.addEventListener('canplay', tryPlay);
@@ -179,14 +208,15 @@
       root.classList.add('has-media');
       video.classList.add('is-playing');
       clearPreview();
-      if (!activeBlobUrl) void saveForOffline(currentPath);
+
     });
     video.addEventListener('error', async () => {
       const token = generation;
       mediaAvailable = false;
       root.classList.remove('has-media');
       video.classList.remove('is-playing');
-      if (!activeBlobUrl && await loadCachedVideo(currentPath, token)) return;
+      const failedPath = currentPath;
+      if (activeBlobUrl) void openCinemaCache().then(cache => cache?.delete(failedPath)).catch(() => {});
       if (token !== generation) return;
       showPreview(token);
     });
@@ -194,18 +224,21 @@
       if (choosePath() !== currentPath) void loadVideo(choosePath());
     });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && video.paused) tryPlay();
+      if (!document.hidden && !loginOpen()) {
+        if (!currentPath) void loadVideo(choosePath());
+        else if (video.paused && video.getAttribute('src')) tryPlay();
+      }
     });
     window.addEventListener('online', () => {
-      if (!mediaAvailable) void loadVideo(choosePath());
+      if (!mediaAvailable && !pending) void loadVideo(choosePath());
       else if (!document.body.classList.contains('attendigo-cinema-opened')) tryPlay();
     });
     window.addEventListener('offline', () => {
-      if (!mediaAvailable) void loadVideo(choosePath());
+      if (!mediaAvailable && !pending) void loadVideo(choosePath());
     });
     document.body.classList.add('attendigo-cinema-ready');
-    void loadVideo(choosePath());
-    if (loginOpen() || location.search.includes('signin=1') || !navigator.onLine) openLogin();
+    if (loginOpen() || location.search.includes('signin=1') || !navigator.onLine || skipMedia || navigator.connection?.saveData) openLogin();
+    else if (!pending) void loadVideo(choosePath());
     document.body.classList.add('attendigo-cinema-bound');
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
