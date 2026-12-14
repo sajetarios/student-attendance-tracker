@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v635-lunch-reopen";
+const CACHE = "attendigo-v636-lunch-slot";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -203,7 +203,7 @@ const SHELL = [
   "/role-controls-responsive.css?v=2",
   "/smart-attendance-overview.js?v=10",
   "/my-gate-insights.css?v=4",
-  "/staff-lunch-ui.js?v=15",
+  "/staff-lunch-ui.js?v=16",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=17",

@@ -1918,7 +1918,7 @@
           "staffLunchPresenterSlot",
           [
             "page",
-            "<select id=\"staffLunchPresenterSlot\">"
+            "<select id=\"staffLunchPresenterSlot\" autocomplete=\"off\">"
           ]
         ],
         [
@@ -1936,7 +1936,7 @@
         ],
         [
           "public/staff-lunch-ui.js",
-          "8c10c94cb07ce717d0e5ef3cac7a21be77985c01"
+          "1d6895e9d3893b6a8723418f9e3317e45ce490c3"
         ],
         [
           "public/workspace-policy.js",
@@ -2050,7 +2050,7 @@
         ],
         [
           "public/staff-lunch-ui.js",
-          "8c10c94cb07ce717d0e5ef3cac7a21be77985c01"
+          "1d6895e9d3893b6a8723418f9e3317e45ce490c3"
         ],
         [
           "public/workspace-policy.js",
@@ -6065,7 +6065,7 @@
         ],
         [
           "public/staff-lunch-ui.js",
-          "8c10c94cb07ce717d0e5ef3cac7a21be77985c01"
+          "1d6895e9d3893b6a8723418f9e3317e45ce490c3"
         ],
         [
           "public/workspace-policy.js",
