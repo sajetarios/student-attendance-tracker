@@ -30,7 +30,19 @@ if(typeof window!=='undefined')window.attendigoStaffIdentity.then(user=>{
   host.id='platformResourceHost';
   panel.prepend(host);
  }
- host.replaceChildren();
+ // The shadow tree cannot select the dashboard's theme ancestor directly.
+ // Supply the System Health palette even if diagnostics never loads.
+ const palette=document.createElement('style');
+ palette.textContent=`
+ html[data-ui-theme="dark"] #platformResourceHost{
+  color-scheme:dark;
+  --rh-card:#19283a;--rh-border:#34485e;--rh-text:#edf4ff;
+  --rh-muted:#b9c9dd;--rh-blue:#90bbff;--rh-green:#6dd9b7;
+  --rh-red:#ff9d9d;--rh-track:#2a3b50;--rh-control:#132235;
+ }
+ html[data-ui-theme="light"] #platformResourceHost{color-scheme:light}
+ `;
+ host.replaceChildren(palette);
  const root=host.attachShadow({mode:'open'});
  root.innerHTML=`
  <style>
