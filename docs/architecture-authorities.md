@@ -26,6 +26,14 @@ Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (
 | Interactive help | `help-governance.js`, `help-reviewed-manifest.json`, `help-ai-routes.js`, and the shared `attendigo-help-topics.js` and `attendigo-help-guide.js` |
 | Release and recovery | docs/jhs-release-readiness.md, docs/PRODUCTION-READINESS-AND-RECOVERY.md, scripts/migrate.js, existing CI and Render |
 
+## Super Admin overview and plans
+
+The Super Admin overview uses the existing platform-authenticated overview and school directory APIs. Their counts come from schools, active school staff records and the cloud delivery queue. Storage and help settings retain their own authorized endpoints. The overview links to the existing Schools, Onboard school, Plans and System Health views.
+
+Plans & Feature Access reads `GET /api/platform/plans` and `GET /api/platform/schools`. Each school assignment comes from `school_subscriptions`; its plan defaults and limits come from `platform_plans`. Saving uses the existing subscription PUT and plan template POST/PATCH routes. The subscription PUT records an audit entry. Subscription history comes from the summary endpoint, and the effective-features endpoint reports the school's saved feature access. Role permissions still govern access within each school. Deleted-school recovery sits in Schools and uses the existing platform-only snapshot endpoints and two-stage erase workflow.
+
+These workflows require an online, authorized Super Admin session. Verify navigation and filters at phone and desktop widths, unassigned and unavailable plans, saved school exceptions, template edits, API denial and connection failures, and write success followed by a failed feature read-back. Confirm school staff, attendance and reporting continue to use their existing permissions and records.
+
 ## Portal navigation and dashboard charts
 
 The staff sidebar inherits portal visibility during online session verification and offline lease hydration. The session guard and existing role navigation continue to control which workspace is shown. Reload acceptance checks that the sidebar and dashboard appear together for an authorized online session and a prepared offline device, while a locked device shows its existing recovery screen.
