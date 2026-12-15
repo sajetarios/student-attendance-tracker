@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v645-cost-monitor";
+const CACHE = "attendigo-v646-operations-intelligence";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

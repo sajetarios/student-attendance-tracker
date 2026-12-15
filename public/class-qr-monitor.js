@@ -5,6 +5,12 @@
   let pendingRefresh = null;
   let hasLoaded = false;
   let latest;
+  const followup=document.createElement('section');
+  followup.className='surface-card section-card';followup.hidden=true;
+  const heading=document.createElement('h2');heading.textContent='Attendance follow-up';followup.append(heading);
+  const description=document.createElement('p');description.textContent='Ended classes awaiting register finalization. Missing marks are not absences.';followup.append(description);
+  const followupRows=document.createElement('div');followup.append(followupRows);
+  $('classRows').closest('table').parentElement.parentElement.before(followup);
   const filter = $('classQrAttendanceFilter');
   function setMessage(text, state = "info") {
     const message = $("message");
@@ -59,6 +65,7 @@
   }
   function addRow(tbody, item, session) {
     const row = document.createElement('tr');
+    row.dataset.periodId=String(item.periodId);row.tabIndex=-1;
     const title = (item.subjectName || 'Class') + ' · ' +
       String(item.gradeLevel || '') + ' ' + String(item.section || '');
     const classCell = cell(row, item.subjectName || 'Class', true);
@@ -130,6 +137,7 @@
       if (schedule.date !== monitor.date) throw new Error('The school day changed. Refresh for the current day.');
       latest = { classes, sessions };
       renderRows();
+      renderFollowup();
       const today = new Date(schedule.date + 'T12:00:00+08:00');
       const dateLabel = $('schoolDate');
       if (dateLabel) dateLabel.textContent = today.toLocaleDateString('en-PH',
@@ -142,11 +150,29 @@
       setMessage('Updated at ' + new Date().toLocaleTimeString('en-PH', {timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit',hour12:true}), 'success');
       return true;
     } catch (error) {
+      followup.hidden=true;
       setMessage('Could not refresh QR activity. ' + (hasLoaded ? 'Showing last retrieved records. ' : '') + error.message, 'error');
       return false;
     } finally {
       if (localRefresh) localRefresh.disabled = false;
     }
+  }
+  function renderFollowup(){
+    if(!latest)return;
+    followup.hidden=false;
+    const pending=latest.classes.filter(item=>item.registerStatus==='PENDING');
+    followupRows.replaceChildren(...pending.map(item=>{
+      const button=document.createElement('button');button.type='button';button.className='secondary';
+      button.textContent=[item.subjectName,item.gradeLevel,item.section,displayTime(item.endTime),item.unassigned?'Unassigned teacher':'Awaiting finalization'].filter(Boolean).join(' · ');
+      button.onclick=()=>{
+        if(filter){filter.value='PENDING';filter.dispatchEvent(new Event('change'));}
+        else renderRows();
+        const row=[...$('classRows').rows].find(r=>r.dataset.periodId===String(item.periodId));
+        if(row){row.focus({preventScroll:true});row.scrollIntoView({block:'center'});}
+      };
+      const line=document.createElement('p');line.append(button);return line;
+    }));
+    if(!pending.length)followupRows.textContent='No ended registers awaiting finalization in the current school-day reading.';
   }
   function renderRows() {
     if (!latest) return;

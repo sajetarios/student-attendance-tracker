@@ -53,9 +53,51 @@ function resourceSummary(data,s){
   const cents=Math.round((i===schools.length-1?total:amount)*100);
   const cost=total===null?null:(cents-allocated)/100;
   allocated=cents;
-  return {...row,cost,margin:cost===null||row.price==null?null:row.price-cost};
+  return {...row,cost,costPerStudent:cost===null||row.learners<=0?null:cost/row.learners,margin:cost===null||row.price==null?null:row.price-cost};
  });
- return {meters,total,schools:split,fixed,renderExtra,dbExtra,r2Extra,projected,expectedDb,excluded,fx};
+ return {meters,total,schools:split,fixed,renderExtra,dbExtra,r2Extra,projected,expectedDb,expectedWeb,excluded,fx};
+}
+
+// This is a planning scenario, not a provider invoice or an entitlement.
+function onboardingScenario(data,s,model,newLearners,price,extraOverhead){
+ const learners=model.schools.reduce((sum,row)=>sum+Math.max(0,row.learners),0);
+ const round=n=>Math.round(n*100)/100;
+ const mrr=round(model.schools.reduce((sum,row)=>sum+(Number.isFinite(row.price)?row.price:0),0));
+ const result={learners,mrr,incremental:null,newTotal:null,contribution:null,portfolioMargin:null,limits:[]};
+ if(!learners||!Number.isSafeInteger(newLearners)||newLearners<1||newLearners>100000||
+  ![price,extraOverhead].every(n=>Number.isFinite(n)&&n>=0)||!Number.isFinite(model.total)||model.excluded.length)return result;
+ const ratio=newLearners/learners;
+ let additional=extraOverhead;
+ const sources=[
+  ['Render bandwidth',model.projected,model.expectedWeb==null?null:model.expectedWeb/1000,s.bandwidthLimit,s.bandwidthRate],
+  ['Database transfer',model.expectedDb==null?null:model.expectedDb/1000,model.expectedDb==null?null:model.expectedDb/1000,s.transferLimit,s.transferRate],
+  ['Cloudflare R2 storage',data.r2?.gb,data.r2?.gb,s.r2Limit,s.r2Rate]
+ ];
+ for(const [name,current,scalable,limit,rate] of sources){
+  if(![current,scalable,limit,rate].every(Number.isFinite)||limit<=0||rate<0)return result;
+  const next=current+scalable*ratio;
+  if(next>limit)result.limits.push(name);
+  const units=Math.max(0,next-limit)-Math.max(0,current-limit);
+  if(units>0&&rate>0&&!model.fx)return result;
+  additional+=units*rate*(model.fx||0);
+ }
+ result.incremental=round(additional);
+ result.newTotal=round(model.total+additional);
+ result.contribution=round(price-additional);
+ result.portfolioMargin=round(mrr+price-result.newTotal);
+ return result;
+}
+function optimizationTips(model,data){
+ const messages=[];
+ for(const m of model.meters.filter(m=>m.level>=75)){
+  if(m.name.includes('bandwidth')||m.name.includes('Production')||m.name.includes('Render · this month'))messages.push('Review high-bandwidth modules. Use conditional requests and cache public assets only; keep school records private.');
+  else if(m.name.includes('Database to app')||m.name.includes('database'))messages.push('Review large queries, return only needed columns, and batch synchronization. Do not discard pending attendance.');
+  else if(m.name.includes('RAM'))messages.push('Profile memory and request concurrency before upgrading the instance.');
+  else if(m.name.includes('R2'))messages.push('Review object sizes and approved retention. Never delete required school records or backups automatically.');
+  else if(m.name.includes('Projected monthly'))messages.push('Reconcile actual provider bills and review allowances before onboarding more schools.');
+ }
+ if(data.connections?.waiting>0)messages.push('Database connections are waiting. Inspect pooling and slow queries before increasing concurrency.');
+ return [...new Set(messages)];
 }
 
 function trafficSeries(history,now,days){
@@ -69,7 +111,7 @@ function trafficSeries(history,now,days){
  }
  return points;
 }
-if(typeof module!=='undefined')module.exports={resourceSummary,trafficSeries};
+if(typeof module!=='undefined')module.exports={resourceSummary,trafficSeries,onboardingScenario,optimizationTips};
 if(typeof window!=='undefined')window.attendigoStaffIdentity.then(user=>{
  if(user?.role!=='SUPER_ADMIN')return;
  const panel=document.querySelector('[data-platform-tab="reliability"]');
@@ -184,12 +226,22 @@ if(typeof window!=='undefined')window.attendigoStaffIdentity.then(user=>{
  </div>
  <p class="sub">Tap a bar for details. Stripes mark missing readings. The current period is still filling.</p>
  <p id="coverage"></p>
+ <details open><summary>Bandwidth by module</summary><p class="sub">Measured application response bodies this UTC month from the new counter. CDN hits and earlier unclassified traffic are excluded.</p><div id="moduleBreakdown"></div></details>
+ <details open><summary>Recommended optimizations</summary><div id="recommendations"></div></details>
  <div class="grid" id="capacity"></div>
  <p id="connections"></p><small id="sources"></small>
  <details id="allocation" open><summary>School costs &amp; break-even prices</summary>
  <p id="split"></p>
  <input type="search" id="filter" placeholder="Find a school" aria-label="Find a school">
  <div id="schools"></div></details>
+ <details open><summary>New school &amp; break-even simulator</summary>
+ <p>Assumes the current observed traffic per learner, unchanged provider rates and no extra fixed fees except those entered below. This is a scenario, not a bill.</p>
+ <div class="grid"><label>New learners <output id="newLearnerCount"></output><input id="newLearners" type="range" min="100" max="5000" step="100" value="1500"></label>
+ <label>Monthly school price (₱)<input id="newPrice" type="number" min="0" max="1000000" step="0.01" value="500"></label>
+ <label>Additional monthly overhead (₱)<input id="extraOverhead" type="number" min="0" max="1000000" step="0.01" value="0"></label></div>
+ <div class="grid" id="scenarioResults" aria-live="polite"></div><p id="scenarioLimits" class="sub"></p></details>
+ <details><summary>Compare provider bills (unsaved)</summary><p>Enter actual invoice totals for the same billing period in pesos. This local comparison is not an imported invoice or payment history; entries are not saved.</p>
+ <div class="grid"><label>Supabase invoice (₱)<input id="actualDb" type="number" min="0" max="1000000000" step="0.01"></label><label>Render invoice (₱)<input id="actualWeb" type="number" min="0" max="1000000000" step="0.01"></label><label>Cloudflare invoice (₱)<input id="actualCf" type="number" min="0" max="1000000000" step="0.01"></label></div><p id="actualComparison" aria-live="polite"></p></details>
  <details id="edit"><summary>Budget, provider fees &amp; allowances</summary>
  <form><p>Enter monthly base fees in pesos, excluding the usage charges calculated above. Use 0 for free plans. Change any value to preview its effect.</p>
  <div class="grid" id="fees"></div>
@@ -277,6 +329,34 @@ if(typeof window!=='undefined')window.attendigoStaffIdentity.then(user=>{
   detail.textContent=last?.title||'No samples in this period.';
   if(focused)nodes.find(n=>n.dataset.at===focused)?.focus({preventScroll:true});
  }
+ const moduleLabels={assets:'Assets and pages',sync:'Offline synchronization',classAttendance:'Class attendance',personnelAttendance:'Personnel attendance',academic:'Academic records',reports:'School reports',learning:'Classroom tools',accounts:'Accounts and portals',scheduling:'Scheduling',platform:'Platform administration',notifications:'Notifications',otherApi:'Other API traffic'};
+ function drawIntelligence(model,s){
+  const modules=Object.entries(data.modules||{}).filter(([key,n])=>Object.hasOwn(moduleLabels,key)&&Number.isFinite(n)&&n>0).sort((a,b)=>b[1]-a[1]);
+  const totalBytes=modules.reduce((sum,[,n])=>sum+n,0);
+  $('moduleBreakdown').replaceChildren(...modules.map(([key,n])=>{
+   const section=node('div','','school'),line=node('div','','row'),track=node('div','','track'),bar=node('div','','fill');
+   line.append(node('b',moduleLabels[key]),node('small',mb(n/1e6)+' · '+number(100*n/totalBytes)+'%'));
+   bar.style.width=100*n/totalBytes+'%';track.append(bar);section.append(line,track);return section;
+  }));
+  if(!modules.length)$('moduleBreakdown').textContent='No classified observations yet. Historical module usage is unknown.';
+  const tips=optimizationTips(model,data);
+  $('recommendations').replaceChildren(...(tips.length?tips:['No measured utilization warning currently. Continue monitoring provider coverage and bills.']).map(t=>node('p',t,'sub')));
+  const amount=id=>$(id).value===''||!$(id).validity.valid?NaN:Number($(id).value);
+  const learners=Number($('newLearners').value);$('newLearnerCount').value=number(learners);
+  const scenario=onboardingScenario(data,s,model,learners,amount('newPrice'),amount('extraOverhead'));
+  const entries=[['Current active plan MRR',scenario.mrr],['Additional infrastructure & overhead',scenario.incremental],['New portfolio monthly cost',scenario.newTotal],['New school contribution / month',scenario.contribution],['Portfolio contribution / month',scenario.portfolioMargin],['Incremental break-even price',scenario.incremental]];
+  $('scenarioResults').replaceChildren(...entries.map(([name,value])=>{
+   const tile=node('div','','tile');tile.append(node('small',name),node('strong',money(value)));return tile;
+  }));
+  $('scenarioLimits').textContent=scenario.incremental==null?'A reliable scenario needs observed traffic, active learners, valid provider allowances and a complete cost estimate.':(scenario.limits.length?'Projected allowance exceeded: '+scenario.limits.join(', ')+'. Check possible plan upgrades. ':'')+'MRR is configured active plan revenue, not cash collected. Excludes unentered costs, tax and unmeasured usage.';
+  const actuals=['actualDb','actualWeb','actualCf'].map(amount);
+  if(!actuals.every(Number.isFinite))$('actualComparison').textContent='Enter all three provider amounts (including zero where applicable).';
+  else if(model.total===null||model.excluded.length)$('actualComparison').textContent='Actual total '+money(actuals.reduce((a,b)=>a+b,0))+'; comparison unavailable until the projection is complete.';
+  else{
+   const actual=actuals.reduce((a,b)=>a+b,0),diff=actual-model.total;
+   $('actualComparison').textContent='Actual '+money(actual)+' · projection '+money(model.total)+' · '+money(Math.abs(diff))+(diff>0?' above projection':diff<0?' below projection':' difference');
+  }
+ }
  function draw(){
   const s=read(),model=resourceSummary(data,s),{meters,schools,total,projected,fixed,excluded}=model,u=data.usage;
   const tileFor=({name,value,limit,unit,pct,level})=>{
@@ -321,10 +401,12 @@ if(typeof window!=='undefined')window.attendigoStaffIdentity.then(user=>{
    const footer=node('div','','row');
    footer.append(node('small',number(r.learners)+' learners · '+(r.bytes==null?'Usage unknown':mb(r.bytes/1e6)+' sent')+' · '+(r.price==null?'No active plan':'Plan '+money(r.price))),
     node('span',r.margin==null?'Margin unavailable':money(r.margin)+' margin',r.margin<0?'loss':'gain'));
+    if(r.costPerStudent!=null)footer.append(node('small',money(r.costPerStudent)+' per learner / month'));
    box.append(row,track,footer);return box;
   }));
   if(!rows.length)$('schools').textContent='No matching active schools.';
-  $('stamp').textContent='Sampled '+time(data.at)+' · Manila time · '+(data.changed_at?'Settings saved '+time(data.changed_at):'No settings saved');
+  drawIntelligence(model,s);
+   $('stamp').textContent='Sampled '+time(data.at)+' · Manila time · '+(data.changed_at?'Settings saved '+time(data.changed_at):'No settings saved');
  }
  for(const button of root.querySelectorAll('[data-days]'))button.onclick=()=>{
   days=Number(button.dataset.days);
@@ -343,6 +425,7 @@ if(typeof window!=='undefined')window.attendigoStaffIdentity.then(user=>{
   dirty=true;$('saved').textContent='Unsaved';draw();
  };
  $('filter').oninput=draw;
+  for(const id of ['newLearners','newPrice','extraOverhead','actualDb','actualWeb','actualCf'])$(id).addEventListener('input',()=>{if(data)drawIntelligence(resourceSummary(data,read()),read());});
  $('reset').onclick=()=>{restore();$('saved').textContent='';};
  $('interval').oninput=()=>{
   const seconds=Number($('interval').value);$('seconds').value=seconds+' s';

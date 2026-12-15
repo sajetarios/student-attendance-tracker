@@ -2,10 +2,10 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');
 const {randomUUID}=require('node:crypto');
-const {createUsageMeter,combineUsage}=require('../resource-usage');
+const {createUsageMeter,combineUsage,classifyModule}=require('../resource-usage');
 const {defaults,valid,registerResources}=require('../resource-management');
 const {bandwidth,cacheSavings,exchange}=require('../resource-providers');
-const {resourceSummary,trafficSeries}=require('../public/platform-resources');
+const {resourceSummary,trafficSeries,onboardingScenario,optimizationTips}=require('../public/platform-resources');
 const hour=3600000,month=Date.UTC(2026,11,1),now=month+15.5*24*hour;
 
 test('provider hours replace app samples, missing services stay unknown and Manila days cross UTC',()=>{
@@ -56,7 +56,7 @@ test('only byte counts and authenticated school scope survive sampling and retry
   if(!params)return;
   const list=JSON.parse(params[0]);
   assert.equal(params[0].includes('sensitive'),false);
-  assert.deepEqual(list[0].schools,{[schoolId]:6});assert.equal(list[0].db,9);
+  assert.deepEqual(list[0].schools,{[schoolId]:6});assert.deepEqual(list[0].modules,{assets:6});assert.equal(list[0].db,9);
   assert.equal(Date.parse(list[0].end_at),month+hour-1);
   if(++attempt===1){attempted=list[0].id;throw Error('uncertain');}
   assert.equal(attempted,list[0].id);
@@ -97,4 +97,26 @@ test('legacy budget-only setups preview free plans and preserve the saved budget
  assert.equal(res.data.starter,true);assert.equal(res.data.settings.budget,1100);
  assert.equal(res.data.settings.webCost,0);assert.equal(res.data.schools,null);
  assert.equal(res.data.history,null);assert.equal(JSON.stringify(res.data).includes('private'),false);
+});
+
+test('module telemetry exposes fixed aggregate categories, never paths or arbitrary keys',()=>{
+ assert.equal(classifyModule('/api/class-qr/sessions/private-student-id?token=secret'),'classAttendance');
+ assert.equal(classifyModule('/api/platform/resources'),'platform');
+ assert.equal(classifyModule('/api/private/sensitive'),'otherApi');
+ const model=combineUsage({modules:{classAttendance:42,private:99}},[{id:'x',start:month,end:month+1,sent:3,db:0,schools:{},modules:{classAttendance:3}}],now);
+ assert.deepEqual({...model.byModule},{classAttendance:45});
+});
+test('onboarding uses incremental threshold charges and never assumes missing provider observations are free',()=>{
+ const s={...defaults,dbCost:100,fx:60,transferRate:0.1};
+ const data={usage:{month,observedFrom:month,dbFrom:month,production:4000,staging:1000,db:4000,todayMB:150},at:now,provider:'Supabase',r2:{gb:10},web:{mb:50,host:'Render'},schools:[{learners:1000,bytes:200,price:500}]};
+ const model=resourceSummary(data,s);
+ assert.equal(model.total,154);
+ assert.equal(model.schools[0].costPerStudent,.154);
+ const scenario=onboardingScenario(data,s,model,1000,500,0);
+ assert.equal(scenario.incremental,129);
+ assert.equal(scenario.newTotal,283);
+ assert.equal(scenario.contribution,371);
+ assert.equal(scenario.portfolioMargin,717);
+ assert.equal(onboardingScenario({...data,r2:null},s,model,1000,500,0).incremental,null);
+ assert.ok(optimizationTips(model,{connections:{waiting:2}}).some(t=>t.includes('waiting')));
 });

@@ -5,7 +5,32 @@ const hour=3600000, day=24*hour;
 const floorHour=t=>Math.floor(t/hour)*hour;
 const monthStart=t=>new Date(new Date(t).toISOString().slice(0,7)+'-01T00:00:00Z').getTime();
 function sample(now){
- return {id:randomUUID(),start:now,end:now,sent:0,db:0,schools:Object.create(null)};
+ return {id:randomUUID(),start:now,end:now,sent:0,db:0,schools:Object.create(null),modules:Object.create(null)};
+}
+
+// Only fixed categories leave this function; no request path or identifier is retained.
+const patterns=[
+ ['sync',/^\/api\/(?:offline|cloud-sync|sync)(?:[-/]|$)/],
+ ['classAttendance',/^\/api\/(?:class-qr|manual-attendance|attendance)(?:[-/]|$)/],
+ ['personnelAttendance',/^\/api\/(?:staff-attendance|gate|form48|staff-ob|staff-leave|missing-scan)(?:[-/]|$)/],
+ ['academic',/^\/api\/(?:ecr|jhs|sf9|grades|shs|academic|interventions|guidance)(?:[-/]|$)/],
+ ['reports',/^\/api\/(?:sf1|sf2|sf10|reports)(?:[-/]|$)/],
+ ['learning',/^\/api\/(?:classroom|quickplay|planner|question-maker)(?:[-/]|$)/],
+ ['accounts',/^\/api\/(?:auth|students|student|parent|guardians|users)(?:[-/]|$)/],
+ ['scheduling',/^\/api\/(?:schedules|timetable|periods|departments|subjects)(?:[-/]|$)/],
+ ['platform',/^\/api\/platform(?:\/|$)/],
+ ['notifications',/^\/api\/(?:notifications|sms)(?:[-/]|$)/]
+];
+const moduleKeys=new Set(['assets','otherApi',...patterns.map(([key])=>key)]);
+function classifyModule(path){
+ const p=typeof path==='string'?path.split('?')[0]:'';
+ if(!p.startsWith('/api/'))return 'assets';
+ return patterns.find(([,pattern])=>pattern.test(p))?.[0]||'otherApi';
+}
+function addModules(target,source){
+ for(const [key,value] of Object.entries(source||{})){
+  if(moduleKeys.has(key)&&Number.isFinite(value)&&value>=0)target[key]=(target[key]||0)+value;
+ }
 }
 
 // Install before compression so the final outgoing body is counted once.
@@ -46,6 +71,7 @@ function createUsageMeter(pool,clock=Date.now){
   res.once('finish',()=>{
    if(res.statusCode===304||res.statusCode===204||!sent)return;
    current();live.sent+=sent;
+   const module=classifyModule(req.path||req.url);live.modules[module]=(live.modules[module]||0)+sent;
    const key=req.auth?.schoolId;
    if(typeof key==='string'&&/^[0-9a-f-]{36}$/i.test(key))live.schools[key]=(live.schools[key]||0)+sent;
   });
@@ -58,10 +84,10 @@ function createUsageMeter(pool,clock=Date.now){
   // A retry after an uncertain write uses the same UUID. Keep at most one day in memory.
   const batch=pending.slice();
   const values=batch.map(x=>({id:x.id,start_at:new Date(x.start),end_at:new Date(x.end),
-   sent:x.sent,db:x.db,schools:x.schools}));
-  await pool.query(`INSERT INTO platform_usage_samples
-   SELECT id,start_at,end_at,sent,db,schools FROM jsonb_to_recordset($1::jsonb)
-   AS s(id uuid,start_at timestamptz,end_at timestamptz,sent bigint,db bigint,schools jsonb)
+   sent:x.sent,db:x.db,schools:x.schools,modules:x.modules}));
+  await pool.query(`INSERT INTO platform_usage_samples(sample_id,started_at,ended_at,sent_bytes,received_db_bytes,school_bytes,module_bytes)
+   SELECT id,start_at,end_at,sent,db,schools,modules FROM jsonb_to_recordset($1::jsonb)
+   AS s(id uuid,start_at timestamptz,end_at timestamptz,sent bigint,db bigint,schools jsonb,modules jsonb)
    ON CONFLICT(sample_id) DO NOTHING`,[JSON.stringify(values)]);
   pending=pending.filter(x=>!batch.includes(x));
   if(now-lastCleanup>day){
@@ -76,7 +102,7 @@ function createUsageMeter(pool,clock=Date.now){
  }
  function snapshot(){
   const end=current();
-  return [...pending,{...live,end,schools:{...live.schools}}];
+  return [...pending,{...live,end,schools:{...live.schools},modules:{...live.modules}}];
  }
  const meter={middleware,flush,snapshot,async stop(){await writing;await flush();}};
  meters.set(pool,meter);
@@ -92,16 +118,21 @@ const historySql=`WITH samples AS MATERIALIZED (
 ), schools AS (
  SELECT k AS school,sum(v::bigint)::float8 AS bytes FROM samples,
  LATERAL jsonb_each_text(school_bytes) AS schools(k,v) WHERE ended_at >= $3 AND $4 GROUP BY k
+), modules AS (
+ SELECT k AS module,sum(v::bigint)::float8 AS bytes FROM samples,
+ LATERAL jsonb_each_text(module_bytes) AS modules(k,v) WHERE ended_at >= $3 AND $4 GROUP BY k
 )
 SELECT (SELECT json_agg(hours) FROM hours) AS hours,
  (SELECT json_object_agg(school,bytes) FROM schools) AS schools,
+ (SELECT json_object_agg(module,bytes) FROM modules) AS modules,
  (SELECT json_agg(h) FROM platform_render_hours h WHERE hour_end > $1 AND hour_end <= now()) AS render`;
 
 // Merge disjoint observations only. The provider's timestamp closes the preceding hour.
 // A local reading can fill an unreported production hour, never an absent staging hour.
 function combineUsage(row,local,now){
  const month=monthStart(now),today=Math.floor((now+8*hour)/day)*day-8*hour;
- const buckets=new Map(),bySchool=Object.assign(Object.create(null),row.schools);
+ const buckets=new Map(),bySchool=Object.assign(Object.create(null),row.schools),byModule=Object.create(null);
+ addModules(byModule,row.modules);
  const entry=t=>{
   const at=floorHour(t);
   if(!buckets.has(at))buckets.set(at,{at});
@@ -111,7 +142,10 @@ function combineUsage(row,local,now){
  for(const x of local){
   const b=entry(x.end);
   b.sent=(b.sent||0)+x.sent;b.db=(b.db||0)+x.db;b.first=Math.min(b.first??x.start,x.start);
-  if(x.end>=month)for(const [id,n] of Object.entries(x.schools))bySchool[id]=(bySchool[id]||0)+n;
+  if(x.end>=month){
+   for(const [id,n] of Object.entries(x.schools))bySchool[id]=(bySchool[id]||0)+n;
+   addModules(byModule,x.modules);
+  }
  }
  for(const x of row.render||[]){
   const end=+new Date(x.hour_end);
@@ -134,7 +168,7 @@ function combineUsage(row,local,now){
   if(dbMB!=null)usage.dbFrom??=Math.max(month,b.first);
   add('production',web);add('staging',b.staging);add('preview',b.preview);add('local',localMB);add('db',dbMB);
  }
- return {usage,history,bySchool};
+ return {usage,history,bySchool,byModule};
 }
 async function readUsage(pool,full,provider=[],clock=Date.now){
  const local=meters.get(pool)?.snapshot()||[],now=clock(),month=monthStart(now);
@@ -157,4 +191,4 @@ async function readUsage(pool,full,provider=[],clock=Date.now){
  }
  return combineUsage({...row,render:[...hours.values()]},local,now);
 }
-module.exports={createUsageMeter,readUsage,combineUsage};
+module.exports={createUsageMeter,readUsage,combineUsage,classifyModule};

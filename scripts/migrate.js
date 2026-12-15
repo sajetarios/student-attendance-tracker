@@ -138,7 +138,8 @@ const REQUIRED_MIGRATIONS = [
   '126_batch_lunch_review_notifications.sql',
   '127_security_audit_privacy_and_function_hardening.sql',
   '128_resource_budgets.sql',
-  '129_resource_usage.sql'
+  '129_resource_usage.sql',
+  '130_resource_module_usage.sql'
 ];
 
 function checksum(content) {

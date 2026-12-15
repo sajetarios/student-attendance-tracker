@@ -52,6 +52,10 @@ window.attendigoStaffIdentity.then(user => {
   const draftOverrides = new Map();
   let featurePlan = '';
   let summaryRequest = 0;
+  const renewalQueue=element('section','','surface-card section-card');
+  renewalQueue.append(element('h3','Renewal follow-up'),element('p','Active schools ending within 14 days or already ended. This list does not change access or send payment demands.'));
+  const renewalRows=element('div','Loading renewal records…');renewalQueue.append(renewalRows);
+  $('platformSubscriptionCounters').after(renewalQueue);
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -98,14 +102,26 @@ window.attendigoStaffIdentity.then(user => {
         ['trials', 'On trial'],
         ['activeSubscriptions', 'Marked active'],
         ['renewingSoon', 'Ending in 14 days'],
-        ['needsAttention', 'Expired or suspended']
+        ['needsAttention', 'Expired or suspended'],
+        ['configuredMrrPhp', 'Active plan MRR (not cash)']
       ];
       counters.replaceChildren(...metrics.map(([key, label]) => {
         const group = element('div');
-        group.append(element('dt', label), element('dd', String(data.summary[key] ?? '—')));
+        group.append(element('dt', label), element('dd', key==='configuredMrrPhp'&&Number.isFinite(data.summary[key])?money.format(data.summary[key]):String(data.summary[key] ?? '—')));
         return group;
       }));
       $('platformSubscriptionStatus').textContent = '';
+      const rows=data.renewals||[];
+      renewalRows.replaceChildren(...rows.map(item=>{
+        const row=element('div','','platform-feature-row');
+        row.append(element('span',item.schoolName+' · '+item.planName+' · '+(statuses[item.status]?.[0]||item.status)+' · '+readableDate.format(new Date(item.endsAt))));
+        const open=element('button','Open subscription','secondary-button');open.type='button';
+        open.onclick=()=>{if(!ready||busy)return;if(!schools.some(s=>s.schoolId===item.schoolId))return;school.value=item.schoolId;school.dispatchEvent(new Event('change'));school.focus();school.scrollIntoView({block:'nearest'});};
+        row.append(open);return row;
+      }));
+      if(!rows.length)renewalRows.textContent='No subscriptions require renewal follow-up.';
+      else if(rows.length===100)renewalRows.append(element('p','Showing the first 100 renewal records.'));
+      
       if (!data.history?.length) {
         history.textContent = 'No subscription changes yet.';
         return;
@@ -133,6 +149,7 @@ window.attendigoStaffIdentity.then(user => {
       counters.replaceChildren();
       $('platformSubscriptionStatus').textContent = 'Subscription totals are unavailable. Select Refresh to try again.';
       history.textContent = 'Change history is unavailable.';
+      renewalRows.textContent='Renewal records unavailable. Select Refresh to retry.';
     }
   }
 

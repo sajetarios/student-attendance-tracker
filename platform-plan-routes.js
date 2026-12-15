@@ -63,21 +63,26 @@ function registerPlatformPlanRoutes(app,pool,{authenticatePlatform,requirePlatfo
  });
  app.get('/api/platform/subscriptions/summary',...guard,async(_req,res)=>{
   try{
-   const [totals,history]=await Promise.all([
+   const [totals,history,renewals]=await Promise.all([
     pool.query(`SELECT COUNT(*)::int AS "assignedSchools",
       COUNT(*) FILTER(WHERE status='TRIAL')::int AS "trials",
       COUNT(*) FILTER(WHERE status='ACTIVE')::int AS "activeSubscriptions",
       COUNT(*) FILTER(WHERE status IN ('EXPIRED','SUSPENDED') OR (ends_at IS NOT NULL AND ends_at<NOW()))::int AS "needsAttention",
-      COUNT(*) FILTER(WHERE ends_at BETWEEN NOW() AND NOW()+INTERVAL '14 days')::int AS "renewingSoon"
-      FROM school_subscriptions`),
+      COUNT(*) FILTER(WHERE ends_at BETWEEN NOW() AND NOW()+INTERVAL '14 days')::int AS "renewingSoon",
+      COALESCE(SUM(p.monthly_price_php) FILTER(WHERE s.active AND ss.status='ACTIVE' AND ss.starts_at<=NOW() AND (ss.ends_at IS NULL OR ss.ends_at>NOW())),0)::float8 AS "configuredMrrPhp"
+      FROM school_subscriptions ss JOIN schools s USING(school_id) JOIN platform_plans p USING(plan_id)`),
     pool.query(`SELECT a.created_at AS "createdAt",a.action,a.details,
        s.school_name AS "schoolName",p.display_name AS "actorName"
        FROM audit_logs a LEFT JOIN schools s ON s.school_id=a.school_id
        LEFT JOIN platform_users p ON p.user_id=a.actor_user_id
        WHERE a.actor_type='PLATFORM' AND a.action='PLATFORM_UPDATE_SUBSCRIPTION'
-       ORDER BY a.created_at DESC LIMIT 20`)
+       ORDER BY a.created_at DESC LIMIT 20`),
+    pool.query(`SELECT ss.school_id AS "schoolId",s.school_name AS "schoolName",ss.status,ss.ends_at AS "endsAt",p.name AS "planName"
+     FROM school_subscriptions ss JOIN schools s USING(school_id) JOIN platform_plans p USING(plan_id)
+     WHERE s.active AND ss.status IN ('TRIAL','ACTIVE','GRACE','EXPIRED') AND ss.ends_at<=NOW()+INTERVAL '14 days'
+     ORDER BY ss.ends_at,s.school_name LIMIT 100`)
    ]);
-   res.set('Cache-Control','no-store').json({summary:totals.rows[0],history:history.rows});
+   res.set('Cache-Control','no-store').json({summary:totals.rows[0],history:history.rows,renewals:renewals.rows});
   }catch(err){console.error('Subscription summary:',err.message);res.status(500).json({error:'Could not load subscription summary.'});}
  });
  // This read-back is calculated from persisted records, not from the submitted form.
