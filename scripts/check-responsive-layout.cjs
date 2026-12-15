@@ -604,7 +604,7 @@ async function checkGateEvidence(engine){
  page.on('pageerror',e=>console.error(e.message));const posts=[];
  const item={id:'12345678-1234-1234-1234-123456789abc',date:'2026-12-15',staffId:'emp',time:'09:58',direction:'IN',name:'Sample Teacher',reason:'OUTSIDE_SCHEDULE_WINDOW',revision:0,status:'OPEN',notified:false,actions:['CLARIFY','ESCALATE']};
  await page.route('**/*',async r=>{
- let url=new URL(r.request().url);
+ const url=new URL(r.request().url());
  if(url.pathname==='/')return r.fulfill({contentType:'text/html',body:'<body><button id="form48MissingScanAudit"></button><input id="form48Employee" value="emp"><input id="form48Month" value="2026-12"><div id="form48GateIntelligence" class="form48-gate-intelligence"><input type="date" id="form48GateReviewDate"><button id="form48GateReviewButton">Review evidence</button><p id="form48GateReviewStatus"></p><div id="form48GateReviewResult"></div></div></body>'});
  if(r.request().method()==='POST'){posts.push([url.pathname,r.request().postDataJSON()]);item.status='CLARIFY';item.notified=true;return r.fulfill({json:{status:'CLARIFY'}})}
  if(url.pathname.endsWith('preview'))return r.fulfill({json:{safeToApply:false,review:[item.reason],gateEventCount:1,date:item.date}});
