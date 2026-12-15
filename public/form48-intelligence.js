@@ -166,7 +166,7 @@
   }
   host.addEventListener('click',async event=>{
    const review=event.target.closest?.('button[data-gate-review]');
-   if(review&&host.contains(review)){
+   if(typeof review?.dataset?.gateReview==='string'&&host.contains(review)){
     if(loading||approving||!validSelection())return;
     const token=revision;
     try{
