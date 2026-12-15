@@ -679,6 +679,8 @@ async function main() {
       await platformPage.locator('#platformReliability_status').waitFor({state:'visible'});
       await platformPage.locator('.ah-tour-ring').waitFor({state:'visible'});
       await coach.getByRole('button', { name:'Exit on-screen guide' }).click();
+      await platformPage.locator('#attendigoHelpClose').click();
+      await platformPage.locator('#attendigoHelpPanel').waitFor({ state: 'hidden' });
       // Exercise the real role, page shell and resource API at phone width.
       // A working diagnostics graph alone used to pass with no cost panel.
       const originalSize = platformPage.viewportSize();
