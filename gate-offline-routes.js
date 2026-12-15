@@ -179,6 +179,25 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
    :(await reconcileGateBatch(pool,[request]))[0];
   return res.status(result.status).json(result.body);
  });
+ app.get('/api/gate/offline/review/:id/photo',authenticateSchoolClient,admin,async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(!UUID.test(req.params.id))return res.status(400).end();
+  try{
+   const {rows:[staff]}=await pool.query(`SELECT u.user_id,u.teacher_photo_path
+    FROM offline_gate_observations o JOIN school_users u
+      ON u.school_id=o.school_id AND u.user_id::text=o.subject_reference
+    WHERE o.school_id=$1 AND o.event_id=$2 AND o.subject_kind='STAFF'`,[req.auth.schoolId,req.params.id]);
+   if(!staff)return res.status(404).end();
+   const photo=await require('./verified-offline-gate').registeredPhoto(pool,req.auth.schoolId,'STAFF',staff.user_id,staff.teacher_photo_path);
+   if(!photo)return res.status(404).end();
+   const [header,bytes]=photo.photoDataUrl.split(',');
+   res.set('Content-Type',header.slice(5,-7));
+   return res.end(Buffer.from(bytes,'base64'));
+  }catch(error){
+   logSecurityError('Offline review profile photo:',error);
+   return res.status(503).end();
+  }
+ });
  app.get('/api/gate/offline/review',authenticateSchoolClient,admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   try{
@@ -190,12 +209,25 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
        "(SELECT count(*)::int FROM staff_attendance_events e WHERE o.subject_kind='STAFF' AND e.school_id=o.school_id AND e.staff_user_id::text=o.subject_reference AND e.school_date=(o.captured_at_device AT TIME ZONE 'Asia/Manila')::date AND e.event_kind='DTR_SLOT' AND e.verification_status='VERIFIED') AS \"sameDateVerifiedSlots\","+
        "EXISTS(SELECT 1 FROM staff_form48_approved_leaves l WHERE o.subject_kind='STAFF' AND l.school_id=o.school_id AND l.staff_user_id::text=o.subject_reference AND l.revoked_at IS NULL AND l.start_date<=(o.captured_at_device AT TIME ZONE 'Asia/Manila')::date AND l.end_date>=(o.captured_at_device AT TIME ZONE 'Asia/Manila')::date) AS \"hasApprovedLeave\","+
        "EXISTS(SELECT 1 FROM staff_official_business_requests ob WHERE o.subject_kind='STAFF' AND ob.school_id=o.school_id AND ob.staff_user_id::text=o.subject_reference AND ob.status='APPROVED' AND ob.starts_at<(((o.captured_at_device AT TIME ZONE 'Asia/Manila')::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') AND (CASE WHEN ob.completion_status='VERIFIED' THEN GREATEST(ob.ends_at,ob.completion_at) ELSE ob.ends_at END)>(((o.captured_at_device AT TIME ZONE 'Asia/Manila')::date)::timestamp AT TIME ZONE 'Asia/Manila')) AS \"hasApprovedOb\","+
+       `staff.display_name AS "staffName",
+       CASE WHEN o.status='CLOSED_REVIEWED' AND o.reason LIKE 'VERIFIED_GATE_RECORDED:%'
+         THEN COALESCE(CASE movement.gate_direction WHEN 'IN' THEN 'TIME_IN' WHEN 'OUT' THEN 'TIME_OUT' END,
+                       accepted.event_type::text,'UNKNOWN')
+         ELSE 'UNKNOWN' END AS direction, `+
        'keeper.display_name AS "gatekeeper",o.review_note AS "reviewNote" '+
      'FROM offline_gate_observations o '+
+     `LEFT JOIN school_users staff ON o.subject_kind='STAFF' AND staff.school_id=o.school_id AND staff.user_id::text=o.subject_reference
+      LEFT JOIN staff_attendance_events movement ON o.subject_kind='STAFF' AND movement.school_id=o.school_id
+        AND movement.event_id=o.event_id AND movement.staff_user_id::text=o.subject_reference
+        AND movement.event_kind='GATE_MOVEMENT' AND movement.verification_status='VERIFIED'
+      LEFT JOIN attendance_events accepted ON o.subject_kind='STUDENT' AND accepted.school_id=o.school_id
+        AND accepted.event_id=o.event_id AND accepted.student_id::text=o.subject_reference
+        AND accepted.attendance_scope='SCHOOL' AND accepted.sync_status='ACCEPTED'
+        AND accepted.event_type IN ('TIME_IN','TIME_OUT') `+
      'JOIN school_users keeper ON keeper.school_id=o.school_id AND keeper.user_id=o.gatekeeper_user_id '+
      "WHERE o.school_id=$1 AND ($2::uuid IS NULL OR o.event_id=$2) ORDER BY (o.status IN ('REVIEW_REQUIRED','INVALID_BADGE')) DESC,"+
      'o.received_at_server DESC LIMIT 250',[req.auth.schoolId,observation]);
-   return res.json({items:result.rows.map(row=>({...row,clockWarning:clockWarning(row.deviceTime,row.serverReceivedAt),direction:'UNKNOWN'})),notice:'Offline observations are not official gate or DTR attendance.'});
+   return res.json({items:result.rows.map(row=>({...row,clockWarning:clockWarning(row.deviceTime,row.serverReceivedAt)})),notice:'Closing a review does not change attendance or DTR records.'});
   }catch(error){logSecurityError('Offline gate review list:',error);return res.status(503).json({error:'Could not load offline gate review.'});}
  });
  app.post('/api/gate/offline/review/:id',authenticateSchoolClient,admin,async(req,res)=>{

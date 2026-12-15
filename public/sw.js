@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v640-super-admin-resource-panel";
+const CACHE = "attendigo-v641-offline-review";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -240,8 +240,8 @@ const SHELL = [
   "/gate-offline.html",
   "/gate-offline.js?v=11",
   "/gate-offline-review.html",
-  "/gate-offline-review.css?v=1",
-  "/gate-offline-review.js?v=4",
+  "/gate-offline-review.css?v=2",
+  "/gate-offline-review.js?v=5",
   "/offline-sheet.js?v=8",
   "/manual-folio.css?v=13",
   "/class-attendance-mobile.css?v=5",
