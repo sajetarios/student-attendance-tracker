@@ -246,7 +246,7 @@ const WORKFLOW_CONTRACTS={
     dynamic: {obNew: 'public/staff-ob-ui.js', obForm: 'public/staff-ob-ui.js', obList: 'public/staff-ob-ui.js'}
   },
   'platform-reliability': {
-    files: ['public/portal.js', 'public/platform-reliability.js', 'system-reliability.js', 'public/platform-resources.js', 'resource-management.js'],
+    files: ['public/portal.js', 'public/platform-reliability.js', 'system-reliability.js', 'public/platform-resources.js', 'resource-management.js', 'resource-providers.js', 'resource-usage.js'],
     dynamic: {
       platformReliabilityNav: 'public/portal.js',
       platformReliabilityFiltersToggle: 'public/platform-reliability.js'

@@ -78,6 +78,8 @@ app.use(privateByDefault);
 const migrationReadOnly = process.env.ATTENDIGO_MIGRATION_MODE === 'read_only';
 const supabasePrimary = primaryDatabaseMode() === 'supabase';
 const pool = handleIdleClientErrors(new Pool(primaryPoolOptions(configuredPrimaryPool(), { supabasePrimary })));
+const resourceMeter = require("./resource-usage").createUsageMeter(pool);
+app.use(resourceMeter.middleware);
 if (migrationReadOnly) {
   app.use((req, res, next) => {
     if (req.path === '/api/health') return next();
@@ -4909,6 +4911,9 @@ async function start() {
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
   httpServer = app.listen(port, '0.0.0.0', attendanceListenBacklog, () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
   systemReliability.start();
+  const resourceTimer = setInterval(resourceMeter.flush, 300000);
+  resourceTimer.unref();
+  backgroundTimers.push(resourceTimer);
   smsWorker = startSmsWorker(pool);
   parentPushWorker = startParentPushWorker(pool);
   // Catch up on unacknowledged cloud events immediately after a sleeping Free
@@ -4965,6 +4970,7 @@ async function shutdownGracefully() {
   ]);
   if (parentPushWorker) await Promise.resolve(parentPushWorker.stop()).catch(() => {});
   if (smsWorker) await Promise.resolve(smsWorker.stop()).catch(() => {});
+  if (!migrationReadOnly) await resourceMeter.stop();
   await pool.end().catch(() => {});
   process.exit(0);
 }

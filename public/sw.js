@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v644-public-assets";
+const CACHE = "attendigo-v645-cost-monitor";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -333,7 +333,7 @@ const SHELL = [
   "/question-maker-ui.js?v=1",
   "/platform-plans-ui.js?v=9",
   "/platform-plans-ui.js?v=10-46f51ab8",
-  "/platform-school-health.js?v=3-640",
+  "/platform-school-health.js?v=5-645",
   "/jhs-grade-policy.js?v=aral-unified-1",
   "/jhs-ecr-ui.js?v=aral-unified-4",
   "/jhs-ecr-portal.css?v=7",

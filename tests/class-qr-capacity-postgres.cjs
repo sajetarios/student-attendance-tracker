@@ -13,6 +13,7 @@ const { registerClassQrRoutes, localDate } = require('../class-qr-routes');
 const { QR_ROTATION_MS } = require('../class-qr-pin-checkin');
 const { SUPABASE_APP_POOL_MAX } = require('../db-connection-reliability');
 
+const { createUsageMeter, readUsage } = require('../resource-usage');
 const capacities = [2000, 6000, 20000, 100000];
 const studentsPerSchool = 2000;
 const studentsPerClass = 40;
@@ -77,7 +78,7 @@ async function seedSchool(pool, schoolDate) {
   return { schoolId, students };
 }
 
-async function benchmark(pool, base, learnerCount, concurrency) {
+async function benchmark(pool, base, learnerCount, concurrency, meter) {
   const schoolDate = localDate();
   const schools = [];
   for (let i = 0; i < learnerCount / studentsPerSchool; i++) schools.push(await seedSchool(pool, schoolDate));
@@ -87,6 +88,7 @@ async function benchmark(pool, base, learnerCount, concurrency) {
   const acknowledged = new Map();
   const probeMs = [];
   let cursor = 0, accepted = 0, peakPoolWaiting = 0, peakPoolBusy = 0, peakRss = 0;
+  const prior = meter.snapshot().at(-1);
   const start = performance.now();
   const cpu = process.cpuUsage();
   const sampler = setInterval(() => {
@@ -139,6 +141,11 @@ async function benchmark(pool, base, learnerCount, concurrency) {
   }
   const elapsed = performance.now() - start;
   const usage = process.cpuUsage(cpu);
+  const current = meter.snapshot().at(-1);
+  const sentBytes = current.sent - prior.sent, databaseBytes = current.db - prior.db;
+  assert.ok(sentBytes > 0 && databaseBytes > 0);
+  assert.equal(schools.reduce((n,s) => n + (current.schools[s.schoolId] || 0), 0), sentBytes,
+    'Meter counts each authenticated school response exactly once');
   const beforeReplay = percentiles(latencies);
   for (const student of learners.filter((_, i) => i % studentsPerSchool === 0)) {
     const replay = await scan(student);
@@ -177,7 +184,7 @@ async function benchmark(pool, base, learnerCount, concurrency) {
   assert.equal(expectedRecords.size, 0, 'No expected learner attribution is missing');
   console.log(JSON.stringify({
     learners: learnerCount, schools: schools.length, concurrency, poolMax: pool.options.max,
-    accepted, identityMatched: committed.length, statuses: Object.fromEntries(statuses),
+    sentBytes, databaseBytes, accepted, identityMatched: committed.length, statuses: Object.fromEntries(statuses),
     latencyMs: beforeReplay, dbRoundTripMs: probeMs.length ? percentiles(probeMs) : null,
     elapsedSeconds: Number((elapsed / 1000).toFixed(2)), requestsPerSecond: Math.round(learnerCount * 1000 / elapsed),
     peakPoolBusy, peakPoolWaiting, peakRssMiB: Math.round(peakRss / 1048576),
@@ -202,18 +209,25 @@ async function main() {
   const max = Number(process.env.CAPACITY_POOL_MAX || SUPABASE_APP_POOL_MAX);
   assert.ok(Number.isInteger(max) && max >= 1 && max <= 24);
   const pool = new Pool({ connectionString: target.href, max, connectionTimeoutMillis: 10000 });
+  const meter = createUsageMeter(pool);
   let server;
   try {
     const existing = await pool.query('SELECT count(*)::int AS count FROM schools');
     assert.equal(existing.rows[0].count, 0, 'Capacity database must start on a clean migrated schema');
     const app = express();
+    app.use(meter.middleware);
     app.use(express.json());
     registerClassQrRoutes(app, pool, createAuthMiddleware(pool));
     server = await new Promise(resolve => {
       const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
     });
     const base = 'http://127.0.0.1:' + server.address().port;
-    for (const count of selected) await benchmark(pool, base, count, concurrency);
+    for (const count of selected) await benchmark(pool, base, count, concurrency, meter);
+    const sent = meter.snapshot().at(-1).sent;
+    await meter.flush();
+    assert.equal(meter.snapshot().length, 1);
+    const { bySchool } = await readUsage(pool, true);
+    assert.equal(Object.values(bySchool).reduce((n,v) => n + v, 0), sent);
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     await pool.end();

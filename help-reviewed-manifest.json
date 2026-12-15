@@ -2902,7 +2902,7 @@
         ],
         [
           "server.js",
-          "d7fb7dab86d93be3dcfb1f7f56640ca8e3164244"
+          "c23bca9bb43610f8b6f653f7945480d9dcf293f5"
         ]
       ],
       [
@@ -3174,11 +3174,11 @@
         ],
         [
           "public/platform-reliability.js",
-          "9470665bbe44289f9e7e6f7630223bbfa49731ba"
+          "5288f56e4a7f0abdc6174157db197db1ffc415be"
         ],
         [
           "public/platform-resources.js",
-          "019c353bda2767c9f1b973500e9bc7c77d4f574e"
+          "f201e8bc27939803894e7e882a7edb8947aceeb8"
         ],
         [
           "public/portal.js",
@@ -3190,7 +3190,15 @@
         ],
         [
           "resource-management.js",
-          "71ae1b63dd7276a44d35f2878a1823f0b1fcbda4"
+          "6361bf88a40640aa27f8530543564aebcf60516f"
+        ],
+        [
+          "resource-providers.js",
+          "f603d760fee0510ad3ef1f1d1d43ce7f51e3f84c"
+        ],
+        [
+          "resource-usage.js",
+          "acf7138c33f713fa9fdb830cee0f05ee3b395637"
         ],
         [
           "system-reliability.js",
@@ -4018,7 +4026,7 @@
         ],
         [
           "server.js",
-          "d7fb7dab86d93be3dcfb1f7f56640ca8e3164244"
+          "c23bca9bb43610f8b6f653f7945480d9dcf293f5"
         ]
       ],
       [
