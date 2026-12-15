@@ -24,14 +24,16 @@
  const copy=(data,analysis,kind)=>{
   const month=new Date(data.month+'-01T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'long',year:'numeric'});
   const assess=new Map((analysis.assessments||[]).map(item=>[item.date,item]));
-  const gateEvidenceShown=data.records.some(row=>!row.slots?.AM_IN&&
-    (row.gateEvidence||[]).some(g=>g.direction==='IN'&&g.time<'12:00'));
+  let gateEvidenceShown=false;
   const cells=data.records.map(row=>{
    const v=row.slots||{},a=assess.get(row.date);
    const combinedMin=a&&a.scheduled?(Number(a.lateMinutes||0)+Number(a.undertimeMinutes||0)):0;
    const hours=combinedMin>0?Math.floor(combinedMin/60):'';
    const mins=combinedMin>0?combinedMin%60:'';
-   const gateArrival=(row.gateEvidence||[]).find(g=>g.direction==='IN'&&g.time<'12:00');
+   // The server supplies only eligible fallback evidence. Keep the note tied
+   // to what this copy actually shows, even when other days are still open.
+   const gateArrival=!v.AM_IN&&(row.gateEvidence||[]).find(g=>g.direction==='IN'&&g.time<'12:00');
+   if(gateArrival)gateEvidenceShown=true;
    return '<tr><td>'+row.day+'</td>'+slots.map(k=>'<td>'+
     (v[k]?esc(formatTime(v[k])):k==='AM_IN'&&gateArrival
      ?'<span class="form48-gate-evidence" title="Verified physical gate scan; official DTR slot missing">'+
@@ -111,7 +113,7 @@
    '</thead><tbody>'+cells+'</tbody><tfoot>'+
    '<tr class="form48-total-row"><th colspan="5">TOTAL</th><td>'+esc(totalHoursCell)+'</td><td>'+esc(totalMinsCell)+'</td></tr>'+
    '</tfoot></table>'+
-   (gateEvidenceShown?'<div class="form48-gate-note">* Verified physical gate arrival only — official DTR punch not recorded; excluded from calculated DTR totals pending authorized verification.</div>':'')+
+   (gateEvidenceShown?'<div class="form48-gate-note">* Gate scan only. No official arrival has been recorded. This time is excluded from DTR totals.</div>':'')+
    '<div class="form48-certify">I certify on my honor that the above is a true and correct report of the hours of work performed, record of which was made daily at the time of arrival and departure from office.</div>'+
    '<div class="form48-signature"><span>Employee signature</span></div>'+
    '<div class="form48-signature"><strong>'+esc(verifiedName)+'</strong>'+
@@ -384,6 +386,26 @@ const standalonePrintCss = [
    try{await persistDraft();}catch(error){status('Nothing saved: '+error.message,true);}
    finally{saveDraft.disabled=false;}
   });
+  // Gate reviewers may be on another device. Reuse the existing notification
+  // feed and tab resume events only while a provisional time is on screen.
+  function checkPending(){
+   if(document.hidden||output.hidden||!output.querySelector('.form48-gate-evidence'))return;
+   document.dispatchEvent(new CustomEvent('attendigo:form48-check-pending'));
+  }
+  document.addEventListener('attendigo:notifications-updated',checkPending);
+  document.addEventListener('visibilitychange',checkPending);
+  window.addEventListener?.('online',checkPending);
+  let refreshKey='';
+  function refreshIndividual({detail}){
+   if(detail&&(detail.staffId!==person.value||detail.date?.slice(0,7)!==month.value))return;
+   if(output.querySelector('.form48-batch-sheet')||state.scheduleDirty||state.draftDirty)return;
+   if(!state.loading&&(output.hidden||!state.data))return;
+   invalidate();
+   if(state.loading){refreshKey=reportKey();return;}
+   void generate();
+  }
+  document.addEventListener('attendigo:gate-review-saved',refreshIndividual);
+  document.addEventListener('attendigo:form48-check-pending',refreshIndividual);
   async function generate(){
    if(state.loading)return;
    if(!person.value||!month.value){status('Select an employee and month.',true);return;}
@@ -408,7 +430,7 @@ const standalonePrintCss = [
      api('/api/staff-attendance/admin/form48?'+params),
      api('/api/staff-attendance/admin/form48/analysis?'+params)
     ]);
-    if(key!==reportKey())return;
+    if(key!==reportKey()||refreshKey||state.scheduleDirty||state.draftDirty)return;
     state.data=data;state.analysis=analysis;
     output.innerHTML='<div class="form48-sheets">'+copy(data,analysis,"Office's")+copy(data,analysis,"Employee's")+'</div>'+
      '<p class="form48-preview-note">'+esc(analysis.notice||'Verified entries only. Review missing punches and sign the paper copies.')+'</p>';
@@ -428,7 +450,12 @@ const standalonePrintCss = [
      (sum.timeAnomalyDays?' · '+sum.timeAnomalyDays+' unexpected time slot(s) need review':'')+
      '. Only verified punches contribute to time calculations.');
    }catch(error){if(key===reportKey())status(error.message,true);}
-   finally{state.loading=false;submit.disabled=false;}
+   finally{
+    state.loading=false;submit.disabled=false;
+    const retry=refreshKey===key&&key===reportKey();
+    refreshKey='';
+    if(retry)void generate();
+   }
   }
   if(saveSchedule){
    saveSchedule.addEventListener('click',async()=>{

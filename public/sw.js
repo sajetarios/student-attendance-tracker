@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v642-lunch-connection";
+const CACHE = "attendigo-v643-form48-gate-decisions";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -196,11 +196,15 @@ const SHELL = [
   "/teacher-teaching-overview.js?v=5",
   "/form48-report.js?v=27",
   "/form48-report.js?v=28",
+  "/form48-report.js?v=29",
   "/missing-scan-ui.js?v=8",
   "/missing-scan-ui.js?v=9",
+  "/missing-scan-ui.js?v=10",
   "/missing-scan-ui.css?v=4",
   "/form48-intelligence.js?v=6",
+  "/form48-intelligence.js?v=7",
   "/form48-bulk-ui.js?v=7",
+  "/form48-bulk-ui.js?v=8",
   "/form48-report.css?v=23",
   "/smart-attendance-overview.css?v=5",
   "/role-controls-responsive.css?v=2",
@@ -718,9 +722,9 @@ self.addEventListener("fetch", event => {
       try {
         // Existing installed portals still request the older script URLs. Refresh
         // the review UI together, keeping the original keys for offline fallback.
-        const reviewAsset = ['/form48-intelligence.js','/missing-scan-ui.js',
+        const reviewAsset = ['/form48-report.js','/form48-bulk-ui.js','/form48-intelligence.js','/missing-scan-ui.js',
           '/smart-attendance-overview.js','/universal-notifications.js'].includes(url.pathname);
-        if (reviewAsset) url.searchParams.set('gateReview', '2');
+        if (reviewAsset) url.searchParams.set('gateReview', '3');
         const fresh = reviewAsset
           ? await fetch(new Request(url.href, request), { cache: 'no-store' })
           : await fetch(request, { cache: 'no-store' });

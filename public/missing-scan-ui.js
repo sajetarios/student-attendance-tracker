@@ -93,7 +93,7 @@
    GATE_ONLY:'Confirm gate movement only',AUTHORIZED:'Confirm authorized movement',REJECTED:'Reject DTR credit',
    ESCALATE:'Escalate to school admin'};
   const stages={...labels,OPEN:'Needs review',EXPLAIN:'Explanation received',CLARIFY:'Explanation requested',
-   GATE_ONLY:'Gate movement only',AUTHORIZED:'Authorized movement',REJECTED:'DTR credit rejected',ESCALATE:'Escalated'};
+   GATE_ONLY:'Gate movement only',AUTHORIZED:'Authorized movement',REJECTED:'Rejected — No DTR credit',ESCALATE:'Escalated'};
   const stage=s=>esc(stages[s]||s);
   const entry=document.createElement('button');entry.type='button';entry.className='outline-button ms-dtr-action';
   entry.textContent='Gate scan reviews';entry.onclick=()=>showGate();
@@ -131,8 +131,10 @@
     }
     const r=rows[0];
     if(!r)throw Error('This review is no longer available to your account.');
-    body.innerHTML='<button class="outline-button" data-back>All pending reviews</button><section class="ms-card">'+summary(r)+
-     '<p>Flagged because of '+esc(r.reason==='OUTSIDE_SCHEDULE_WINDOW'?'a scan outside the scheduled hours':String(r.reason).toLowerCase().replaceAll('_',' '))+'.</p>'+
+    body.innerHTML='<button class="outline-button" data-back>Back to pending reviews</button><section class="ms-card">'+summary(r)+
+     (r.reason==='OUTSIDE_SCHEDULE_WINDOW'?
+      '<p>This scan was more than two hours from the nearest scheduled '+(r.direction==='IN'?'arrival':'departure')+'. It could not be matched automatically.</p>':
+      '<p>Flagged because of '+esc(String(r.reason).toLowerCase().replaceAll('_',' '))+'.</p>')+
      (r.history||[]).map(h=>'<p><strong>'+esc(h.actor)+' · '+stage(h.details.status)+'</strong><br>'+
       esc(new Date(h.at).toLocaleString('en-PH',{timeZone:'Asia/Manila'}))+'<br>'+esc(h.details.note)+
       (h.details.reference?'<br>Reference · '+esc(h.details.reference):'')+'</p>').join('')+
@@ -145,6 +147,8 @@
       '<label>Explanation or decision reason<textarea name="note" required minlength="10" maxlength="1000" rows="3"></textarea></label>'+
       '<label>Evidence reference (required for authorized movement)<input name="reference" minlength="2" maxlength="180"></label>'+
       '<p data-hint></p><button class="primary-button" type="submit">Save review</button></form>':'')+'</section>';
+    if(isAdmin&&!message&&r.closed)
+     document.dispatchEvent(new CustomEvent('attendigo:gate-review-saved',{detail:{staffId:r.staffId,date:r.date}}));
     body.scrollTop=0;
     body.querySelector('[data-back]').onclick=()=>showGate();
     if(r.requestId)body.querySelector('[data-request]').onclick=()=>{gate.close();open(r.own?'mine':'inbox',r.requestId);};
