@@ -71,8 +71,9 @@ async function monitorHarness({role='SCHOOL_ADMIN',visible=true,embedded=true}={
  const node=()=>({
   textContent:'',value:'',hidden:false,disabled:false,dataset:{},children:[],handlers:{},
   classList:{add(){}},append(child){this.children.push(child);child.parentNode=this;},
+  prepend(child){this.children.unshift(child);child.parentNode=this;},get rows(){return this.children;},
   replaceChildren(...children){this.children=[];children.forEach(child=>this.append(child));},
-  addEventListener(type,fn){this.handlers[type]=fn;},setAttribute(){},focus(){},scrollIntoView(){},
+  addEventListener(type,fn){this.handlers[type]=fn;},setAttribute(){},focus(){this.focused=true;},scrollIntoView(){this.scrolled=true;},
   closest(selector){return selector==='table'?table:null;}
  });
  const table=node();
@@ -92,7 +93,7 @@ async function monitorHarness({role='SCHOOL_ADMIN',visible=true,embedded=true}={
   if(fail)throw Error('Network disconnected');
   return {ok:true,json:async()=>url==='/api/class-qr/today'?schedule:monitor};
  };
- vm.runInNewContext(monitorSource,{document:{getElementById:get,createElement:node,addEventListener(name,fn){events[name]=fn;}},fetch,Date,Intl,URLSearchParams,window:{attendigoStaffIdentity:Promise.resolve({role})},location:{replace(url){redirects.push(url);}}});
+ vm.runInNewContext(monitorSource,{document:{getElementById:get,createElement:node,addEventListener(name,fn){events[name]=fn;}},fetch,Date,Intl,URL,URLSearchParams,history:{replaceState(){}},window:{attendigoStaffIdentity:Promise.resolve({role})},location:{href:'https://example.test/portal.html',replace(url){redirects.push(url);}}});
  await settle();
  const refresh=()=>{const tasks=[];events['attendigo:dashboard-refresh']({detail:{tasks}});return tasks;};
  return {el,table,schedule,monitor,requests,redirects,events,refresh,fail:value=>{fail=value;},hold:value=>{hold=value;}};
@@ -161,4 +162,25 @@ test('monitor cannot refresh when hidden or unauthorized; legacy link redirects'
  const legacy=await monitorHarness({embedded:false});
  assert.deepEqual(legacy.redirects,['/portal.html?view=classQrMonitor']);
  assert.equal(legacy.requests.length,1);
+});
+
+test('pending register follow-up focuses the exact authorized class, hides on failure and does not infer absence',async()=>{
+ const h=await monitorHarness();
+ h.schedule.classes=[{periodId:'ended-a',subjectName:'English',gradeLevel:8,section:'A',endTime:'09:00',registerStatus:'PENDING'},
+  {periodId:'ended-b',subjectName:'English',gradeLevel:8,section:'B',endTime:'10:00',registerStatus:'PENDING'},
+  {periodId:'finished',subjectName:'Science',registerStatus:'FINALIZED'},
+  {periodId:'future',subjectName:'Math',registerStatus:'NOT_DUE'}];
+ await Promise.all(h.refresh());
+ const panel=h.el('monitorPage').children[0];
+ assert.equal(panel.hidden,false);
+ assert.match(panel.children[1].textContent,/Missing marks are not absences/);
+ const links=panel.children[2].children;
+ assert.equal(links.length,2);
+ links[1].children[0].onclick();
+ assert.equal(h.el('classQrAttendanceFilter').value,'PENDING');
+ assert.deepEqual(h.el('classRows').children.map(r=>r.dataset.periodId),['ended-a','ended-b']);
+ assert.equal(h.el('classRows').children[1].focused,true);
+ assert.equal(h.el('classRows').children[0].focused,undefined);
+ h.fail(true);await assert.rejects(Promise.all(h.refresh()));assert.equal(panel.hidden,true);
+ const denied=await monitorHarness({role:'TEACHER'});assert.equal(denied.el('monitorPage').children.length,0);
 });

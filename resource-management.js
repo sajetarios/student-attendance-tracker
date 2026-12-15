@@ -82,6 +82,7 @@ function registerResources(app,pool,{authenticatePlatform,requirePlatformAdmin})
    res.json({revision:latest?.revision||0,changed_at:latest?.changed_at,starter,settings,db,r2,connections,
     exchangeRate,cache,usage:traffic?.usage??null,history:full?traffic?.history.slice(-192):null,
     schools:rows?.map(({school_id,...school})=>({...school,bytes:traffic?traffic.bySchool[school_id]||0:null}))??null,
+    modules:full&&traffic?traffic.byModule:null,
     web:{mb:process.memoryUsage().rss/1048576,host:process.env.RENDER==='true'?'Render':'App'},
     provider:process.env.ATTENDIGO_PRIMARY_DATABASE==='supabase'?'Supabase':'PostgreSQL',at:new Date()});
   }catch{res.status(503).json({error:'Resource measurements unavailable.'});}
