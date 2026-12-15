@@ -51,7 +51,7 @@
     "role-permissions.js": "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75",
     "sf1-import-routes.js": "0e52c8fc1db477eeea9477cff44ffbc6a51b6416",
     "sf2-routes.js": "46dec677802cc49c72f237682b11c71e878371a8",
-    "staff-gate-dtr-routes.js": "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c",
+    "staff-gate-dtr-routes.js": "9ae5943af5f4baf719089a57cf5c4255c218fc86",
     "staff-lunch-presenter-self.js": "814bb17377b12a575654900d4849eade88ea4318",
     "staff-lunch-routes.js": "c363666d1e7289f688e080c96b3f34dd69331ee9"
   },
@@ -374,7 +374,7 @@
         ],
         [
           "staff-gate-dtr-routes.js",
-          "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c"
+          "9ae5943af5f4baf719089a57cf5c4255c218fc86"
         ]
       ],
       [
@@ -1383,7 +1383,7 @@
         ],
         [
           "staff-gate-dtr-routes.js",
-          "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c"
+          "9ae5943af5f4baf719089a57cf5c4255c218fc86"
         ]
       ],
       [
@@ -1562,7 +1562,7 @@
         ],
         [
           "staff-gate-dtr-routes.js",
-          "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c"
+          "9ae5943af5f4baf719089a57cf5c4255c218fc86"
         ]
       ],
       [
@@ -3442,7 +3442,7 @@
         ],
         [
           "staff-gate-dtr-routes.js",
-          "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c"
+          "9ae5943af5f4baf719089a57cf5c4255c218fc86"
         ]
       ],
       [
