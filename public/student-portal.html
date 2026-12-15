@@ -53,6 +53,7 @@
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=4">
 <script src="/attendigo-insights.js?v=2" defer></script>
 <link rel="stylesheet" href="/attendigo-revamp.css?v=11">
+<script src="/account-authenticator.js?v=3" defer></script>
 </head>
 <body class="portal-page student-portal-body">
   <a class="ax-skip-link" href="#studentWelcome">Skip to main content</a>
@@ -126,6 +127,7 @@
               <span class="workspace-control-icon" data-ui-icon="refresh" aria-hidden="true"></span>
               <span>Refresh portal</span>
             </button>
+            <button type="button" class="account-menu-item" data-mfa-open><span class="workspace-control-icon" data-ui-icon="key" aria-hidden="true"></span>Two-step verification <small data-mfa-state></small></button>
             <button class="account-menu-item signout" id="studentLogout" type="button">
               <span class="workspace-control-icon" data-ui-icon="logout" aria-hidden="true"></span>
               <span>Sign out</span>

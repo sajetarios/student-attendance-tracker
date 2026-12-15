@@ -7,8 +7,8 @@
   <title>Two-step sign-in | Attendigo</title>
   <link rel="icon" href="/assets/attendigo-favicon.png?v=3" type="image/png">
   <link rel="stylesheet" href="/typography.css?v=1">
-  <link rel="stylesheet" href="/account-authenticator.css?v=2">
-  <script src="/account-authenticator.js?v=2" defer></script>
+  <link rel="stylesheet" href="/account-authenticator.css?v=3">
+  <script src="/account-authenticator.js?v=3" defer></script>
 </head>
 <body>
   <header class="page-header">
@@ -20,7 +20,7 @@
   <main class="security-page">
     <section class="page-intro" aria-labelledby="mfaTitle">
       <h1 id="mfaTitle">Two-step sign-in</h1>
-      <p>Protect your Attendigo account with a code from your authenticator app after entering your password.</p>
+      <p>When you sign in online, enter your password and a code from your authenticator app. Your phone can generate codes offline.</p>
     </section>
 
     <section class="security-card" aria-labelledby="mfaStatusTitle">
@@ -30,14 +30,15 @@
       <form id="mfaBegin" method="post" hidden>
         <label for="mfaPassword">Current password</label>
         <input id="mfaPassword" type="password" autocomplete="current-password" required maxlength="256">
-        <p class="form-note">Activation signs out your existing sessions. Sync pending attendance before you continue.</p>
+        <p class="form-note">Sync pending attendance first. Activation signs you out. Sign back in online and check offline readiness before disconnecting.</p>
         <button class="primary-action" id="mfaBeginButton" type="submit">Start setup</button>
       </form>
 
       <form id="mfaConfirm" method="post" hidden>
         <div class="setup-section">
           <h3 id="mfaSetupTitle" tabindex="-1">Add Attendigo to your authenticator</h3>
-          <p>Choose a time-based account in your authenticator app and enter this setup key.</p>
+          <p>Scan the QR code with Microsoft Authenticator or Google Authenticator. On the same device, choose a time-based account and enter the key below.</p>
+          <img id="mfaQr" width="224" height="224" alt="Authenticator setup QR code">
           <p id="mfaManualKey" class="code setup-key"></p>
         </div>
 

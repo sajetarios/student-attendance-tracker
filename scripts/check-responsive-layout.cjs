@@ -66,9 +66,14 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
      await nav.waitFor({state:'visible'});
      assert.deepEqual(await nav.locator('.principal-nav-group-label').allTextContents(),
       ['Daily work','People & departments','School operations','My account','Help & reference']);
-     assert.equal(await nav.getByRole('button').count(),15);
+     assert.equal(await nav.getByRole('button').count(),16);
      assert.ok(await nav.getByRole('group',{name:'Daily work'}).getByRole('button',{name:'School memoranda'}).isVisible());
-     assert.equal(await nav.getByRole('link',{name:'Two-step sign-in'}).getAttribute('href'),'/account-authenticator.html');
+     const verification=nav.getByRole('group',{name:'My account'}).getByRole('button',{name:'Two-step verification',exact:true});
+     assert.ok(await verification.isVisible());
+     assert.equal(await verification.getAttribute('type'),'button');
+     assert.equal(await verification.getAttribute('data-mfa-open'),'');
+     assert.equal(await verification.locator('[data-ui-icon="key"]').count(),1);
+     assert.equal(await nav.locator('a[href^="/account-authenticator.html"]').count(),0);
      await nav.getByRole('button',{name:'Report definitions'}).scrollIntoViewIfNeeded();
      const result=await page.evaluate(()=>{
       const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};

@@ -1,4 +1,4 @@
-:root {
+:root, :host {
   color-scheme: light;
   --page: #f1f5fb;
   --surface: #fff;
@@ -15,7 +15,7 @@
   font-family: Inter, system-ui, sans-serif;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"], :host([data-theme="dark"]) {
   color-scheme: dark;
   --page: #0e1730;
   --surface: #162342;
@@ -32,7 +32,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]), :root[data-theme="system"] {
+  :root:not([data-theme]), :root[data-theme="system"], :host([data-theme="system"]) {
     color-scheme: dark;
     --page: #0e1730;
     --surface: #162342;
@@ -154,3 +154,8 @@ button:disabled { cursor: wait; opacity: .75; }
 @media (max-width: 34rem) {
   .primary-action, .secondary-action { width: 100%; }
 }
+
+:host { display:block; color:var(--ink); scroll-margin-top:5rem; }
+:host .security-page { padding:1rem; background:var(--page); border-radius:1.25rem; }
+:host #mfaBack { margin-bottom:1rem; }
+#mfaQr { display:block; margin:1rem auto; max-width:100%; height:auto; border-radius:.75rem; }
