@@ -767,7 +767,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <link rel="stylesheet" href="/simplified-workspace.css?v=6">
   <link rel="stylesheet" href="/teacher-timetable-identities.css?v=6">
   <link rel="stylesheet" href="/attendigo-help.css?v=9">
-<link rel="stylesheet" href="/gate-offline-review.css?v=1">
+<link rel="stylesheet" href="/gate-offline-review.css?v=2">
 <link rel="stylesheet" href="/school-memo-banner.css?v=9">
   <link rel="stylesheet" href="/class-attendance-mobile.css?v=5">
   <link rel="stylesheet" href="/recent-class-attendance.css?v=2">
@@ -1526,13 +1526,20 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           <section id="offlineScanReviewsView" class="view-panel" aria-label="Offline Scan Reviews" hidden>
             <div class="surface-card section-card">
               <div class="section-toolbar">
-                <div><h2><span id="offlineReviewSummaryCount">—</span> <span id="offlineReviewSummaryLabel">Pending observations</span></h2>
+                <div><h2>Offline scan reviews</h2>
                 <small id="offlineReviewSummaryMeta">Checking school observations…</small></div>
                 <button id="offlineReviewRefresh" class="outline-button" type="button">Refresh reviews</button>
               </div>
+              <div class="section-toolbar review-controls">
+                <div role="group" aria-label="Review status">
+                  <button type="button" id="reviewPending"><span id="offlineReviewSummaryLabel">Needs review</span> (<span id="offlineReviewSummaryCount">—</span>)</button>
+                  <button type="button" id="reviewHistory">History</button>
+                </div>
+                <select id="reviewDay" aria-label="Scan date in Manila"><option value="">All dates</option></select>
+              </div>
               <p class="review-guidance">Closing a review does not record attendance or change a DTR. Submit any correction through the existing approval workflow.</p>
               <p id="offlineReviewMessage" role="status"></p>
-                  <p id="offlineReviewFilterNote" hidden>Showing pending observations. <a href="/portal.html?view=offlineScanReviews">View all synchronized observations</a></p>
+                  <p id="offlineReviewFilterNote" hidden>Showing the linked observation. <a href="/portal.html?view=offlineScanReviews">View all synchronized observations</a></p>
               <div id="offlineReviewRows"></div>
             </div>
           </section>
@@ -3176,7 +3183,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/learner-roster-view.js?v=1" defer></script>
   <script src="/student-name-format.js?v=2" defer></script>
   <script src="/teacher-scanner-schedule.js?v=1" defer></script>
-  <script src="/gate-offline-review.js?v=4" defer></script>
+  <script src="/gate-offline-review.js?v=5" defer></script>
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
