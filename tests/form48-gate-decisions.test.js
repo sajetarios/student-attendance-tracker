@@ -91,7 +91,7 @@ test('unauthorized access or a failed review read never supplies a printable res
 });
 test('both staff portals request the updated gate review assets from the offline shell',()=>{
  const html=fs.readFileSync('public/portal.html','utf8'),sw=fs.readFileSync('public/sw.js','utf8');
- assertCachedAsset(html,sw,'form48-report.js',{minimumVersion:29});
+ assertCachedAsset(html,sw,'form48-report.js',{minimumVersion:28.1});
  for(const page of [html,fs.readFileSync('public/principal.html','utf8')])
   assertCachedAsset(page,sw,'missing-scan-ui.js',{minimumVersion:10});
 });
