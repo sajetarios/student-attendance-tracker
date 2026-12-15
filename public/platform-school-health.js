@@ -4,27 +4,47 @@ window.attendigoStaffIdentity.then(user => {
  if(user?.role!=='SUPER_ADMIN')return;
  // Load costs independently of chart setup, including when diagnostics fail.
  const health = document.querySelector('[data-platform-tab="reliability"]');
- if (health && !health.querySelector('#platformResourceHost')) {
-   const host = document.createElement('div');
-   host.id = 'platformResourceHost';
-   health.prepend(host);
-   const loadResources = () => {
-     host.textContent = 'Loading Cost & resources…';
+ if (health) {
+   // Older portal shells need a mount point. New shells already show the
+   // heading and a reload link before either diagnostics script starts.
+   let host = health.querySelector('#platformResourceHost');
+   if (!host) {
+     host = document.createElement('div');
+     host.id = 'platformResourceHost';
+     health.prepend(host);
+   }
+   function loadResources() {
+     if (host.shadowRoot) return;
+     const heading = document.createElement('h3');
+     heading.textContent = 'Cost & resources';
+     const status = document.createElement('p');
+     status.setAttribute('role', 'status');
+     status.textContent = 'Loading budget and usage…';
+     const card = document.createElement('section');
+     card.className = 'surface-card section-card';
+     card.append(heading, status);
+     host.replaceChildren(card);
+
      const script = document.createElement('script');
-     script.src = '/platform-resources.js?v=3';
-     const failed = () => {
+     script.src = '/platform-resources.js?v=4-640';
+     const timeout = setTimeout(finish, 15000);
+     function finish() {
+       clearTimeout(timeout);
+       script.onload = script.onerror = null;
        if (host.shadowRoot) return;
        script.remove();
+       status.textContent = 'Could not load the budget controls. Check your connection and try again.';
        const retry = document.createElement('button');
        retry.type = 'button';
+       retry.className = 'outline-button';
        retry.textContent = 'Retry loading Cost & resources';
-       retry.onclick = loadResources;
-       host.replaceChildren(retry);
-     };
-     script.onerror = failed;
-     script.onload = () => window.attendigoStaffIdentity.then(failed);
+       retry.addEventListener('click', loadResources, { once: true });
+       card.append(retry);
+     }
+     script.onerror = finish;
+     script.onload = () => window.attendigoStaffIdentity.then(finish);
      document.head.append(script);
-   };
+   }
    loadResources();
  }
  const directory=document.querySelector('[data-platform-tab="schoolDirectory"]');
