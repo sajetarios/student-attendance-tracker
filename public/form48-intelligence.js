@@ -74,7 +74,9 @@
 
    if(data.safeToApply!==false)throw Error('Unexpected attendance preview status. No changes made.');
    const verified=data.existingSlots||{},suggestions=data.suggestions||{};
-   const reviews=(Array.isArray(data.review)?data.review:[]).filter(reason=>reason!=='SLOT_ALREADY_VERIFIED'&&!(options?.resolvedDirection&&reason==='OUTSIDE_SCHEDULE_WINDOW'));
+   const cases=Array.isArray(options?.gateReviews)?options.gateReviews:[];
+   const finished=cases.length>0&&cases.length===data.gateEventCount&&cases.every(item=>item.closed);
+   const reviews=(Array.isArray(data.review)?data.review:[]).filter(reason=>reason!=='SLOT_ALREADY_VERIFIED'&&!((options?.resolvedDirection||finished)&&reason==='OUTSIDE_SCHEDULE_WINDOW'));
    const slotMarkup=Object.keys(slotNames).map(slot=>{
     const official=verified[slot],candidate=suggestions[slot]?.time;
     const historical=slot==='PM_OUT'?options?.candidates?.find(c=>c.slot===slot&&c.requiresDirectionConfirmation):null;
@@ -98,6 +100,21 @@
    const allowed=(options?.status==='ELIGIBLE'&&Array.isArray(options.candidates))
     ?options.candidates.filter(c=>slotNames[c.slot]&&/^[0-9a-f-]{36}$/i.test(c.eventId||'')):[];
    const evidence=Array.isArray(options?.gateEvents)&&options.gateEvents.length?'<h5>Original gate movements</h5><ol class="form48-gate-timeline">'+options.gateEvents.map(e=>'<li><strong>'+esc(e.time)+'</strong><span>'+esc(e.eventType==='TIME_IN'?'Recorded entry':'Recorded exit')+'</span></li>').join('')+'</ol>':'';
+   const caseLabels={OPEN:'Needs review',EXPLAIN:'Explanation received',CLARIFY:'Explanation requested',
+    ESCALATE:'Escalated',PENDING_HEAD:'Awaiting department review',NEEDS_EVIDENCE:'More evidence needed',
+    DOCUMENTED:'Documented',DTR_CORRECTED:'DTR corrected',GATE_ONLY:'Gate movement only',AUTHORIZED:'Authorized movement',
+    REJECTED:'DTR credit rejected',HEAD_REJECTED:'Correction rejected',ADMIN_REJECTED:'Correction rejected'};
+   const controls=cases.map(item=>{
+    const time=esc(item.time),label=esc(caseLabels[item.status]||(item.closed?'Reviewed':'Review pending'));
+    const hint=item.closed?'Review complete. The original scan is preserved.':
+     item.status==='OPEN'&&!item.notified?'No teacher notification found. Open the review and request an explanation to notify staff.':
+     'Open the review to check the explanation, decisions and any linked correction.';
+    return '<section class="form48-approval-panel" aria-label="Gate scan review">'+
+     '<h5>'+time+(item.direction==='IN'?' entry':' exit')+' · '+label+'</h5><p>'+hint+'</p>'+
+     '<div class="form48-approval-actions"><button type="button" class="primary-button" data-gate-review="'+esc(item.id)+'">'+
+     (item.closed?'View review history':'Review '+time+' movement')+'</button></div></section>';
+   }).join('')+(options?.gateReviews===null||(!cases.length&&reviews.includes('OUTSIDE_SCHEDULE_WINDOW'))?
+    '<p>Individual review details are unavailable. <button class="outline-button" type="button" data-gate-review="">Open gate scan reviews</button></p>':'');
    const approval=allowed.length?
     '<section class="form48-approval-panel" aria-label="Verify verified gate times for DTR">'+
     '<h5>Verify &amp; Apply to DTR</h5>'+
@@ -108,13 +125,13 @@
      '<button type="button" class="primary-button" data-gate-approve="'+esc(c.eventId)+'" data-dtr-slot="'+esc(c.slot)+'"'+(c.requiresDirectionConfirmation?' data-confirm-exit="true"':'')+'>'+ 
      (c.requiresDirectionConfirmation?'Confirm actual exit &amp; apply ':'Verify &amp; Apply ')+esc(slotNames[c.slot])+' · '+esc(c.time)+'</button>').join('')+'</div>'+
     '</section>':
-    (options?.reason&&!options?.resolvedDirection&&options.reason!=='NO_CLEAR_UNVERIFIED_SLOT'
+    (!finished&&options?.reason&&!options?.resolvedDirection&&options.reason!=='NO_CLEAR_UNVERIFIED_SLOT'
      ?'<p class="form48-intelligence-disclaimer">One-click DTR verification unavailable: '+esc(reasons[options.reason]||'Further attendance review is required.')+'</p>':'');
    host.innerHTML='<div class="form48-intelligence-counts">'+esc(count)+' verified gate movement(s) · '+
     esc(obCount)+' approved OB interval(s) · '+esc(data.date||day.value)+'</div>'+
     context+'<h5>'+(reviews.length?'Evidence requiring attention':'Review status')+'</h5>'+flags+
     '<h5>Official DTR slots</h5><div class="form48-intelligence-slots">'+slotMarkup+'</div>'+
-    evidence+(options?.resolvedDirection?'<p>Historical gate direction reviewed; original scan preserved and official departure verified.</p>':'')+
+    evidence+controls+(options?.resolvedDirection?'<p>Historical gate direction reviewed; original scan preserved and official departure verified.</p>':'')+
     (allowed.some(c=>c.requiresDirectionConfirmation)?'<p>The last scan was recorded as entry. Confirm independent evidence of departure before applying the original time; the clock alone does not establish direction.</p>':'')+
     (count===0?'<p class="form48-intelligence-empty">No gate evidence was found for this date. This is not proof of absence.</p>':'')+
     approval+
@@ -148,6 +165,18 @@
    }
   }
   host.addEventListener('click',async event=>{
+   const review=event.target.closest?.('button[data-gate-review]');
+   if(typeof review?.dataset?.gateReview==='string'&&host.contains(review)){
+    if(loading||approving||!validSelection())return;
+    const token=revision;
+    try{
+     await window.AttendigoMissingScansReady;
+     if(token!==revision||!host.contains(review))return;
+     if(!window.AttendigoGateReviews?.open)throw Error('Gate scan reviews did not load. Reconnect and reload this page.');
+     await window.AttendigoGateReviews.open(review.dataset.gateReview||undefined);
+    }catch(error){say(error.message||'Unable to open the gate review.',true);}
+    return;
+   }
    const action=event.target.closest?.('button[data-gate-approve]');
    if(!action||!host.contains(action)||loading||approving||!validSelection())return;
    const reason=$('form48GateApprovalReason')?.value?.trim()||'';
@@ -197,6 +226,9 @@
     if(personId===person.value&&schoolDate===day.value)
      say(slotNames[slot]+' verified using original gate time. Generate a new Form 48 preview.');
    }
+  });
+  document.addEventListener?.('attendigo:gate-review-saved',event=>{
+   if(event.detail?.staffId===person.value&&event.detail?.date===day.value&&!approving)void load();
   });
   person.addEventListener('change',clear);
   month.addEventListener('change',resetDay);
