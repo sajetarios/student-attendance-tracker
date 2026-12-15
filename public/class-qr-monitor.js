@@ -10,7 +10,6 @@
   const heading=document.createElement('h2');heading.textContent='Attendance follow-up';followup.append(heading);
   const description=document.createElement('p');description.textContent='Ended classes awaiting register finalization. Missing marks are not absences.';followup.append(description);
   const followupRows=document.createElement('div');followup.append(followupRows);
-  $('classRows').closest('table').parentElement.parentElement.before(followup);
   const filter = $('classQrAttendanceFilter');
   function setMessage(text, state = "info") {
     const message = $("message");
@@ -165,7 +164,7 @@
       const button=document.createElement('button');button.type='button';button.className='secondary';
       button.textContent=[item.subjectName,item.gradeLevel,item.section,displayTime(item.endTime),item.unassigned?'Unassigned teacher':'Awaiting finalization'].filter(Boolean).join(' · ');
       button.onclick=()=>{
-        if(filter){filter.value='PENDING';filter.dispatchEvent(new Event('change'));}
+        if(filter){filter.value='PENDING';applyFilter();}
         else renderRows();
         const row=[...$('classRows').rows].find(r=>r.dataset.periodId===String(item.periodId));
         if(row){row.focus({preventScroll:true});row.scrollIntoView({block:'center'});}
@@ -214,13 +213,14 @@
     if (filter.selectedIndex === -1) filter.value = '';
   }
 
-  filter?.addEventListener('change', () => {
+  function applyFilter() {
     const url = new URL(location.href);
     if (filter.value) url.searchParams.set('attendance', filter.value);
     else url.searchParams.delete('attendance');
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
     renderRows();
-  });
+  }
+  filter?.addEventListener('change', applyFilter);
 
   $('refresh')?.addEventListener('click',refresh);
   $('overrideCancel').addEventListener('click', () => {
@@ -278,6 +278,7 @@
         return;
       }
       authorized = true;
+      $('monitorPage').prepend(followup);
       readFilter();
       $('monitorPage').hidden = false;
       if (!$('classQrMonitorView').hidden) await refresh();

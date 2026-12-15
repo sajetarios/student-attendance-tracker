@@ -474,7 +474,7 @@
         ],
         [
           "public/class-qr-monitor.js",
-          "06914e7022d75c7bc98983620395faef36a448da"
+          "aad49d942516c67c9807b21f347d398b2fc114f1"
         ],
         [
           "public/workspace-policy.js",
@@ -3178,7 +3178,7 @@
         ],
         [
           "public/platform-resources.js",
-          "f201e8bc27939803894e7e882a7edb8947aceeb8"
+          "01b5057c4380785c81bab01bed51429367750a1f"
         ],
         [
           "public/portal.js",
@@ -3190,7 +3190,7 @@
         ],
         [
           "resource-management.js",
-          "6361bf88a40640aa27f8530543564aebcf60516f"
+          "8d3fe29e2b365c7f0a010194c1cfd4aebca189f8"
         ],
         [
           "resource-providers.js",
@@ -3198,7 +3198,7 @@
         ],
         [
           "resource-usage.js",
-          "acf7138c33f713fa9fdb830cee0f05ee3b395637"
+          "4102be2e61af751ce4b83c566086b521733dd033"
         ],
         [
           "system-reliability.js",
