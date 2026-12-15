@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v641-offline-review";
+const CACHE = "attendigo-v642-lunch-connection";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -8,6 +8,7 @@ const OFFLINE_REQUIRED = [
   // Keep the shared offline preparation URL available alongside the current scanner.
   "/staff-lunch-checkin.js?v=6",
   "/staff-lunch-checkin.js?v=7",
+  "/staff-lunch-checkin.js?v=8",
   "/staff-precise-location.js?v=1",
   "/portal.css",
   // A saved native portal shell can still reference v20 during this update.
@@ -205,7 +206,7 @@ const SHELL = [
   "/role-controls-responsive.css?v=2",
   "/smart-attendance-overview.js?v=10",
   "/my-gate-insights.css?v=4",
-  "/staff-lunch-ui.js?v=16",
+  "/staff-lunch-ui.js?v=17",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=17",
@@ -227,8 +228,8 @@ const SHELL = [
   "/staff-ob.css?v=5",
   "/staff-ob.css?v=6",
   "/staff-ob.css?v=8",
-  "/staff-lunch.css?v=9",
-  "/staff-lunch-checkin.js?v=7",
+  "/staff-lunch.css?v=10",
+  "/staff-lunch-checkin.js?v=8",
   "/sardo-monitor.js?v=5",
   "/sardo-monitor.css?v=1",
   "/schedule-form-layout.css?v=15",

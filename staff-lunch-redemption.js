@@ -324,7 +324,11 @@ async function redeemBatch(pool, schoolId, batch) {
       }
       results.set(record.user_id, { status: 201, body: {
         eventId: record.event_id, slot: record.slot, schoolDate: record.school_date, occurredAt,
-        status: record.verification, message: record.notes
+        status: record.verification,
+        ...(record.notes ? { reviewCategory: record.details.flags.includes('SELF_SCAN_BY_PRESENTER') ? 'SELF'
+          : record.details.flags.includes('LATE_DELIVERY') ? 'LATE'
+          : record.details.flags.includes(record.details.presence) ? 'LOCATION' : 'SCHEDULE' } : {}),
+        message: record.notes
           ? 'Scan received; Independent attendance review is required. This is not yet a verified DTR entry.'
           : 'Lunch DTR verified.'
       } });

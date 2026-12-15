@@ -29,18 +29,24 @@ button{border:0;background:#194a81;color:#fff;cursor:pointer}
 button:disabled{opacity:.6;cursor:not-allowed}
 .back{color:#194a81;background:transparent;text-decoration:none;border:1px solid #b7cadf}
 small{display:block;line-height:1.5;color:#627186;margin-top:16px}
+#lunchIdentity{display:flex;align-items:center;gap:12px;margin:16px 0;font-weight:650;overflow-wrap:anywhere}
+#lunchIdentity img,#lunchInitial{width:48px;height:48px;flex:none;object-fit:cover;border-radius:50%;background:#e3f0fa;color:#133876;display:grid;place-items:center}
+#lunchEntry{color:#365378;font-weight:550}
+#lunchStatus[data-kind="review"]{background:#fff6df;color:#74430a;border-color:#eac67b}
+@media(prefers-color-scheme:dark){body{background:#101a2b;color:#ecf3ff}main{background:#19283f}#lunchEntry,small,.back,main p{color:#cedcee}button{background:#a9cbff;color:#102e54}#lunchStatus{background:#eaf2ff;color:#152b43}}
 </style>
 <script src="/offline-lease-crypto.js?v=1" defer></script>
 <script src="/offline-authorization-store.js?v=2" defer></script>
 <script src="/offline-attendance.js?v=8" defer></script>
 <script src="/staff-precise-location.js?v=1" defer></script>
-<script src="/staff-lunch-checkin.js?v=7" defer></script>
+<script src="/staff-lunch-checkin.js?v=8" defer></script>
 </head>
 <body>
 <main>
 <div class="brand"><img src="/assets/attendigo-symbol-transparent.svg?v=2" alt=""><span>Attendigo</span></div>
 <h1>Confirm lunch attendance</h1>
-<p>Use your own school staff account to confirm the time entry. Scanning alone does not record attendance.</p>
+<p id="lunchEntry">Scanning alone does not record attendance.</p>
+<div id="lunchIdentity" hidden><span id="lunchInitial" aria-hidden="true"></span><img id="lunchPhoto" alt="" hidden><span id="lunchStaff"></span></div>
 <p id="lunchName" hidden></p>
 <p id="lunchStatus" role="status" aria-live="polite">Checking QR and staff session…</p>
 <button id="lunchConfirm" type="button" disabled hidden>Confirm my attendance</button>
@@ -49,7 +55,7 @@ small{display:block;line-height:1.5;color:#627186;margin-top:16px}
 <button type="button" id="lunchCopyLink" hidden>Copy QR for my signed-in Attendigo</button>
 <textarea id="lunchTransferLink" aria-label="Lunch QR link to copy" readonly hidden style="width:100%;margin-top:12px" rows="3"></textarea>
 <a href="/portal.html?view=myGateAttendance" class="back">Back to Attendigo</a>
-<small>Short-lived rotating QR · Authenticated staff and high-accuracy GPS readings · Saved offline scans and uncertain GPS require independent attendance review. Your login password is never entered here.</small>
+<small>Use your own account. Offline scans and uncertain GPS readings require independent review.</small>
 </main>
 </body>
 </html>

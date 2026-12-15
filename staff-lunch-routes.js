@@ -243,7 +243,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    // The bearer QR token lives solely in the QR image and presenter response.
    // A fragment prevents it being sent in HTTP URLs, proxies and referrers.
    const scanUrl=classQrOrigin(process.env.PUBLIC_BASE_URL,process.env.NODE_ENV)+'/staff-lunch-checkin.html#'+
-     new URLSearchParams({id,token:challenge.token}).toString();
+     new URLSearchParams({id,token:challenge.token,slot}).toString();
    const qrImage=await QRCode.toDataURL(scanUrl,{
      width:360,margin:2,errorCorrectionLevel:'M',
      // Adjacent QR rows usually repeat. Use PNG Up instead of testing all five filters.

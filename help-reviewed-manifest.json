@@ -1936,7 +1936,7 @@
         ],
         [
           "public/staff-lunch-ui.js",
-          "1d6895e9d3893b6a8723418f9e3317e45ce490c3"
+          "f8c11a36c8d960717ae4db973616c19803eff99f"
         ],
         [
           "public/workspace-policy.js",
@@ -1952,7 +1952,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "72cd430e5c326a7ddce7426c1d49d4342f62ca58"
+          "5d6212a8c32830ff05ffa33e02cdb3209b453c84"
         ]
       ],
       [
@@ -2050,7 +2050,7 @@
         ],
         [
           "public/staff-lunch-ui.js",
-          "1d6895e9d3893b6a8723418f9e3317e45ce490c3"
+          "f8c11a36c8d960717ae4db973616c19803eff99f"
         ],
         [
           "public/workspace-policy.js",
@@ -2066,7 +2066,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "72cd430e5c326a7ddce7426c1d49d4342f62ca58"
+          "5d6212a8c32830ff05ffa33e02cdb3209b453c84"
         ]
       ],
       [
@@ -6065,15 +6065,15 @@
         ],
         [
           "public/staff-lunch-checkin.html",
-          "4e7fc40096fba884b9a23f1d255b7fdacddba63a"
+          "ebc2d069227398bace5f917dad56206906bb65a5"
         ],
         [
           "public/staff-lunch-checkin.js",
-          "59708192f440aae8825feb59e2cff5a4486e5dc3"
+          "e3d703536bfefa298c1454981a2e3ad1e192e7a6"
         ],
         [
           "public/staff-lunch-ui.js",
-          "1d6895e9d3893b6a8723418f9e3317e45ce490c3"
+          "f8c11a36c8d960717ae4db973616c19803eff99f"
         ],
         [
           "public/workspace-policy.js",
@@ -6089,11 +6089,11 @@
         ],
         [
           "staff-lunch-redemption.js",
-          "76fdf9066e6d30291bd80cbb709d7a4fa2c1bd8c"
+          "83243ccc838bb187e00f3dd37a62133a366020db"
         ],
         [
           "staff-lunch-routes.js",
-          "72cd430e5c326a7ddce7426c1d49d4342f62ca58"
+          "5d6212a8c32830ff05ffa33e02cdb3209b453c84"
         ]
       ],
       [
