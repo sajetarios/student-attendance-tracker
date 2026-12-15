@@ -26,7 +26,7 @@ window.attendigoStaffIdentity.then(user => {
      host.replaceChildren(card);
 
      const script = document.createElement('script');
-     script.src = '/platform-resources.js?v=4-640';
+     script.src = '/platform-resources.js?v=5-645';
      const timeout = setTimeout(finish, 15000);
      function finish() {
        clearTimeout(timeout);

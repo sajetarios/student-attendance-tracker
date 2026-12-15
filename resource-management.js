@@ -1,11 +1,18 @@
 'use strict';
 const {singleFlight}=require('./db-connection-reliability');
 const fields=['budget','dbCost','webCost','r2Cost','dbLimit','webLimit','r2Limit'];
-const empty=Object.fromEntries(fields.map(key=>[key,null]));
+const {readUsage}=require('./resource-usage');
+const {exchange,cacheSavings,bandwidth}=require('./resource-providers');
+const defaults={budget:1500,dbCost:0,webCost:0,r2Cost:0,dbLimit:0.5,webLimit:512,r2Limit:10,
+ bandwidthLimit:5,transferLimit:5,dayLimit:150,bandwidthRate:0.15,transferRate:0,r2Rate:0.015,fx:null};
+const extended=Object.keys(defaults);
 function valid(settings){
- return settings && Object.keys(settings).length===fields.length && fields.every(key=>{
+ if(!settings||Array.isArray(settings)||typeof settings!=='object')return false;
+ const keys=Object.keys(settings).length===fields.length?fields:extended;
+ return Object.keys(settings).length===keys.length&&keys.every(key=>{
   const v=settings[key];
-  return v===null || (Number.isFinite(v)&&v<=1e9&&(key.endsWith('Cost')?v>=0:v>0));
+  return Object.hasOwn(settings,key)&&(v===null||(Number.isFinite(v)&&v<=1e9&&
+   (key.endsWith('Cost')||key.endsWith('Rate')?v>=0:v>0)));
  });
 }
 async function storage(env=process.env,request=fetch){
@@ -40,7 +47,7 @@ function cached(read,ttl){
  const run=singleFlight(async()=>{value=await read();until=Date.now()+ttl;return value;});
  return ()=>Date.now()<until?Promise.resolve(value):run();
 }
-const schoolSql=`SELECT s.school_name AS name,coalesce(l.n,0)::int AS learners,
+const schoolSql=`SELECT s.school_id,s.school_name AS name,coalesce(l.n,0)::int AS learners,
  CASE WHEN ss.status='ACTIVE' AND ss.starts_at<=now() AND (ss.ends_at IS NULL OR ss.ends_at>now())
  THEN p.monthly_price_php::float8 END AS price
  FROM schools s LEFT JOIN school_subscriptions ss USING(school_id)
@@ -50,6 +57,9 @@ const schoolSql=`SELECT s.school_name AS name,coalesce(l.n,0)::int AS learners,
 function registerResources(app,pool,{authenticatePlatform,requirePlatformAdmin}){
  const guard=[authenticatePlatform,requirePlatformAdmin];
  const cloud=cached(()=>storage(),300000);
+ const fx=cached(()=>process.env.RENDER==='true'?exchange():Promise.resolve(null),6*3600000);
+ const edge=cached(()=>cacheSavings(),900000);
+ const render=cached(()=>bandwidth(),900000);
  const schools=cached(async()=>(await pool.query(schoolSql)).rows,60000);
  const database=cached(async()=>({gb:(await pool.query('SELECT pg_database_size(current_database())::float8 / 1e9 AS gb')).rows[0].gb,at:new Date()}),60000);
  const url='/api/platform/resources';
@@ -58,8 +68,20 @@ function registerResources(app,pool,{authenticatePlatform,requirePlatformAdmin})
   try{
    const connections={busy:pool.totalCount-pool.idleCount,limit:pool.options.max,waiting:pool.waitingCount};
    const latest=(await pool.query('SELECT settings,revision,changed_at FROM platform_resource_budgets ORDER BY revision DESC LIMIT 1')).rows[0];
-   const [db,r2,rows]=await Promise.all([database().catch(()=>null),cloud(),req.query.summary==='1'?null:schools()]);
-   res.json({...(latest||{revision:0,settings:empty}),db,r2,schools:rows,connections,
+   const full=req.query.summary!=='1';
+   const [db,r2,rows,exchangeRate,cache,traffic]=await Promise.all([
+    database().catch(()=>null),cloud(),full?schools():null,fx(),full?edge():null,
+    render().then(points=>readUsage(pool,full,points)).catch(()=>null)
+   ]);
+   const settings={...defaults,...latest?.settings};
+   // A legacy budget-only revision has no prices to carry over. Preview the free-tier
+   // assumptions without writing a revision or replacing any saved price.
+   const starter=!latest||(!Object.hasOwn(latest.settings,'bandwidthLimit')&&
+    ['dbCost','webCost','r2Cost'].every(k=>latest.settings[k]==null));
+   if(starter)for(const key of fields)if(key!=='budget'&&settings[key]==null)settings[key]=defaults[key];
+   res.json({revision:latest?.revision||0,changed_at:latest?.changed_at,starter,settings,db,r2,connections,
+    exchangeRate,cache,usage:traffic?.usage??null,history:full?traffic?.history.slice(-192):null,
+    schools:rows?.map(({school_id,...school})=>({...school,bytes:traffic?traffic.bySchool[school_id]||0:null}))??null,
     web:{mb:process.memoryUsage().rss/1048576,host:process.env.RENDER==='true'?'Render':'App'},
     provider:process.env.ATTENDIGO_PRIMARY_DATABASE==='supabase'?'Supabase':'PostgreSQL',at:new Date()});
   }catch{res.status(503).json({error:'Resource measurements unavailable.'});}
@@ -71,11 +93,12 @@ function registerResources(app,pool,{authenticatePlatform,requirePlatformAdmin})
    return res.status(400).json({error:'Check the budget and allowances.'});
   try{
    const result=await pool.query(`INSERT INTO platform_resource_budgets(revision,settings,changed_by)
-    SELECT $1::integer+1,$2::jsonb,$3 WHERE $1=COALESCE((SELECT MAX(revision) FROM platform_resource_budgets),0)
+    SELECT $1::integer+1,COALESCE((SELECT settings FROM platform_resource_budgets
+      WHERE revision=$1),'{}'::jsonb) || $2::jsonb,$3 WHERE $1=COALESCE((SELECT MAX(revision) FROM platform_resource_budgets),0)
     ON CONFLICT DO NOTHING RETURNING revision`,[revision,JSON.stringify(settings),req.auth.userId]);
    if(!result.rowCount)return res.status(409).json({error:'Another administrator saved changes. Reload before editing.'});
    res.json(result.rows[0]);
   }catch{res.status(503).json({error:'Save unconfirmed. Reload and check the saved values.'});}
  });
 }
-module.exports={registerResources,storage,valid};
+module.exports={registerResources,storage,valid,defaults};

@@ -679,6 +679,8 @@ async function main() {
       await platformPage.locator('#platformReliability_status').waitFor({state:'visible'});
       await platformPage.locator('.ah-tour-ring').waitFor({state:'visible'});
       await coach.getByRole('button', { name:'Exit on-screen guide' }).click();
+      await platformPage.locator('#attendigoHelpClose').click();
+      await platformPage.locator('#attendigoHelpPanel').waitFor({ state: 'hidden' });
       // Exercise the real role, page shell and resource API at phone width.
       // A working diagnostics graph alone used to pass with no cost panel.
       const originalSize = platformPage.viewportSize();
@@ -687,6 +689,15 @@ async function main() {
       await costs.locator('#meters .tile').first().waitFor({state:'visible'});
       assert.equal(await costs.count(), 1);
       assert.equal(await costs.locator('#meters .tile').count(), 4);
+      assert.equal(await costs.locator('#webPlot button').count(), 24);
+      await costs.locator('[data-days="7"]').click();
+      assert.equal(await costs.locator('#dbPlot button').count(), 7);
+      await costs.locator('#configure').click();
+      await costs.locator('#budget').fill('1700');
+      assert.match(await costs.locator('#period').innerText(), /Unsaved preview/);
+      await costs.locator('#reset').click();
+      assert.doesNotMatch(await costs.locator('#period').innerText(), /Unsaved preview/);
+      await costs.locator('#edit > summary').click();
       assert.equal(await costs.evaluate(host => {
         const hero = document.getElementById('platformReliabilityRefresh');
         const box = host.getBoundingClientRect();
