@@ -58,7 +58,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
   const loginStyles = ['attendigo-login-refinement.css', 'attendigo-login-motion.css']
     .map(name => assertCachedAsset(login, worker, name));
   const scanShell = ['/class-qr-checkin.html', '/staff-lunch-checkin.html',
-    '/staff-lunch-checkin.js?v=7', '/staff-precise-location.js?v=1', '/portal.css', '/assets/attendigo-symbol-transparent.svg?v=2'];
+    '/staff-lunch-checkin.js?v=7', '/staff-lunch-checkin.js?v=8', '/staff-precise-location.js?v=1', '/portal.css', '/assets/attendigo-symbol-transparent.svg?v=2'];
   const staffPortal = fs.readFileSync(path.join(publicDir, 'portal.html'), 'utf8');
   nativeShell.push(assertCachedAsset(staffPortal, worker, 'attendigo-sidebar-adaptive.css', {minimumVersion:21}));
   // Keep previous URLs ready for cached portal shells during update.

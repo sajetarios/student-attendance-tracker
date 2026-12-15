@@ -22,7 +22,7 @@
     const input=$('staffLunchScannerLink'),paste=$('staffLunchScannerContinue'),status=$('staffLunchScannerStatus');
     let camera=null,startTask=null,stopTask=null,sequence=0,accepting=false;
     const say=(text,error=false)=>{status.textContent=text;status.classList.toggle('is-error',error);};
-    const offline=()=>navigator.onLine===false||(window.AttendigoConnectivity?.isOnline&&window.AttendigoConnectivity.isOnline()===false);
+    const offline=()=>navigator.onLine===false;
     function offlineNotice(){
       say('Offline scanning needs current prepared staff access on this device. Open Attendigo online to prepare it, or ask the Gatekeeper to capture your badge for review.',true);
     }
@@ -43,7 +43,7 @@
         const fragment=new URLSearchParams(url.hash.slice(1));
         const id=String(fragment.get('id')||''),token=String(fragment.get('token')||'');
         if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)||!/^[a-zA-Z0-9_-]{43}$/.test(token))return null;
-        return '/staff-lunch-checkin.html#'+new URLSearchParams({id,token}).toString();
+        return '/staff-lunch-checkin.html#'+new URLSearchParams({id,token,...(['AM_OUT','PM_IN'].includes(fragment.get('slot'))?{slot:fragment.get('slot')}:{})}).toString();
       }catch{return null;}
     }
     async function stopCamera(){
@@ -142,7 +142,29 @@
     let eligibleTeachers=[];
     let assigned=false,expiryMonotonicDeadline=0,rotationMonotonicDeadline=0,busy=false;
     let generation=0,retryAt=0;
-    const disconnected=()=>navigator.onLine===false||window.AttendigoConnectivity?.isOnline?.()===false;
+    let enterOffline;
+    let unreachable=false,checking=false,probeAfter=0;
+    const disconnected=()=>navigator.onLine===false||unreachable;
+    const network=$('lunchNetwork'),gps=$('lunchGps'),clock=$('lunchClock');
+    function indicate(label,located=false){
+      if(admin)return;
+      if(network)network.textContent=label;
+      if(gps)gps.textContent=located?'GPS verified':'GPS required';
+    }
+    function countdown(){
+      if(!clock)return;
+      clock.hidden=!rotationMonotonicDeadline;
+      if(clock.hidden)return;
+      const seconds=Math.max(0,Math.ceil((Math.min(rotationMonotonicDeadline,expiryMonotonicDeadline)-performance.now())/1000));
+      clock.textContent=seconds+'s';
+      clock.setAttribute('aria-label','QR refresh in '+seconds+' seconds');
+      clock.style.setProperty('--remaining',Math.min(360,seconds*12)+'deg');
+    }
+    async function presenterInfo(){
+      const options=typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(8000)}:{};
+      return request('/api/staff-attendance/lunch/presenter?'+new URLSearchParams({slot:slot.value}).toString(),options);
+    }
+    const outage=error=>error instanceof TypeError||error.name==='TimeoutError'||error.status>=500;
     const snapshots=window.AttendigoOfflineSnapshots;
     let persisted=false,eventsDate='',saving=null;
     const entries=['AM_OUT','PM_IN'];
@@ -275,7 +297,8 @@
       status.classList.toggle('is-error',failed);
     }
     function clearQr(){
-      expiryMonotonicDeadline=0;rotationMonotonicDeadline=0;
+      expiryMonotonicDeadline=0;rotationMonotonicDeadline=0;countdown();
+      if(gps&&!admin)gps.textContent='GPS required';
       if(output){output.removeAttribute('src');output.hidden=true;}
       if(expiry)expiry.textContent='';
     }
@@ -288,7 +311,7 @@
       if(departmentSelect)departmentSelect.disabled=value;
       if(activeList)activeList.querySelectorAll('button').forEach(button=>{button.disabled=value;});
     }
-    async function refresh() {
+    async function refresh(switched=false) {
       if(busy)return;
       const current=++generation;
       clearQr();
@@ -304,15 +327,15 @@
           setBusy(false);
           const other=entries.find(entry=>ctx?.active[entry]);
           const unavailable=other?'Choose '+slotLabel(other)+' to generate an offline QR.':offlineText;
+          indicate('Offline · review only');
           setStatus(assigned?'Offline · GPS required. Staff scans will need independent review.':unavailable,!assigned);
           return;
         }
-        setStatus('Checking presenter assignment…');
+        indicate('Checking connection…');setStatus('Checking presenter assignment…');
       }
       if(day)day.textContent=dateNow();
       try {
-        const info=await request('/api/staff-attendance/lunch/presenter?'+
-          new URLSearchParams({slot:slot.value}).toString());
+        const info=await presenterInfo();
         if(current!==generation)return;
         assigned=!!info.assigned;
         if(admin) {
@@ -356,6 +379,12 @@
           setStatus(presenters.length+' active presenter(s) for '+slotLabel(slot.value)+'. Select additional teachers to authorize.');
           revoked.disabled=true;
         }else{
+          indicate('Online');
+          if(!switched&&!selectedByTeacher&&info.windows){
+            const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
+            const open=entries.filter(key=>info.windows[key]?.start<=time&&time<=info.windows[key]?.end);
+            if(open.length===1&&open[0]!==slot.value){slot.value=open[0];return refresh(true);}
+          }
           assigned=info.enabled!==false&&!!info.isCurrentPresenter;
           setStatus(info.enabled===false?'Lunch QR is disabled in your department. Use supervised Gatekeeper scanning.':assigned
             ? 'You are assigned to present the '+slotLabel(slot.value)+' QR today.'
@@ -364,7 +393,9 @@
               : 'No presenter assigned. Ask your Department Head.');
           action.disabled=!assigned;
         }
-      }catch(error){if(current!==generation)return;assigned=false;action.disabled=true;if(revoked)revoked.disabled=true;setStatus(explain(error),true);}
+      }catch(error){if(current!==generation)return;
+        if(!admin&&outage(error)){enterOffline();return;}
+        indicate('Access unavailable');assigned=false;action.disabled=true;if(revoked)revoked.disabled=true;setStatus(explain(error),true);}
     }
     slot.addEventListener('change',()=>{
       if(!admin&&entries.includes(slot.value)){
@@ -499,7 +530,12 @@
             const queued=pending.has(ownId(entry));
             saved||=queued;
             button.disabled=selfBusy||!ctx.active[entry]||queued||knownEvents.some(e=>e.slot===entry);
-            if(queued)button.textContent=slotLabel(entry)+' · Saved for review';
+            if(queued){button.textContent=slotLabel(entry)+' · Saved for review';if(button.dataset)button.dataset.result='review';}
+            else if(knownEvents.some(e=>e.slot===entry)){
+              const savedStatus=knownEvents.find(e=>e.slot===entry).status;
+              if(button.dataset)button.dataset.result=savedStatus==='VERIFIED'?'recorded':savedStatus?'review':'';
+              button.textContent=slotLabel(entry)+(savedStatus==='VERIFIED'?' · Recorded':savedStatus?' · Pending Review':' · Check status online');
+            }else{if(button.dataset)delete button.dataset.result;button.textContent=entry==='AM_OUT'?'Record My Lunch Out':'Record My Lunch In';}
           }
           selfMessage(saved?'Saved on this device. Reconnect to sync for independent review.':'Offline punches are saved for independent review. Your DTR is not confirmed.');
           return;
@@ -519,12 +555,13 @@
             const found=events.find(e=>e.slot===entry);
             const queued=pass&&pending.has(ownId(entry));
             button.disabled=selfBusy||!granted.has(entry)||!!found||!!queued;
+            if(button.dataset)button.dataset.result=found?.status==='VERIFIED'?'recorded':found||queued?'review':'';
             if(queued&&!found){button.textContent=slotLabel(entry)+' · Check Sync Center';continue;}
             button.textContent=found?
               (entry==='AM_OUT'?'Lunch Out':'Lunch In')+' · '+(found.status==='VERIFIED'?'Recorded':'Pending Review'):
               (entry==='AM_OUT'?'Record My Lunch Out':'Record My Lunch In');
           }
-          selfMessage('Only authorized presenter slots can be recorded. Times are assigned by the server.');
+          selfMessage(events.some(e=>e.status==='PENDING_VERIFICATION')?'Pending review · Your Department Head must check the entry before it counts toward your DTR.':'Only verified entries count toward your DTR.');
         }catch(error){
           if(version!==selfVersion)return;
           disableSelf();
@@ -544,27 +581,44 @@
             const position=await window.attendigoPreciseLocation.collectPreciseLocation({
               onProgress:quality=>selfMessage('GPS accuracy: about '+quality.accuracyMeters+' m…')
             });
-            if(offlineTap){await saveOwn(entry,position);return;}
+            if(offlineTap&&disconnected()){await saveOwn(entry,position);return;}
             const saved=await request('/api/staff-attendance/lunch/self',{
               method:'POST',body:JSON.stringify({slot:entry,location:position})
             });
-            if(saved.status!=='VERIFIED')throw Error('Attendance is not verified. Please contact your Department Head.');
+            if(saved.status!=='VERIFIED'||saved.slot!==entry)throw Error('Attendance is not verified. Please contact your Department Head.');
             selfMessage(slotLabel(entry)+' recorded successfully in your official DTR.');
            }catch(error){failure=error.message;}
           finally{selfBusy=false;await refreshSelf();if(failure)selfMessage(failure,true);}
         });
       }
+      enterOffline=()=>{
+        unreachable=true;probeAfter=performance.now()+15000;
+        updateConnection();
+      };
+      async function reconnect(){
+        if(!unreachable||navigator.onLine===false||checking||busy||selfBusy)return;
+        checking=true;
+        const current=generation;
+        try{
+          const info=await presenterInfo();
+          if(typeof info.isCurrentPresenter!=='boolean')return;
+        }catch(error){if(outage(error))return;}
+        finally{checking=false;probeAfter=performance.now()+15000;}
+        if(current!==generation||navigator.onLine===false||busy||selfBusy)return;
+        unreachable=false;
+        updateConnection();
+      }
       let wasOffline=disconnected();
       function updateConnection(){
         const next=disconnected();
-        if(next===wasOffline)return;
+        if(next===wasOffline){if(next&&navigator.onLine!==false)void reconnect();return;}
         wasOffline=next;
         ++generation;
         retryAt=0;
         assigned=false;
         clearQr();
         setBusy(false);
-        if(next)setStatus('Checking saved Lunch QR access…');
+        if(next){indicate('Offline · review only');setStatus('Checking saved Lunch QR access…');}
         else lastAttempt=0;
         if(next&&!pass){void bootPresenter();return;}
         void prepare();void refresh();
@@ -611,7 +665,7 @@
           if(disconnected()){
             const {code,ms}=await offlineCode(slot.value,position);
             if(current!==generation)return;
-            const url=location.origin+'/staff-lunch-checkin.html#'+new URLSearchParams({id:code.id,token:code.token});
+            const url=location.origin+'/staff-lunch-checkin.html#'+new URLSearchParams({id:code.id,token:code.token,slot:slot.value});
             const canvas=document.createElement('canvas');
             if(!window.AttendigoOfflineQrRender.renderToCanvas(canvas,url,{size:360,margin:4}).rendered)
               throw Error('Unable to render QR on this device.');
@@ -619,6 +673,7 @@
             const now=performance.now();
             expiryMonotonicDeadline=now+Math.min(60000-ms%30000,code.until-ms);
             rotationMonotonicDeadline=now+30000-ms%30000;
+            indicate('Offline · review only',true);countdown();
             setStatus('Offline · '+slotLabel(slot.value)+' QR ready. All scans require independent review.');
             if(expiry)expiry.textContent='Refreshes every 30 seconds. Staff should use their prepared Attendigo scanner.';
             return;
@@ -640,10 +695,12 @@
           expiryMonotonicDeadline=started+Math.max(0,Math.min(60000,Number(result.remainingMs)));
           rotationMonotonicDeadline=performance.now()+30000;
           if(selfUnavailable&&!selfBusy)void refreshSelf();
+          indicate('Online',true);countdown();
           setStatus('Location verified — '+slotLabel(slot.value)+' QR ready. Staff scan with their own signed-in phone.');
           if(expiry)expiry.textContent='Changes every 30 seconds. Previous QR remains valid briefly for slow connections.';
         }catch(error){
           if(current!==generation)return;
+          if(!disconnected()&&outage(error)){enterOffline();return;}
           if(error.status===429&&!retried&&position&&!disconnected()){
             retryAt=performance.now()+21000;
             setStatus('QR rotation is already in progress. Retrying in 21 seconds…');
@@ -668,6 +725,8 @@
         }
         const view=$('teacherLunchQrView');
         const visible=!document.hidden&&view&&!view.hidden;
+        if(visible&&unreachable&&now>=probeAfter)void reconnect();
+        if(visible)countdown();
         if(!visible||!assigned||busy)return;
         if(retryAt){
           if(now>=retryAt){retryAt=0;void issue(true);}

@@ -143,3 +143,15 @@
 .staff-lunch-scanner-paste input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--border-color,#cbd5e1);border-radius:8px;background:var(--input-bg,var(--surface-color,#fff));color:inherit;font:inherit}
 .staff-lunch-scanner-paste button{margin-top:8px;min-height:44px}
 #staffLunchScannerPanel[hidden]{display:none!important}
+
+#staffLunchPresenterCard .lunch-live{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.9rem 0 .25rem}
+.lunch-live span{font-size:.8rem;font-weight:650;border-radius:2rem;padding:.35rem .7rem;background:color-mix(in srgb,currentColor 7%,transparent)}
+#lunchClock:not([hidden]){display:grid;place-items:center;margin-inline-start:auto;width:44px;height:44px;padding:0;box-sizing:border-box;border-radius:50%;background:radial-gradient(closest-side,var(--surface-color,#fff) 79%,transparent 82%),conic-gradient(#11aa91 var(--remaining),#8193ab33 0);color:var(--text-color,#193864);font-variant-numeric:tabular-nums}
+#staffLunchPresenterCard .staff-lunch-qr{width:min(100%,340px,44dvh);max-width:100%;box-sizing:border-box;margin:.6rem auto;box-shadow:0 5px 20px #19386412}
+#staffLunchPresenterCard .section-card{margin-top:1rem;padding:1rem;border-radius:18px;border:1px solid var(--border-color,#8899bb45)}
+#staffLunchPresenterCard h4{margin:0 0 .35rem}
+#staffLunchPresenterCard button[data-result]:disabled:not([data-result=""]){opacity:1;border:0;box-shadow:none;font-weight:650;background:#dcf7eb;color:#13583e}
+#staffLunchPresenterCard button[data-result="review"]:disabled{background:#fff1cc!important;color:#794500!important}
+#staffLunchPresenterCard .staff-lunch-controls{gap:.75rem}
+#staffLunchPresenterCard :is(button,select){min-height:44px}
+#staffLunchPresenterCard #staffLunchSelfStatus{margin:.65rem 0 0}

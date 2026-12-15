@@ -7,6 +7,24 @@
   // authority for the staff account; no browser profile or local stamp can log in.
   history.replaceState(null,'',location.pathname);
   const hybrid=challengeId[14]==='8';
+  // An optional fragment label is a preview only. Redemption uses the server's slot.
+  const label=value=>value==='AM_OUT'?'Lunch Out':value==='PM_IN'?'Lunch In':'';
+  const hint=p=>label(p.get('slot'))?{slot:p.get('slot')}:{};
+  const entry=$('lunchEntry'),identity=$('lunchIdentity');
+  function resetIdentity(){
+    if(identity)identity.hidden=true;
+    $('lunchName').hidden=true;
+  }
+  function showIdentity(me){
+    if(!identity)return;
+    const name=me.displayName||me.username||'School staff';
+    const photo=$('lunchPhoto'),initial=$('lunchInitial');
+    initial.hidden=false;initial.textContent=name.trim().charAt(0).toUpperCase();
+    $('lunchStaff').textContent='Signed in: '+name;
+    photo.hidden=true;identity.hidden=false;
+    photo.onload=()=>{if(!identity.hidden&&knownUser===me){photo.hidden=false;initial.hidden=true;}};
+    photo.src='/api/photos/me';
+  }
   const valid=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(challengeId) &&
               /^[a-zA-Z0-9_-]{43}$/.test(token);
   const status=$('lunchStatus'),confirm=$('lunchConfirm'),retry=$('lunchRetry');
@@ -18,7 +36,8 @@
   function message(text,kind){
     if(superseded)return;
     status.textContent=text;
-    status.dataset.kind=kind||'info';
+    status.dataset.review=String(kind==='review');
+    status.dataset.kind=kind==='review'?'info':kind||'info';
   }
   // Phone camera apps may reuse this tab and change only its fragment. Retire
   // this in-memory QR before opening the new one so an old async response cannot
@@ -31,11 +50,11 @@
     for(const controller of activeRequests)controller.abort();
     confirm.hidden=true;confirm.disabled=true;retry.hidden=true;login.hidden=true;
     if(copy)copy.hidden=true;
-    $('lunchName').hidden=true;
+    resetIdentity();
     const transfer=$('lunchTransferLink');if(transfer){transfer.value='';transfer.hidden=true;}
     if(nextValid){
       status.textContent='Opening the new Lunch QR…';status.dataset.kind='info';
-      history.replaceState(null,'',location.pathname+'#'+new URLSearchParams({id,token:nextToken}).toString());
+      history.replaceState(null,'',location.pathname+'#'+new URLSearchParams({id,token:nextToken,...hint(next)}).toString());
       location.reload();
     }else{
       history.replaceState(null,'',location.pathname);
@@ -46,7 +65,8 @@
     message('This lunch QR link no longer contains an active scan. Open a fresh QR from the authorized presenter. Your staff login may still be active.','error');
     return;
   }
-  const scanPath='/staff-lunch-checkin.html#'+new URLSearchParams({id:challengeId,token}).toString();
+  if(entry&&label(params.get('slot')))entry.textContent=label(params.get('slot'))+' · QR preview. Confirm with your own account.';
+  const scanPath='/staff-lunch-checkin.html#'+new URLSearchParams({id:challengeId,token,...hint(params)}).toString();
   const loginFragment=new URLSearchParams({lunchId:challengeId,lunchToken:token}).toString();
   login.href='/portal-login.html#'+loginFragment;
   copy?.addEventListener('click',async()=>{
@@ -94,7 +114,7 @@
   }
   async function unavailable(){
     if(superseded)return;
-    verified=false;offlineClaims=null;confirm.disabled=true;confirm.hidden=true;login.hidden=true;retry.hidden=false;
+    resetIdentity();verified=false;offlineClaims=null;confirm.disabled=true;confirm.hidden=true;login.hidden=true;retry.hidden=false;
     message(navigator.onLine===false
       ? 'You are offline. Checking whether this device is prepared to save your scan for review…'
       : 'Session verification unavailable. Checking your prepared offline access; your account has not been signed out…','error');
@@ -172,6 +192,7 @@
   async function verifySession({manual=false}={}){
     if(superseded||verifying||submitting||scanDenied||(completed&&!queuedOffline))return;
     if(navigator.onLine===false){verifying=true;try{if(!completed)await unavailable();}finally{verifying=false;}return;}
+    resetIdentity();
     verifying=true;verified=false;offlineClaims=null;confirm.disabled=true;confirm.hidden=true;login.hidden=true;retry.hidden=true;
     $('lunchName').hidden=true;if(copy)copy.hidden=true;
     message('Checking your signed-in staff account…');
@@ -217,13 +238,15 @@
       void synchronizeSavedScan();
       $('lunchName').textContent='Signed in: '+(me.displayName||me.username||'School staff');
       $('lunchName').hidden=false;
+      showIdentity(me);
+      if(identity)$('lunchName').hidden=true;
       confirm.hidden=false;confirm.disabled=false;
       if(hybrid){
         confirm.textContent='Save for independent review';
-        message('This presenter is offline. Use your prepared staff device. Your DTR requires independent review.');
+        message('Connected · This QR was generated offline. Save it for independent review on a prepared device, or scan a fresh online QR for immediate checks.','review');
         return;
       }
-      message('Confirm your own lunch attendance. The server will check the QR, department and location before confirming the entry.');
+      message('Connected · Confirm to check the QR, your department and GPS location.');
     }catch{
       if(superseded)return;
       if(!completed)await unavailable();
@@ -255,7 +278,7 @@
     if(superseded||submitting||completed||scanDenied||(!verified&&!offlineClaims))return;
     submitting=true;confirm.disabled=true;retry.hidden=true;
     message('Collecting fresh GPS readings, then checking your department location…');
-    let recheckSession=false,triedOffline=false;
+    let recheckSession=false,triedOffline=false,missingClock=false;
     let capturedAtDevice=pendingCapture?.capturedAtDevice||new Date().toISOString();
     let position=pendingCapture?.location??null;
     try{
@@ -263,22 +286,26 @@
         const captureClaims=await preparedClaims();
         if(captureClaims&&window.AttendigoOfflineAuthorizationStore.captureTimestamp){
           const timestamp=await window.AttendigoOfflineAuthorizationStore.captureTimestamp(captureClaims.role);
-          if(!timestamp){triedOffline=true;throw Error('Prepared capture time is unavailable.');}
-          capturedAtDevice=timestamp;
+          missingClock=!timestamp;
+          if(timestamp)capturedAtDevice=timestamp;
         }
       }
       if(!pendingCapture)position=await currentPosition();
       if(superseded)return;
       if(hybrid||offlineClaims||navigator.onLine===false||pendingCapture){
-        triedOffline=true;await saveOfflineCapture(capturedAtDevice,position);return;
+        triedOffline=true;
+        if(missingClock)throw Error('Prepared capture time is unavailable.');
+        await saveOfflineCapture(capturedAtDevice,position);return;
       }
+      message('Checking your QR, location and attendance with Attendigo…');
       const {response,body}=await request('/api/staff-attendance/lunch/redeem',{
         method:'POST',credentials:'same-origin',cache:'no-store',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({challengeId,token,location:position})
       });
       if(superseded)return;
-      if(response.status===401){verified=false;await denySession();recheckSession=true;return;}
+      if(entry)entry.textContent=label(body?.slot)||'Lunch attendance';
+      if(response.status===401){resetIdentity();verified=false;await denySession();recheckSession=true;return;}
       if(response.status===409 && body?.alreadyRecorded===true){
         message('Your lunch DTR entry is already recorded. No duplicate entry was created.','success');
         completed=true;
@@ -292,18 +319,19 @@
         scanDenied=true;offlineClaims=null;
         message((body?.error||'This QR could not be confirmed.')+' Ask for a current QR or use supervised Gatekeeper scanning.','error');
         confirm.hidden=true;return;
-      }else if(body?.status==='VERIFIED'){
+      }else if(body?.status==='VERIFIED'&&label(body.slot)){
         message((body.slot==='AM_OUT'?'Lunch Time-Out':'Lunch Return')+
           ' verified. Your official DTR entry was recorded.','success');
         completed=true;
       }else if(body?.status==='PENDING_VERIFICATION'){
-        message('Scan received for independent attendance review. It is not yet a verified DTR entry. You may also use supervised Gatekeeper scanning.');
+        const reasons={SELF:'The presenter scanned their own QR.',LATE:'The scan arrived after the QR expired.',LOCATION:'GPS could not confirm your department location.',SCHEDULE:'Your schedule or existing attendance needs a check.'};
+        message('Scan received for independent attendance review. '+(reasons[body.reviewCategory]||'Please contact your Department Head.')+' It is not yet a verified DTR entry.','review');
         completed=true;
       }else{throw Error('confirmation unavailable');}
       if(completed){confirm.hidden=true;retry.hidden=true;if(copy)copy.hidden=true;}
     }catch{
       if(superseded)return;
-      if(!triedOffline)try{await saveOfflineCapture(capturedAtDevice,position);return;}catch{}
+      if(!triedOffline&&!missingClock)try{await saveOfflineCapture(capturedAtDevice,position);return;}catch{}
       if(triedOffline){
         message('This scan could not be saved on your device. Keep this page open and retry. If device storage or prepared staff access is unavailable, ask the Gatekeeper to capture your badge. Nothing has been confirmed.','error');
         confirm.disabled=false;return;
