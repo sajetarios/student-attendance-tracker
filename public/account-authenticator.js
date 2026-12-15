@@ -6,13 +6,33 @@
   const status = el('mfaStatus');
   let prefix, pending;
 
+  function showStatus(message, error = false) {
+    status.toggleAttribute('data-error', error);
+    status.textContent = message;
+  }
+
+  function useAccountTheme(user) {
+    try {
+      const key = 'attendance-dashboard-appearance:' + (user.schoolId || 'platform') + ':' + user.userId;
+      const choice = user.role === 'PRINCIPAL'
+        ? localStorage.getItem('attendigo.principal.theme')
+        : localStorage.getItem(key);
+      document.documentElement.dataset.theme = ['light', 'dark', 'system'].includes(choice) ? choice : 'light';
+    } catch {}
+  }
+
   async function request(url, body) {
     const response = await fetch(url, {
       cache:'no-store', credentials:'same-origin',
       ...(body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
     });
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error || 'Account security is unavailable.');
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) {
+      const message = url === '/api/auth/me' && response.status === 401
+        ? 'Sign in to manage your authenticator.'
+        : data?.error || 'Account security is unavailable. Check your connection and try again.';
+      throw Error(message);
+    }
     return data;
   }
 
@@ -28,20 +48,24 @@
   async function load() {
     const {user} = await request('/api/auth/me');
     if (!['SUPER_ADMIN','SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD'].includes(user?.role)) {
-      status.textContent = 'Two-step sign-in setup is reserved for privileged accounts.';
+      showStatus('Two-step sign-in setup is reserved for eligible staff and administrator accounts.');
       return;
     }
+    useAccountTheme(user);
     el('mfaBack').href = user.role === 'PRINCIPAL' ? '/principal.html' : '/portal.html';
     el('mfaBack').textContent = 'Back to workspace';
     prefix = '/api/auth/' + (user.role === 'SUPER_ADMIN' ? 'platform' : 'school') + '/mfa';
+    if (user.role === 'SUPER_ADMIN') el('mfaSignIn').href = '/portal-login.html?mode=platform';
     const result = await request(prefix);
     if (!result.available) {
-      status.textContent = 'Authenticator setup is unavailable. Contact your AttendiGo operator.';
+      showStatus('Authenticator setup is unavailable. Contact your Attendigo operator.', true);
       return;
     }
-    status.textContent = result.enrolled
-      ? `Two-step sign-in is active. Unused recovery codes: ${result.recoveryCodesRemaining}. Sign in again before replacing your authenticator.`
-      : 'Two-step sign-in is available for your account.';
+    showStatus(result.enrolled
+      ? `Two-step sign-in is active. Unused recovery codes: ${result.recoveryCodesRemaining}. Replacing your authenticator requires a recent sign-in with a second factor.`
+      : 'Two-step sign-in is available for your account.');
+    el('mfaBeginButton').textContent = result.enrolled ? 'Replace authenticator' : 'Start setup';
+    el('mfaSetupTitle').textContent = result.enrolled ? 'Add Attendigo to your new authenticator' : 'Add Attendigo to your authenticator';
     begin.hidden = false;
   }
 
@@ -61,10 +85,9 @@
       }));
       begin.hidden = true;
       confirm.hidden = false;
-      status.textContent = 'Enter this key in your authenticator and save the recovery codes before activating.';
-      el('mfaManualKey').tabIndex = -1;
-      el('mfaManualKey').focus();
-    } catch (error) { status.textContent = error.message; }
+      showStatus('Setup started. Complete the steps below to activate your authenticator.');
+      el('mfaSetupTitle').focus();
+    } catch (error) { showStatus(error.message, true); }
     finally { begin.reset(); submit.disabled = false; }
   });
 
@@ -82,9 +105,9 @@
       begin.hidden = true;
       el('mfaBack').hidden = true;
       el('mfaSignIn').hidden = false;
-      status.textContent = 'Two-step sign-in is active. Wait for a fresh code in your authenticator before signing in.';
+      showStatus('Two-step sign-in is active. Wait for a fresh code in your authenticator before signing in.');
       el('mfaSignIn').focus();
-    } catch (error) { status.textContent = error.message; }
+    } catch (error) { showStatus(error.message, true); }
     finally {
       el('mfaCode').value = '';
       el('mfaConfirmPassword').value = '';
@@ -95,8 +118,8 @@
   el('mfaCancel').addEventListener('click', () => {
     if (confirm.querySelector('button[type=submit]').disabled) return;
     reset();
-    status.textContent = 'Setup cancelled.';
+    showStatus('Setup cancelled.');
     el('mfaPassword').focus();
   });
-  load().catch(error => { status.textContent = error.message; });
+  load().catch(error => showStatus(error.message, true));
 })();
