@@ -97,6 +97,7 @@ const studentSessionSql = batch => `SELECT ss.token_hash AS lookup_hash, ss.sess
   JOIN schools s ON s.school_id=ss.school_id AND s.active=TRUE
   WHERE ss.token_hash ${batch ? '= ANY($1::text[])' : '= $1'}
     AND ss.revoked_at IS NULL AND ss.expires_at>NOW()
+    AND ss.mfa_version::text IS NOT DISTINCT FROM (sa.privileged_mfa->>'version')
   ${batch ? '' : 'LIMIT 1'}`;
 
 function createAuthMiddleware(pool) {
@@ -245,6 +246,7 @@ function createAuthMiddleware(pool) {
         if (row.needs_touch) await touchStudentSession(row.session_id, burst);
         req.auth = {
           type: 'STUDENT', principalType: 'STUDENT', schoolId: row.school_id,
+          sessionId: row.session_id,
           studentAccountId: row.student_account_id, studentId: row.student_id,
           role: 'STUDENT', username: row.username, displayName: row.full_name,
           mustChangePassword: Boolean(row.must_change_password), gradeLevel: row.grade_level, section: row.section,
