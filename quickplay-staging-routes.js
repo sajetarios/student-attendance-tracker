@@ -1,6 +1,7 @@
 'use strict';
 const {createHash,randomUUID}=require('node:crypto');
 const path=require('node:path');
+const {publicFileHeaders}=require('./public-asset-cache');
 const quizSource=require('./quickplay-quiz-staging');
 const visualSource=require('./quickplay-cloudflare-visual-staging');
 const teamFor=(sessionId,studentId)=>createHash('sha256').update(String(sessionId)+':'+String(studentId)).digest()[0]%2;
@@ -175,7 +176,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   for(const name of ['pdf.mjs','pdf.worker.mjs']){
     app.get('/vendor/attendigo/pdfjs/'+name,(_req,res)=>{
       res.type('application/javascript');
-      res.set('Cache-Control','public, max-age=3600');
+      publicFileHeaders(res);
       res.set('X-Content-Type-Options','nosniff');
       return res.sendFile(path.join(__dirname,'node_modules','pdfjs-dist','legacy','build',name));
     });

@@ -113,11 +113,13 @@ test('Phase 5: http-compression streams multi-chunk express.static assets withou
   }
 });
 
-test('Phase 5: server.js mounts compression, caches only versioned static assets, and keeps HTML/SW/API no-store', () => {
+test('Phase 5: server.js mounts compression and private defaults before static asset headers', () => {
   const serverSrc = read('server.js');
   assert.match(serverSrc, /createCompressionMiddleware/);
   assert.match(serverSrc, /app\.use\(createCompressionMiddleware\(/);
-  assert.match(serverSrc, /public, max-age=86400/);
+  assert.match(serverSrc, /app\.use\(privateByDefault\)/);
+  assert.match(serverSrc, /express\.static[\s\S]*publicFileHeaders\(res\)/);
+  assert.match(read('public-asset-cache.js'), /public, max-age=86400/);
   assert.match(serverSrc, /no-store, private/);
   assert.match(serverSrc, /e\.attendance_scope='CLASS' AND e\.event_type='TIME_IN'\s+AND e\.sync_status='ACCEPTED'/);
 });

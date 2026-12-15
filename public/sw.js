@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v643-form48-gate-decisions";
+const CACHE = "attendigo-v644-public-assets";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -265,6 +265,7 @@ const SHELL = [
   "/universal-notifications.js?v=16",
   "/universal-notifications.js?v=17",
   "/universal-notifications.js?v=18",
+  "/universal-notifications.js?v=19",
   "/universal-notifications.css?v=4",
   "/guardian-ui.js?v=8",
   "/guardian-ui.css?v=4",
@@ -339,6 +340,45 @@ const SHELL = [
   "/jhs-ecr-register.css?v=20"
 ];
 
+// Reuse only these unchanged public dependencies across worker releases.
+// The test suite checks each digest against the exact published file.
+const REUSABLE_ASSETS = {
+  "/assets/attendigo-symbol-transparent.svg": "fc3e9ccb116b02fd115bc5fab3777ad52835da640c329f09a4bb179652d9ef81",
+  "/fonts/InterVariable.woff2": "693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3",
+  "/fonts/InterVariable-Italic.woff2": "e564f652916db6c139570fefb9524a77c4d48f30c92928de9db19b6b5c7a262a",
+  "/assets/attendigo-favicon.png": "bcfa200f6ff7029fcf9850c8276d13fc3e9b785b3f612fc44cfb70c6f790801e",
+  "/assets/attendigo-apple-touch-icon.png": "cc8630187277fdc55ef785234145e52151cfb0f1752374abe6809de3fda7072e",
+  "/vendor/html5-qrcode.min.js": "660b12437b1d747e3e68b8be0685c08cb728140110ad213f167b14b66f8b1d8e",
+  "/assets/attendigo-official-lockup.svg": "c15e85170abed85875be5c9f1442f3be55e40dda51fedab852e0d24919153860"
+};
+
+async function installDependency(cache, url) {
+  const digest = REUSABLE_ASSETS[url.split('?')[0]];
+  if (digest && self.crypto?.subtle) {
+    try {
+      const previous = await caches.match(url);
+      if (previous?.status === 200 && !previous.redirected && previous.type !== 'opaque') {
+        const bytes = await self.crypto.subtle.digest('SHA-256', await previous.clone().arrayBuffer());
+        const actual = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+        if (actual === digest) return await cache.put(url, previous);
+      }
+    } catch { /* WebKit can evict a cache mid-read. Use the required network path. */ }
+  }
+  await cache.add(url);
+}
+
+// Accept only same-origin shell dependencies with bounded release keys.
+// No school uploads, records, free-form URLs or credentials belong in Cache Storage.
+function publicDependency(uri) {
+  if (typeof uri !== 'string' || /[\s#%\\]/.test(uri)) return false;
+  const [file, query, extra] = uri.split('?');
+  if (extra !== undefined || (query !== undefined && !/^v=[a-zA-Z0-9._-]{1,64}$/.test(query))) return false;
+  return file === '/manifest.webmanifest' || file === '/vendor/html5-qrcode.min.js' ||
+    /^\/fonts\/InterVariable(?:-Italic)?\.woff2$/.test(file) ||
+    /^\/assets\/(?:attendigo-[a-z0-9-]+\.(?:svg|png)|admin-campus\.webp)$/.test(file) ||
+    (file !== '/sw.js' && /^\/[a-z0-9][a-z0-9._-]*\.(?:css|js)$/.test(file));
+}
+
 // Cache the essential public offline tools before activation. Keep download
 // concurrency bounded and do not warm unrelated portal modules on every device.
 // The existing runtime fetch handlers still cache assets on demand.
@@ -350,7 +390,7 @@ self.addEventListener("install", event => {
     // Small batches keep a school-wide wave of installations from fanning out
     // into hundreds of requests per browser. A failed required asset prevents activation.
     for (let i = 0; i < required.length; i += 4) {
-      await Promise.all(required.slice(i, i + 4).map(url => cache.add(url)));
+      await Promise.all(required.slice(i, i + 4).map(url => installDependency(cache, url)));
     }
     await self.skipWaiting();
   })());
@@ -386,12 +426,7 @@ self.addEventListener("message", event => {
     }
     const rawAssets = Array.isArray(event.data.assets) ? event.data.assets : [];
     const safeAssets = [...new Set([route, "/portal-login.html", "/login-routing.js", "/portal-login.js?v=21", "/attendigo-install.js?v=6", ...rawAssets])]
-      .filter(u => {
-        if (typeof u !== "string" || !u.startsWith("/") || u.startsWith("//") || u.startsWith("/api/")) return false;
-        const cleanPath = u.split("?")[0].split("#")[0];
-        if (cleanPath.endsWith(".html") && (!ALLOWED_WARM_HTML.has(cleanPath) || /[?#]/.test(u))) return false;
-        return true;
-      })
+      .filter(u => ALLOWED_WARM_HTML.has(u) || publicDependency(u))
       .slice(0, 260);
     event.waitUntil((async () => {
       const failedAssets = [];
@@ -556,7 +591,7 @@ self.addEventListener("fetch", event => {
 
   if (
     url.origin !== self.location.origin ||
-    url.pathname.startsWith("/api/") ||
+    /^\/api(?:\/|$)/i.test(url.pathname) ||
     url.pathname.startsWith("/media/") || // Optional promotional media is not an offline attendance asset.
     request.headers.has("Authorization")
   ) {
@@ -678,6 +713,8 @@ self.addEventListener("fetch", event => {
     return;
   }
 
+  if (request.mode !== 'navigate' && !publicDependency(url.pathname + url.search)) return;
+
   // Authentication scripts must never remain stale across releases or domain changes.
   // They need the deployed code online, with cached copies available only offline.
   if (['/session-guard.js','/offline-inline.js','/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/attendigo-install.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js', '/staff-lunch-checkin.js'].includes(url.pathname)) {
@@ -724,7 +761,7 @@ self.addEventListener("fetch", event => {
         // the review UI together, keeping the original keys for offline fallback.
         const reviewAsset = ['/form48-report.js','/form48-bulk-ui.js','/form48-intelligence.js','/missing-scan-ui.js',
           '/smart-attendance-overview.js','/universal-notifications.js'].includes(url.pathname);
-        if (reviewAsset) url.searchParams.set('gateReview', '3');
+        if (reviewAsset) url.searchParams.set('gateReview', url.pathname === '/universal-notifications.js' ? '4' : '3');
         const fresh = reviewAsset
           ? await fetch(new Request(url.href, request), { cache: 'no-store' })
           : await fetch(request, { cache: 'no-store' });
@@ -773,7 +810,8 @@ self.addEventListener("fetch", event => {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
-        if (response.ok && !url.search) {
+        if (response.ok && !url.search && !response.redirected &&
+            ['/install.html', '/privacy-notice.html'].includes(url.pathname)) {
           try { const cache = await caches.open(CACHE); await cache.put(request, response.clone()); } catch {}
         }
         return response;
@@ -791,7 +829,7 @@ self.addEventListener("fetch", event => {
     caches.match(request).then(cached => {
       if (cached) return cached;
       return fetch(request).then(response => {
-        if (response.ok) {
+        if (response.ok && !response.redirected && !/\bprivate\b/i.test(response.headers?.get('cache-control') || '')) {
           const copy = response.clone();
           caches.open(CACHE).then(cache => cache.put(request, copy)).catch(() => {});
         }
