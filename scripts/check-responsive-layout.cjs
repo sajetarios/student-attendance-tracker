@@ -601,7 +601,41 @@ async function checkObCompletionDialog(engine,engineName){
  }finally{await browser.close();}
 }
 
+async function checkGateEvidence(engine){
+ const b=await engine.launch({headless:true});
+ try{
+ for(const width of [1024,390]){
+ const page=await b.newPage({viewport:{width,height:768}});page.setDefaultTimeout(10000);
+ page.on('pageerror',e=>console.error(e.message));const posts=[];
+ const item={id:'12345678-1234-1234-1234-123456789abc',date:'2026-12-15',staffId:'emp',time:'09:58',direction:'IN',name:'Sample Teacher',reason:'OUTSIDE_SCHEDULE_WINDOW',revision:0,status:'OPEN',notified:false,actions:['CLARIFY','ESCALATE']};
+ await page.route('**/*',async r=>{
+ let url=new URL(r.request().url);
+ if(url.pathname==='/')return r.fulfill({contentType:'text/html',body:'<body><button id="form48MissingScanAudit"></button><input id="form48Employee" value="emp"><input id="form48Month" value="2026-12"><div id="form48GateIntelligence" class="form48-gate-intelligence"><input type="date" id="form48GateReviewDate"><button id="form48GateReviewButton">Review evidence</button><p id="form48GateReviewStatus"></p><div id="form48GateReviewResult"></div></div></body>'});
+ if(r.request().method()==='POST'){posts.push([url.pathname,r.request().postDataJSON()]);item.status='CLARIFY';item.notified=true;return r.fulfill({json:{status:'CLARIFY'}})}
+ if(url.pathname.endsWith('preview'))return r.fulfill({json:{safeToApply:false,review:[item.reason],gateEventCount:1,date:item.date}});
+ if(url.pathname.endsWith('options'))return r.fulfill({json:{gateEvents:[{time:item.time,eventType:'TIME_IN'}],gateReviews:[item],status:'REVIEW_REQUIRED',reason:item.reason}});
+ if(url.pathname.endsWith('gate-exceptions'))return r.fulfill({json:{rows:url.search&&url.searchParams.get('id')!==item.id?[]:[item]}});
+ return r.abort();
+ });
+ await page.goto('https://test.invalid/');await page.clock.setFixedTime(new Date('2026-12-15T03:00Z'));
+ await page.evaluate(()=>window.attendigoStaffIdentity=Promise.resolve({role:'SCHOOL_ADMIN',userId:'admin'}));
+ for(const path of ['public/form48-report.css','public/missing-scan-ui.css'])await page.addStyleTag({path});
+ for(const path of ['public/form48-intelligence.js','public/missing-scan-ui.js'])await page.addScriptTag({path});
+ await page.fill('#form48GateReviewDate',item.date);await page.click('#form48GateReviewButton');
+ const action=page.getByText('Review 09:58 movement');await action.waitFor();let rect=await action.boundingBox();assert.ok(rect.x+rect.width<=width);
+ await action.click();await page.locator('#gateReviewDialog select[name=action]').selectOption('CLARIFY');
+ assert.equal(posts.length,0);
+ await page.fill('#gateReviewDialog textarea','Please confirm this time.');
+ await page.click('#gateReviewDialog button[type=submit]');
+ await page.locator('#form48GateReviewResult').getByText(/Explanation requested/).waitFor({state:'attached'});
+ assert.equal(posts.length,1);assert.equal(posts[0][0],'/api/missing-scans/gate-exceptions/'+item.id);assert.equal(posts[0][1].action,'CLARIFY');
+ console.log('Gate evidence review and request verified',width);await page.close();
+ }
+ }finally{await b.close();}
+}
 (async()=>{
+ await checkGateEvidence(chromium);
+ await checkGateEvidence(webkit);
  await checkObCompletionDialog(chromium,'Chromium');
  await checkObCompletionDialog(webkit,'WebKit');
  await checkDashboardMetricIcons(chromium,'Chromium');

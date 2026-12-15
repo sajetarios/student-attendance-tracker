@@ -112,3 +112,17 @@ test('a signed offline movement produces an alert only after successful promotio
  assert.ok(gate>=0&&bell>gate);
  assert.equal(calls[bell].args[1],original.eventId);
 });
+test('Scan evidence scopes review IDs by school, staff and date and keeps closed reviews distinct',async()=>{
+ const {evidenceReviews}=require('../gate-exceptions');
+ const db={query:async(sql,args)=>{
+  assert.deepEqual(args,['school','teacher','2026-12-15']);
+  assert.match(sql,/g.school_id=\$1/);
+  assert.match(sql,/g.staff_user_id=\$2 AND g.school_date=\$3::date/);
+  assert.match(sql,/n.recipient_id=g.staff_user_id/);
+  assert.doesNotMatch(sql,/LIMIT 101/);
+  return {rows:[{id:'early',time:'09:58',status:'OPEN',notified:false},{id:'later',status:'DOCUMENTED',notified:true}]};
+ }};
+ const rows=await evidenceReviews(db,'school','teacher','2026-12-15');
+ assert.equal(rows[0].id,'early');assert.equal(rows[0].closed,false);
+ assert.equal(rows[1].closed,true);
+});
