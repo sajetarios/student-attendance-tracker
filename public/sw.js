@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v639-super-admin-plans-cache";
+const CACHE = "attendigo-v640-super-admin-resource-panel";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -327,7 +327,7 @@ const SHELL = [
   "/question-maker-ui.js?v=1",
   "/platform-plans-ui.js?v=9",
   "/platform-plans-ui.js?v=10-46f51ab8",
-  "/platform-school-health.js?v=2",
+  "/platform-school-health.js?v=3-640",
   "/jhs-grade-policy.js?v=aral-unified-1",
   "/jhs-ecr-ui.js?v=aral-unified-4",
   "/jhs-ecr-portal.css?v=7",
@@ -721,6 +721,11 @@ self.addEventListener("fetch", event => {
         cache.put(request, fresh.clone()).catch(() => {});
         return fresh;
       } catch {
+        // A previous loader may omit Cost & resources entirely. Keep the
+        // version requested by the portal even during a network failure.
+        if (['/platform-school-health.js', '/platform-resources.js', '/platform-reliability.js'].includes(url.pathname)) {
+          return (await caches.match(request)) || Response.error();
+        }
         return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();
       }
     })());

@@ -679,6 +679,21 @@ async function main() {
       await platformPage.locator('#platformReliability_status').waitFor({state:'visible'});
       await platformPage.locator('.ah-tour-ring').waitFor({state:'visible'});
       await coach.getByRole('button', { name:'Exit on-screen guide' }).click();
+      // Exercise the real role, page shell and resource API at phone width.
+      // A working diagnostics graph alone used to pass with no cost panel.
+      const originalSize = platformPage.viewportSize();
+      await platformPage.setViewportSize({width:390,height:844});
+      const costs = platformPage.locator('#platformResourceHost');
+      await costs.locator('#meters .tile').first().waitFor({state:'visible'});
+      assert.equal(await costs.count(), 1);
+      assert.equal(await costs.locator('#meters .tile').count(), 4);
+      assert.equal(await costs.evaluate(host => {
+        const hero = document.getElementById('platformReliabilityRefresh');
+        const box = host.getBoundingClientRect();
+        return box.width > 0 && box.bottom <= hero.getBoundingClientRect().top &&
+          box.left >= 0 && box.right <= window.innerWidth + 1;
+      }), true, 'Cost panel should fit above diagnostics on mobile');
+      await platformPage.setViewportSize(originalSize);
       assert.equal(guidePolicy.aiEnabled, false);
       assert.equal((await platformPage.request.get(origin + '/api/help/config')).status(), 401);
       assert.equal((await platformPage.request.get(origin + '/api/school-years/active-enrollment')).status(), 401);
