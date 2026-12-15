@@ -167,6 +167,12 @@
      gateDetails?.scrollIntoView?.({behavior:'smooth',block:'start'});
     });
     side.append(open);
+    for(const scan of item.openReviews||[]){
+     const review=document.createElement('button');
+     review.type='button';review.className='primary-button';review.textContent='Review '+scan.time+' movement';
+     review.addEventListener('click',()=>window.AttendigoGateReviews?.open(scan.id));
+     side.append(review);
+    }
    }
    el.append(main,side);return el;
   }

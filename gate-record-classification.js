@@ -38,6 +38,8 @@ async function saveGateClassification(client,{schoolId,actorUserId,gateEventId,c
  (school_id,actor_user_id,action,target_type,target_id,details)
  VALUES($1,$2,'GATE_RECORD_CLASSIFIED','STAFF_ATTENDANCE_EVENT',$3,$4::jsonb)`,
  [schoolId,actorUserId,gateEventId,JSON.stringify(classification)]);
+ if(classification.reviewRequired && classification.kind==='REVIEW_REQUIRED' && classification.reason!=='PERSONNEL_SUSPENSION')
+  await require('./gate-exceptions').initialAlert(client,schoolId,gateEventId);
 }
 async function loadSavedGateClassification(client,{schoolId,gateEventId}){
  const r=await client.query(`SELECT details FROM staff_attendance_audit

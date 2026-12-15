@@ -78,6 +78,107 @@
    try{await load();}catch(e){messageSet(e.message,true);content.textContent='Unable to open this request. Close and reopen the notification to retry.';}
    return true;
   }
+  // Gate reviews share this authenticated portal and the logbook review dialog.
+  const gate=document.createElement('dialog');
+  gate.className='missing-scan-dialog';gate.id='gateReviewDialog';
+  gate.setAttribute('aria-labelledby','gateReviewTitle');
+  gate.innerHTML='<div class="ms-shell"><header class="ms-header"><div><small>SMART ATTENDANCE</small>'+
+   '<h2 id="gateReviewTitle">Gate scan reviews</h2><p>Original gate times are preserved. Only approved corrections can add a DTR entry.</p></div>'+
+   '<button class="ms-close" type="button" aria-label="Close">✕</button></header>'+
+   '<div class="ms-message" role="status"></div><div class="ms-content"></div></div>';
+  document.body.append(gate);
+  gate.querySelector('.ms-close').onclick=()=>gate.close();
+  const body=gate.querySelector('.ms-content'),notice=gate.querySelector('.ms-message');
+  const titles={EXPLAIN:'Submit explanation',CORRECTION:'Request DTR correction',CLARIFY:'Request explanation',
+   GATE_ONLY:'Confirm gate movement only',AUTHORIZED:'Confirm authorized movement',REJECTED:'Reject DTR credit',
+   ESCALATE:'Escalate to school admin'};
+  const stages={...labels,OPEN:'Needs review',EXPLAIN:'Explanation received',CLARIFY:'Explanation requested',
+   GATE_ONLY:'Gate movement only',AUTHORIZED:'Authorized movement',REJECTED:'DTR credit rejected',ESCALATE:'Escalated'};
+  const stage=s=>esc(stages[s]||s);
+  const entry=document.createElement('button');entry.type='button';entry.className='outline-button ms-dtr-action';
+  entry.textContent='Gate scan reviews';entry.onclick=()=>showGate();
+  const host=isAdmin?$('form48MissingScanAudit'):isPrincipal?$('principalMissingScanReview'):$('myAttendanceMissingScans');
+  host?.after(entry);
+  const gates='/gate-exceptions';
+  let seq=0;
+  async function count(){
+   if(!navigator.onLine)return;
+   try{
+    const {rows}=await api(gates);
+    entry.textContent='Gate scan reviews'+(rows.length?' ('+(rows.length>100?'100+':rows.length)+')':'');
+   }catch{/* The bell and manual refresh remain available. */}
+  }
+  function summary(r){
+   return '<div class="ms-row-heading"><strong>'+esc(r.name)+'</strong><span class="ms-status">'+stage(r.status)+'</span></div>'+
+    '<p>'+esc(fmt(r.date))+' · '+esc(r.time)+(r.direction==='IN'?' entry':' exit')+'</p>';
+  }
+  async function showGate(id,message=''){
+   const current=++seq;
+   notice.textContent=message;notice.classList.remove('is-error');
+   body.textContent='Loading gate evidence…';
+   if(!gate.open)gate.showModal();
+   try{
+    const {rows}=await api(gates+(id?'?id='+encodeURIComponent(id):''));
+    if(current!==seq)return true;
+    if(!id){
+     body.innerHTML='<button type="button" class="outline-button">Refresh pending reviews</button>'+
+      (rows.length>100?'<p>Showing the latest 100 pending reviews.</p>':'')+
+      (rows.length?rows.slice(0,100).map(r=>'<section class="ms-card">'+summary(r)+
+       '<button class="outline-button" data-review="'+esc(r.id)+'">Review scan</button></section>').join(''):'<p>No gate scans need review.</p>');
+     body.querySelector('button').onclick=()=>showGate();
+     body.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>showGate(b.dataset.review));
+     return true;
+    }
+    const r=rows[0];
+    if(!r)throw Error('This review is no longer available to your account.');
+    body.innerHTML='<button class="outline-button" data-back>All pending reviews</button><section class="ms-card">'+summary(r)+
+     '<p>Flagged because of '+esc(r.reason==='OUTSIDE_SCHEDULE_WINDOW'?'a scan outside the scheduled hours':String(r.reason).toLowerCase().replaceAll('_',' '))+'.</p>'+
+     (r.history||[]).map(h=>'<p><strong>'+esc(h.actor)+' · '+stage(h.details.status)+'</strong><br>'+
+      esc(new Date(h.at).toLocaleString('en-PH',{timeZone:'Asia/Manila'}))+'<br>'+esc(h.details.note)+
+      (h.details.reference?'<br>Reference · '+esc(h.details.reference):'')+'</p>').join('')+
+     (r.requestId?'<button class="primary-button" data-request>Open logbook request</button>':'')+
+     (r.actions.length?'<form><label>Next step<select name="action" required><option value="">Choose an action</option>'+
+      r.actions.map(a=>'<option value="'+esc(a)+'">'+esc(titles[a])+'</option>').join('')+'</select></label>'+
+      '<div data-correction hidden><p>For a late arrival, choose the actual arrival slot. The department reviewer must verify the logbook. School policy determines whether Form 48 changes.</p>'+
+      '<label>Recorded time · '+esc(r.time)+'<select name="slot"><option value="">Choose a DTR slot</option>'+
+      ['AM','PM'].map(p=>'<option value="'+p+'_'+esc(r.direction)+'">'+p+' Time-'+(r.direction==='IN'?'In':'Out')+'</option>').join('')+'</select></label></div>'+
+      '<label>Explanation or decision reason<textarea name="note" required minlength="10" maxlength="1000" rows="3"></textarea></label>'+
+      '<label>Evidence reference (required for authorized movement)<input name="reference" minlength="2" maxlength="180"></label>'+
+      '<p data-hint></p><button class="primary-button" type="submit">Save review</button></form>':'')+'</section>';
+    body.scrollTop=0;
+    body.querySelector('[data-back]').onclick=()=>showGate();
+    if(r.requestId)body.querySelector('[data-request]').onclick=()=>{gate.close();open(r.own?'mine':'inbox',r.requestId);};
+    const form=body.querySelector('form');
+    if(!form)return true;
+    const controls=form.elements,choice=controls.namedItem('action');
+    choice.onchange=()=>{
+     const correction=choice.value==='CORRECTION';
+     form.querySelector('[data-correction]').hidden=!correction;
+     controls.namedItem('slot').required=correction;
+     controls.namedItem('reference').required=choice.value==='AUTHORIZED';
+     form.querySelector('[data-hint]').textContent=['AUTHORIZED','GATE_ONLY','REJECTED'].includes(choice.value)?
+      'This closes the review and leaves official DTR times unchanged.':'';
+     form.querySelector('button').textContent=titles[choice.value]||'Save review';
+    };
+    form.onsubmit=async e=>{
+     e.preventDefault();
+     const submit=form.querySelector('button');if(submit.disabled)return;
+     submit.disabled=true;
+     try{
+      const data={...Object.fromEntries(new FormData(form)),revision:r.revision};
+      await api(gates+'/'+encodeURIComponent(r.id),{method:'POST',data});
+      document.dispatchEvent(new Event('attendigo:requests-changed'));
+      if(isAdmin)$('smartAttendanceRefresh')?.click();
+      void count();
+      if(gate.open&&current===seq)await showGate(id,'Saved. The original scan is unchanged.');
+     }catch(error){notice.classList.add('is-error');notice.textContent=error.message;submit.disabled=false;}
+    };
+   }catch(error){if(current===seq)body.textContent=error.message||'Reconnect to load reviews.';}
+   return true;
+  }
+  window.AttendigoGateReviews={open:showGate};
+  window.addEventListener('online',count);
+  if(host)void count();
   window.AttendigoMissingScans={open};
   function renderForm(){
    return '<section class="ms-card ms-new"><h3>Report a forgotten scan</h3>'+

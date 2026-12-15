@@ -39,6 +39,7 @@ function chronological(slots,proposedSlot,proposedTime){
 }
 function registerMissingScanRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  const auth=[authenticateSchoolClient,requireSchoolRoles(...ROLES)];
+ require('./gate-exceptions').register(app,pool,auth,recentDate);
  const admin=[authenticateSchoolClient,requireSchoolRoles('SCHOOL_ADMIN')];
  const head=[authenticateSchoolClient,requireSchoolRoles('DEPARTMENT_HEAD','PRINCIPAL')];
  const audit=(c,req,action,id,details)=>c.query(
