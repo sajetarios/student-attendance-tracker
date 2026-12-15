@@ -156,7 +156,9 @@
      form.querySelector('[data-correction]').hidden=!correction;
      controls.namedItem('slot').required=correction;
      controls.namedItem('reference').required=choice.value==='AUTHORIZED';
-     form.querySelector('[data-hint]').textContent=['AUTHORIZED','GATE_ONLY','REJECTED'].includes(choice.value)?
+     form.querySelector('[data-hint]').textContent=choice.value==='CLARIFY'?
+      'Sends an in-app request to the employee and alerts the assigned reviewers. Official DTR times stay unchanged.':
+      ['AUTHORIZED','GATE_ONLY','REJECTED'].includes(choice.value)?
       'This closes the review and leaves official DTR times unchanged.':'';
      form.querySelector('button').textContent=titles[choice.value]||'Save review';
     };
@@ -168,7 +170,10 @@
       const data={...Object.fromEntries(new FormData(form)),revision:r.revision};
       await api(gates+'/'+encodeURIComponent(r.id),{method:'POST',data});
       document.dispatchEvent(new Event('attendigo:requests-changed'));
-      if(isAdmin)$('smartAttendanceRefresh')?.click();
+      if(isAdmin){
+       $('smartAttendanceRefresh')?.click();
+       document.dispatchEvent(new CustomEvent('attendigo:gate-review-saved',{detail:{staffId:r.staffId,date:r.date}}));
+      }
       void count();
       if(gate.open&&current===seq)await showGate(id,'Saved. The original scan is unchanged.');
      }catch(error){notice.classList.add('is-error');notice.textContent=error.message;submit.disabled=false;}

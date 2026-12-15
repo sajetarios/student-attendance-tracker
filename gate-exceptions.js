@@ -78,6 +78,18 @@ async function initialAlert(c,school,id){
 async function overview(c,school,date){
  return (await c.query(`SELECT g.event_id AS id,${state} AS status ${source} AND g.school_date=$2::date`,[school,date])).rows;
 }
+// Match only this school, employee and school day, independent of the inbox page limit.
+async function evidenceReviews(c,school,staff,date){
+ const result=await c.query(`SELECT g.event_id AS id,${state} AS status,
+  to_char(g.occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time,
+  g.gate_direction AS direction,
+  EXISTS(SELECT 1 FROM user_notifications n WHERE n.school_id=g.school_id
+   AND n.request_type='GATE_EXCEPTION' AND n.request_id=g.event_id
+   AND n.recipient_kind='SCHOOL_USER' AND n.recipient_id=g.staff_user_id) AS notified
+  ${source} AND g.staff_user_id=$2 AND g.school_date=$3::date ORDER BY g.occurred_at,g.event_id`,
+  [school,staff,date]);
+ return result.rows.map(row=>({...row,closed:closed.includes(row.status)}));
+}
 function register(app,pool,auth,recentDate){
  const base='/api/missing-scans/gate-exceptions';
  app.get(base,...auth,async(req,res)=>{
@@ -143,4 +155,4 @@ function register(app,pool,auth,recentDate){
   }finally{c?.release();}
  });
 }
-module.exports={register,options,overview,closed,initialAlert,notify};
+module.exports={evidenceReviews,register,options,overview,closed,initialAlert,notify};

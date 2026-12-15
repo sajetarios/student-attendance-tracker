@@ -180,7 +180,9 @@ function registerGateDtrReviewRoutes(app,pool,{authenticateSchoolClient,requireS
    return res.status(400).json({error:'Valid employee and school date required.'});
   try{
    const decision=await reviewEvidence(pool,req.auth.schoolId,staffUserId,date);
-   return res.json({staffUserId,date,status:decision.status,reason:decision.reason,
+   const gateReviews=await require('./gate-exceptions').evidenceReviews(pool,req.auth.schoolId,staffUserId,date)
+    .catch(error=>{console.warn('Gate evidence reviews unavailable',error.code||error.name);return null;});
+   return res.json({staffUserId,date,gateReviews,status:decision.status,reason:decision.reason,
     candidates:decision.candidates,hours:decision.hours||{},documentedReturn:decision.documentedReturn||null,
     resolvedDirection:decision.resolvedDirection===true,
     gateEvents:(decision.gateEvents||[]).map(e=>({time:e.time,eventType:e.eventType,origin:e.origin}))});
