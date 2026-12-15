@@ -40,7 +40,8 @@ function buildSmartOverview({date,staff=[],schedules=[],defaults=null,gate=[],dt
   const reviewedExit=!obRows.length&&gateRows.length===3&&first.eventType==='TIME_IN'&&
    lunch.eventType==='TIME_OUT'&&last.eventType==='TIME_IN'&&last.reviewedActualExit===true&&
    first.time===verified.AM_IN&&lunch.time===verified.AM_OUT&&last.time===verified.PM_OUT;
-  const matchingGateRows=reviewedExit?gateRows.slice(0,2):gateRows;
+  const matchingGateRows=(reviewedExit?gateRows.slice(0,2):gateRows).filter(x=>!x.reviewClosed);
+  const openReviews=gateRows.filter(x=>x.reviewId).map(x=>({id:x.reviewId,time:x.time}));
   let result={review:[],suggestions:{},safeToApply:false};
   const policy=evaluateGateSchedule(schedule,weekday,calendarExceptions,memoranda);
   if(policy.reason){
@@ -72,6 +73,11 @@ function buildSmartOverview({date,staff=[],schedules=[],defaults=null,gate=[],dt
   }else if(documentedSlots.size&&count<4){
    status='info';message='Missing scan reviewed and documented; official DTR stays blank for the documented slot under school policy.';
   }
+  if(openReviews.length){
+   status='review';message='A gate scan needs a decision. Review the original movement and any explanation.';
+  }else if(gateRows.length&&!matchingGateRows.length&&!obRows.length&&gateRows.every(x=>x.reviewClosed)){
+   status='info';message='Gate review completed. Check official DTR entries separately.';
+  }
   if(pendingOffline.length){
    status='review';
    message='Offline attendance is awaiting verification. Compare the original capture with the logbook.';
@@ -80,7 +86,7 @@ function buildSmartOverview({date,staff=[],schedules=[],defaults=null,gate=[],dt
   health[status]++;
   items.push({staffUserId:id,name:String(person.displayName||'Staff member'),role:person.role,
    status,message,gateCount:gateRows.length,dtrCount:count,documentedCount:[...documentedSlots].filter(slot=>!verified[slot]).length,approvedObCount:obRows.length,
-   review:reasons,offlineObservations:pendingOffline,
+   openReviews,review:reasons,offlineObservations:pendingOffline,
    crossDayObIntervals:obRows.filter(x=>x.crossDay).map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,start:x.start,end:x.end,completionStatus:x.completionStatus||null})),
    obFollowUp:obRows.filter(x=>x.crossDay||['PENDING_HEAD','PENDING_PRINCIPAL','REJECTED'].includes(x.completionStatus))
     .map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,crossDay:Boolean(x.crossDay),completionStatus:x.completionStatus||null})),

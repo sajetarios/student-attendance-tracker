@@ -157,6 +157,7 @@
     }
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&user.role==='PRINCIPAL')return 'staffObPrincipal';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user.role))return 'staffObOwn';
+    if(item.requestType==='GATE_EXCEPTION')return 'gateReview';
     if(item.requestType==='MISSING_SCAN'&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'].includes(user.role))return 'missingScan';
     if(item.requestType==='LUNCH_QR_REVIEW'){
       if(item.category==='APPROVAL'&&user.role==='DEPARTMENT_HEAD')return 'lunchReviewHead';
@@ -203,6 +204,9 @@
     if(dest==='specialAdmin'){const shortcut=document.getElementById('adminProgramRequestsShortcut');if(shortcut){shortcut.click();return true;}return click('academicAdminNav');}
     if(dest==='specialTeacher'){if(!go('students'))return false;document.getElementById('mySpecialRequestsRefresh')?.scrollIntoView({block:'center'});return true;}
     if(dest==='photo'){const shortcut=document.getElementById('adminPhotoRequestsShortcut');if(shortcut){shortcut.click();return true;}return false;}
+    if(dest==='gateReview'){
+      return Promise.resolve(window.AttendigoMissingScansReady).then(()=>window.AttendigoGateReviews?.open(item.requestId)||false);
+    }
     if(dest==='missingScan'){
       if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(item.requestId||'')))return false;
       return Promise.resolve(window.AttendigoMissingScans||window.AttendigoMissingScansReady)
