@@ -96,7 +96,8 @@ test('connected scanner never redeems an offline code as verified',async()=>{
 test('pending GPS evidence and denials are separate from confirmed punches',async()=>{
   const {nodes}=await scan({result:{status:'PENDING_VERIFICATION',slot:'PM_IN',reviewCategory:'LOCATION'}});
   await nodes.lunchConfirm.click();
-  assert.equal(nodes.lunchStatus.dataset.kind,'review');
+  assert.equal(nodes.lunchStatus.dataset.kind,'info');
+  assert.equal(nodes.lunchStatus.dataset.review,'true');
   assert.match(nodes.lunchStatus.textContent,/GPS/);
   const denied=await scan({result:{error:'Department mismatch'},status:403});
   await denied.nodes.lunchConfirm.click();

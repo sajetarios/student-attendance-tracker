@@ -530,12 +530,12 @@
             const queued=pending.has(ownId(entry));
             saved||=queued;
             button.disabled=selfBusy||!ctx.active[entry]||queued||knownEvents.some(e=>e.slot===entry);
-            if(queued){button.textContent=slotLabel(entry)+' · Saved for review';button.dataset.result='review';}
+            if(queued){button.textContent=slotLabel(entry)+' · Saved for review';if(button.dataset)button.dataset.result='review';}
             else if(knownEvents.some(e=>e.slot===entry)){
               const savedStatus=knownEvents.find(e=>e.slot===entry).status;
-              button.dataset.result=savedStatus==='VERIFIED'?'recorded':savedStatus?'review':'';
+              if(button.dataset)button.dataset.result=savedStatus==='VERIFIED'?'recorded':savedStatus?'review':'';
               button.textContent=slotLabel(entry)+(savedStatus==='VERIFIED'?' · Recorded':savedStatus?' · Pending Review':' · Check status online');
-            }else{delete button.dataset.result;button.textContent=entry==='AM_OUT'?'Record My Lunch Out':'Record My Lunch In';}
+            }else{if(button.dataset)delete button.dataset.result;button.textContent=entry==='AM_OUT'?'Record My Lunch Out':'Record My Lunch In';}
           }
           selfMessage(saved?'Saved on this device. Reconnect to sync for independent review.':'Offline punches are saved for independent review. Your DTR is not confirmed.');
           return;
@@ -555,7 +555,7 @@
             const found=events.find(e=>e.slot===entry);
             const queued=pass&&pending.has(ownId(entry));
             button.disabled=selfBusy||!granted.has(entry)||!!found||!!queued;
-            button.dataset.result=found?.status==='VERIFIED'?'recorded':found||queued?'review':'';
+            if(button.dataset)button.dataset.result=found?.status==='VERIFIED'?'recorded':found||queued?'review':'';
             if(queued&&!found){button.textContent=slotLabel(entry)+' · Check Sync Center';continue;}
             button.textContent=found?
               (entry==='AM_OUT'?'Lunch Out':'Lunch In')+' · '+(found.status==='VERIFIED'?'Recorded':'Pending Review'):

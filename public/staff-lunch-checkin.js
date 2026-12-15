@@ -36,7 +36,8 @@
   function message(text,kind){
     if(superseded)return;
     status.textContent=text;
-    status.dataset.kind=kind||'info';
+    status.dataset.review=String(kind==='review');
+    status.dataset.kind=kind==='review'?'info':kind||'info';
   }
   // Phone camera apps may reuse this tab and change only its fragment. Retire
   // this in-memory QR before opening the new one so an old async response cannot
