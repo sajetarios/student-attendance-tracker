@@ -73,6 +73,8 @@ const { installAsyncRouteSafety, createExpressErrorMiddleware, installProcessFau
 
 installProcessFaultGuards(console);
 const app = installAsyncRouteSafety(express());
+const { privateByDefault, publicFileHeaders } = require('./public-asset-cache');
+app.use(privateByDefault);
 const migrationReadOnly = process.env.ATTENDIGO_MIGRATION_MODE === 'read_only';
 const supabasePrimary = primaryDatabaseMode() === 'supabase';
 const pool = handleIdleClientErrors(new Pool(primaryPoolOptions(configuredPrimaryPool(), { supabasePrimary })));
@@ -162,19 +164,6 @@ app.use((req, res, next) => {
     res.setHeader('Content-Security-Policy-Report-Only', REPORT_ONLY_CSP);
   }
 
-  const hasVersionTag = Boolean(req.query && typeof req.query.v === 'string' && /^[a-z0-9._-]{1,24}$/i.test(req.query.v));
-  const isVersionedStaticAsset = hasVersionTag && /\.(?:js|css|svg|png|webp|woff2)$/i.test(req.path) && req.path !== '/sw.js';
-  if (isVersionedStaticAsset) {
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-  } else if (req.path.startsWith('/api/') ||
-      ['/', '/index.html', '/portal-login.html', '/parent-register.html', '/platform-setup.html', '/privacy-notice.html',
-       '/portal.html', '/principal.html', '/admin-sdo-coordination.html', '/student-portal.html', '/parent-portal.html',
-       '/force-password-change.html', '/account-authenticator.html', '/class-qr-checkin.html', '/student-qr-scanner.js', '/student-portal.js', '/portal-login.js', '/session-guard.js',
-       '/portal.js', '/schedule-form-layout.css', '/schedule-workspace-ui.js', '/sw.js'].includes(req.path)) {
-    res.setHeader('Cache-Control', 'no-store, private');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-  }
   next();
 });
 
@@ -4726,9 +4715,10 @@ app.get('/api/admin/dashboard', authenticateSchoolClient, requireSchoolUser, asy
   }
 });
 
-app.get('/vendor/html5-qrcode.min.js', (_req, res) =>
-  res.sendFile(path.join(__dirname, 'node_modules', 'html5-qrcode', 'html5-qrcode.min.js'))
-);
+app.get('/vendor/html5-qrcode.min.js', (_req, res) => {
+  publicFileHeaders(res);
+  return res.sendFile(path.join(__dirname, 'node_modules', 'html5-qrcode', 'html5-qrcode.min.js'));
+});
 // Basic liveness endpoint for deployment and diagnostics. No school data is exposed.
 app.get('/api/health', databaseReadiness);
 registerStartupReadinessRoute(app, pool, { migrationReadOnly });
@@ -4764,7 +4754,13 @@ app.get('/admin-sdo-coordination.html', authenticateSchoolClient, requireSchoolR
   return res.sendFile(path.join(__dirname,'public','admin-sdo-coordination.html'));
 });
 app.use(loginMedia.redirect);
-app.use(express.static(path.join(__dirname, 'public')));
+// Unversioned scheduling files must always see the active release.
+const recheckSchedule = new Set(['/schedule-form-layout.css', '/schedule-workspace-ui.js']);
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders(res) {
+    if (!recheckSchedule.has(res.req.originalUrl)) publicFileHeaders(res);
+  }
+}));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
 
 const port = Number(process.env.PORT || 3000);

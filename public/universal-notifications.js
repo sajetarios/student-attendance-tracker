@@ -62,9 +62,10 @@
     badge.textContent = unread > 99 ? '99+' : String(unread);
     bell.setAttribute('aria-label', unread ? unread + ' unread notifications' : 'Notifications');
   }
-  async function api(path = '', options = {}) {
+  async function api(path = '', options = {}, validator = null) {
     const headers = new Headers(options.headers || {});
     headers.delete('Authorization');
+    if (validator?.tag) headers.set('If-None-Match', validator.tag);
     if (useBearer) {
       const key = sessionStorage.getItem(tokenKey);
       if (!key) throw Error('Your session has ended. Sign in to view notifications.');
@@ -72,6 +73,8 @@
     }
     const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
     let res;try{res=await fetch(base+path,{...options,credentials:'same-origin',headers,cache:'no-store',signal:controller.signal});}finally{clearTimeout(timeout);}
+    if (res.status === 304 && validator?.tag) return null;
+    if (validator && res.ok) validator.tag = res.headers?.get?.('etag') || '';
     const value = await res.json().catch(() => ({}));
     if (!res.ok) throw Error(res.status === 401 ? 'Session expired. Sign in again.' : value.error || 'Unable to load notifications.');
     return value;
@@ -429,18 +432,33 @@
     else items.forEach(item => root.append(makeItem(item)));
   }
   let notificationPollFailures = 0;
-  async function refresh(showError = true) {
+  let previousPage = null;
+  let quietPolls = 0;
+  let lastAttempt = 0;
+  async function refresh(showError = true, automatic = false) {
     if(document.hidden||navigator.onLine===false){
       if(inbox && !inboxPage.hidden && navigator.onLine===false)modalStatus.textContent='Connect to refresh notifications.';
       return;
     }
+    // A mobile resume often emits pageshow, focus and visibilitychange together.
+    // Only automatic reads can be dropped. Changes and user actions still queue.
+    if (automatic && (busy || Date.now() - lastAttempt < 2000)) return;
     if(busy){queuedRefresh=true;return;}
+    if (!automatic) quietPolls = 0;
+    lastAttempt = Date.now();
     busy = true;
     try {
       const params = new URLSearchParams({ limit: modal && !modal.hidden ? '25' : '6',
         filter: currentFilter, q: currentQuery });
-      const result = await api('?' + params.toString());
+      const path = '?' + params.toString();
+      const validator = { path, tag: automatic && previousPage?.path === path ? previousPage.tag : '' };
+      const result = await api(path, {}, validator);
       notificationPollFailures = 0;
+      if (result === null) {
+        quietPolls = Math.min(3, quietPolls + 1);
+        return;
+      }
+      quietPolls = 0;
       const count=Number(result.unreadCount)||0;
       const signature=JSON.stringify([count,(result.notifications||[]).map(n=>[n.notificationId,n.updatedAt,n.readAt])]);
       if(initialized&&count>unread){live.textContent=(count-unread)+' new notification'+(count-unread===1?'':'s')+' · Open the bell to view.';live.hidden=false;clearTimeout(liveTimer);liveTimer=setTimeout(()=>{live.hidden=true;},5000);}
@@ -458,7 +476,10 @@
         fillList(modalList, data, inbox && currentFilter === 'ALL' && !currentQuery ? 'You are all caught up.' : 'No notifications match this filter.');
         modal.querySelector('.universal-load-more').hidden = nextOffset == null;
       }
+      previousPage = validator;
     } catch (error) {
+      previousPage = null;
+      quietPolls = 0;
       notificationPollFailures = Math.min(3, notificationPollFailures + 1);
       if (showError || (inbox && !inboxPage.hidden)) {
         preview.textContent = error.message;
@@ -478,7 +499,11 @@
       fillList(modalList, data, inbox && currentFilter === 'ALL' && !currentQuery ? 'You are all caught up.' : 'No notifications match this filter.');
       modal.querySelector('.universal-load-more').hidden = nextOffset == null;
     } catch (e) { modalStatus.textContent = e.message; }
-    finally { busy = false; }
+    finally {
+      busy = false;
+      previousPage = null;
+      if (queuedRefresh) { queuedRefresh = false; void refresh(false); }
+    }
   }
   const closePanel = () => { panel.hidden = true; bell.setAttribute('aria-expanded', 'false'); };
   bell.addEventListener('click', () => {
@@ -559,18 +584,22 @@
     if (e.key === 'Escape') { if (detail && !detail.hidden) { detail.hidden = true; bell.focus(); } else if (!inbox && modal && !modal.hidden) closeCenter(); else closePanel(); }
   });
   document.addEventListener('attendigo:requests-changed', () => refresh(false));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(false); });
-  window.addEventListener('focus', () => refresh(false));
-  window.addEventListener('online',()=>refresh(false));
-  window.addEventListener('pageshow',()=>refresh(false));
+  const resume = () => refresh(false, true);
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('focus', resume);
+  window.addEventListener('online', () => { lastAttempt = 0; void resume(); });
+  window.addEventListener('pageshow', resume);
   // Spread automatic polls across clients; never queue a poll behind an active
   // request. Manual refresh and request-change events remain immediate.
   function scheduleNotificationPoll() {
     const baseDelay = Math.min(60000, 10000 * (2 ** notificationPollFailures));
-    const delay = baseDelay + Math.floor(Math.random() * 2000);
+    // Slow down only after three identical polls with an empty, closed bell.
+    const quiet = quietPolls >= 3 && unread === 0 && panel.hidden &&
+      (!modal || modal.hidden) && (!inboxPage || inboxPage.hidden);
+    const delay = Math.max(baseDelay, quiet ? 20000 : 0) + Math.floor(Math.random() * 2000);
     setTimeout(async () => {
       if (!document.hidden && navigator.onLine !== false && !busy) {
-        await refresh(false);
+        await refresh(false, true);
       }
       scheduleNotificationPoll();
     }, delay);

@@ -15,7 +15,7 @@ test('notification refresh is active without page reload and explicit location r
  assert.match(src,/function scheduleNotificationPoll\(\)/);
  assert.match(src,/Math\.min\(60000, 10000 \* \(2 \*\* notificationPollFailures\)\)/);
  assert.match(src,/Math\.floor\(Math\.random\(\) \* 2000\)/);
- assert.match(src,/setTimeout\(async \(\) => \{[\s\S]*?await refresh\(false\);[\s\S]*?scheduleNotificationPoll\(\);[\s\S]*?\}, delay\)/);
+ assert.match(src,/setTimeout\(async \(\) => \{[\s\S]*?await refresh\(false, true\);[\s\S]*?scheduleNotificationPoll\(\);[\s\S]*?\}, delay\)/);
  assert.match(src,/!document\.hidden && navigator\.onLine !== false && !busy/);
  assert.match(src,/notificationPollFailures = Math\.min\(3, notificationPollFailures \+ 1\)/);
  assert.match(src,/notificationPollFailures = 0/);

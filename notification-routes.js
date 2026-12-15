@@ -1,4 +1,5 @@
 'use strict';
+const { createHash } = require('node:crypto');
 
 // Server-authoritative, tenant-scoped notification inbox.
 // No notification reads or writes are authorized from client-supplied user/school IDs.
@@ -48,11 +49,20 @@ function registerNotificationRoutes(app, pool, auth) {
             ' OFFSET $' + (args.length + 2), [...args, limit + 1, offset])
         ]);
         res.setHeader('Cache-Control', 'private, no-store');
-        res.json({
+        const page = {
           notifications: list.rows.slice(0, limit),
           unreadCount: unread.rows[0]?.count || 0,
           nextOffset: list.rows.length > limit ? offset + limit : null
-        });
+        };
+        // Compare only after live authentication, tenant checks and both reads.
+        // The tab retains a validator in memory. No shared inbox is stored.
+        const digest = createHash('sha256').update(JSON.stringify([
+          scope(owner), filter, q, limit, offset, page
+        ])).digest('base64url');
+        const tag = 'W/"inbox-' + digest + '"';
+        res.setHeader('ETag', tag);
+        if (req.headers?.['if-none-match'] === tag) return res.status(304).end();
+        res.json(page);
       } catch (error) {
         console.error('Notification inbox:', error.message);
         res.status(503).json({ error: 'Notifications are temporarily unavailable.' });
