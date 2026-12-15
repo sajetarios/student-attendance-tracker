@@ -103,10 +103,10 @@
    const caseLabels={OPEN:'Needs review',EXPLAIN:'Explanation received',CLARIFY:'Explanation requested',
     ESCALATE:'Escalated',PENDING_HEAD:'Awaiting department review',NEEDS_EVIDENCE:'More evidence needed',
     DOCUMENTED:'Documented',DTR_CORRECTED:'DTR corrected',GATE_ONLY:'Gate movement only',AUTHORIZED:'Authorized movement',
-    REJECTED:'DTR credit rejected',HEAD_REJECTED:'Correction rejected',ADMIN_REJECTED:'Correction rejected'};
+    REJECTED:'Rejected — No DTR credit',HEAD_REJECTED:'Correction rejected',ADMIN_REJECTED:'Correction rejected'};
    const controls=cases.map(item=>{
     const time=esc(item.time),label=esc(caseLabels[item.status]||(item.closed?'Reviewed':'Review pending'));
-    const hint=item.closed?'Review complete. The original scan is preserved.':
+    const hint=item.closed?'Review complete. The original scan remains in the gate history.':
      item.status==='OPEN'&&!item.notified?'No teacher notification found. Open the review and request an explanation to notify staff.':
      'Open the review to check the explanation, decisions and any linked correction.';
     return '<section class="form48-approval-panel" aria-label="Gate scan review">'+

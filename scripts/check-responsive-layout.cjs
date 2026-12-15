@@ -605,7 +605,7 @@ async function checkGateEvidence(engine){
  const item={id:'12345678-1234-1234-1234-123456789abc',date:'2026-12-15',staffId:'emp',time:'09:58',direction:'IN',name:'Sample Teacher',reason:'OUTSIDE_SCHEDULE_WINDOW',revision:0,status:'OPEN',notified:false,actions:['CLARIFY','ESCALATE']};
  await page.route('**/*',async r=>{
  const url=new URL(r.request().url());
- if(url.pathname==='/')return r.fulfill({contentType:'text/html',body:'<body><button id="form48MissingScanAudit"></button><input id="form48Employee" value="emp"><input id="form48Month" value="2026-12"><div id="form48GateIntelligence" class="form48-gate-intelligence"><input type="date" id="form48GateReviewDate"><button id="form48GateReviewButton">Review evidence</button><p id="form48GateReviewStatus"></p><div id="form48GateReviewResult"></div></div></body>'});
+ if(url.pathname==='/')return r.fulfill({contentType:'text/html',body:'<body><button id="form48MissingScanAudit"></button><select id="form48Employee"><option selected value="emp">Sample Teacher</option></select><input id="form48Month" value="2026-12"><div id="form48GateIntelligence" class="form48-gate-intelligence"><input type="date" id="form48GateReviewDate"><button id="form48GateReviewButton">Review evidence</button><p id="form48GateReviewStatus"></p><div id="form48GateReviewResult"></div></div></body>'});
  if(r.request().method()==='POST'){posts.push([url.pathname,r.request().postDataJSON()]);item.status='CLARIFY';item.notified=true;return r.fulfill({json:{status:'CLARIFY'}})}
  if(url.pathname.endsWith('preview'))return r.fulfill({json:{safeToApply:false,review:[item.reason],gateEventCount:1,date:item.date}});
  if(url.pathname.endsWith('options'))return r.fulfill({json:{gateEvents:[{time:item.time,eventType:'TIME_IN'}],gateReviews:[item],status:'REVIEW_REQUIRED',reason:item.reason}});
@@ -624,7 +624,48 @@ async function checkGateEvidence(engine){
  await page.click('#gateReviewDialog button[type=submit]');
  await page.locator('#form48GateReviewResult').getByText(/Explanation requested/).waitFor({state:'attached'});
  assert.equal(posts.length,1);assert.equal(posts[0][0],'/api/missing-scans/gate-exceptions/'+item.id);assert.equal(posts[0][1].action,'CLARIFY');
- console.log('Gate evidence review and request verified',width);await page.close();
+ await page.locator('#gateReviewDialog .ms-close').click();
+ // The Department Head can reject the scan while Form 48 is open on a different device.
+ await page.evaluate(()=>document.body.insertAdjacentHTML('beforeend',
+  '<form id="form48FilterForm"><button type="submit">Preview</button></form><button id="form48Print" disabled>Print</button>'+
+  '<div id="form48ReportSettings"></div><div id="form48Feedback"></div><div id="form48ReviewDays"></div><div id="form48PrintArea" hidden></div>'));
+ let unreachable=false;
+ await page.route(/\/admin\/form48(?:[/?]|$)/,r=>{
+  const url=new URL(r.request().url());
+  if(url.pathname.endsWith('/employees'))return r.fulfill({json:{staff:[{userId:'emp',role:'TEACHER',displayName:item.name}]}});
+  if(url.pathname.endsWith('/analysis'))return r.fulfill({json:{summary:{configured:true,tardyMinutes:23,undertimeMinutes:0}}});
+  if(!url.pathname.endsWith('/form48'))return r.fulfill({json:{}});
+  if(unreachable)return r.abort();
+  return r.fulfill({json:{month:'2026-12',staffUserId:'emp',displayName:item.name,records:[{date:item.date,day:15,
+   slots:{AM_OUT:'11:32',PM_IN:'11:52'},gateEvidence:item.closed?[]:[{direction:'IN',time:item.time}]}]}});
+ });
+ await page.addScriptTag({path:'public/form48-report.js'});
+ await page.waitForFunction(()=>document.getElementById('form48Employee').options.length===2);
+ await page.selectOption('#form48Employee','emp');
+ await page.click('#form48FilterForm button');
+ await page.waitForFunction(()=>document.querySelectorAll('.form48-gate-evidence').length===2);
+ Object.assign(item,{closed:true,status:'REJECTED',actions:[]});
+ await page.evaluate(()=>document.dispatchEvent(new Event('attendigo:notifications-updated')));
+ await page.waitForFunction(()=>!document.getElementById('form48Print').disabled&&!document.querySelector('.form48-gate-note'));
+ const copies=page.locator('#form48PrintArea .form48-copy');
+ assert.equal(await copies.count(),2);
+ for(const copy of await copies.all()){
+  assert.deepEqual(await copy.locator('tbody td').allTextContents(),['15','','11:32 AM','11:52 AM','','','']);
+  assert.deepEqual(await copy.locator('tfoot td').allTextContents(),['0','23']);
+ }
+ await page.click('#form48GateReviewButton');
+ await page.getByText('View review history').click();
+ await page.locator('#gateReviewDialog .ms-status').filter({hasText:'Rejected — No DTR credit'}).waitFor();
+ assert.equal(await page.locator('#gateReviewDialog form').count(),0);
+ await page.locator('#gateReviewDialog .ms-close').click();
+ await page.waitForFunction(()=>!document.getElementById('form48Print').disabled);
+ unreachable=true;
+ await page.evaluate(()=>document.dispatchEvent(new CustomEvent('attendigo:gate-review-saved',{detail:{staffId:'emp',date:'2026-12-15'}})));
+ await page.locator('#form48Feedback.is-error').waitFor({state:'attached'});
+ assert.equal(await copies.count(),0);
+ assert.ok(await page.isDisabled('#form48Print'));
+ assert.equal(posts.length,1);
+ console.log('Gate evidence review, closed case and Form 48 refresh verified',width);await page.close();
  }
  }finally{await b.close();}
 }

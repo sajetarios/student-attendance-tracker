@@ -124,7 +124,7 @@ test('batch records are tenant scoped, locked, audited, and reversible without D
   'form48SaveSchoolDefaults','form48LeaveCertified'])assert.ok(html.includes('id="'+id+'"'),id);
  assert.match(client,/form48\/leaves\/batch/);
  assert.match(client,/form48\/defaults/);
- assert.match(sw,/form48-bulk-ui\.js\?v=7/);
+ require('./support/asset-contract').assertCachedAsset(html,sw,'form48-bulk-ui.js',{minimumVersion:8});
 });
 
 test('school certification requires complete and safe school-wide signatories',()=>{

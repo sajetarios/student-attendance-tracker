@@ -460,6 +460,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
        [req.auth.schoolId,staffUserId,from,to]);
     // OB is an authorization, not a clock punch. Attach approved intervals as
     // DTR remarks without filling any missing Form 48 arrival/departure slot.
+    const {reviewJoins,reviewStatus,closed}=require('./gate-exceptions');
     const [approvedOb,physicalGate,missingScans]=await Promise.all([
       pool.query(`SELECT request_id AS "requestId",purpose,destination,starts_at AS "startsAt",ends_at AS "endsAt",completion_status AS "completionStatus",completion_at AS "completionAt",(CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AS "coverageEndsAt"
         FROM staff_official_business_requests
@@ -467,17 +468,18 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
           AND starts_at < ($4::date::timestamp AT TIME ZONE 'Asia/Manila')
           AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')
         ORDER BY starts_at ASC`,[req.auth.schoolId,staffUserId,from,to]),
-      pool.query(`SELECT "schoolDate","eventType","occurredAt" FROM (
-        SELECT to_char(school_date,'YYYY-MM-DD') AS "schoolDate",
-          CASE WHEN gate_direction='IN' THEN 'TIME_IN' ELSE 'TIME_OUT' END AS "eventType",
-          occurred_at AS "occurredAt",event_id
-        FROM staff_attendance_events
-        WHERE school_id=$1 AND staff_user_id=$2
-          AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED'
-          AND school_date >= $3::date AND school_date <= $4::date
+      pool.query(`SELECT "schoolDate","eventType","occurredAt","reviewStatus" FROM (
+        SELECT to_char(g.school_date,'YYYY-MM-DD') AS "schoolDate",
+          CASE WHEN g.gate_direction='IN' THEN 'TIME_IN' ELSE 'TIME_OUT' END AS "eventType",
+          g.occurred_at AS "occurredAt",g.event_id,${reviewStatus} AS "reviewStatus"
+        FROM staff_attendance_events g
+        ${reviewJoins}
+        WHERE g.school_id=$1 AND g.staff_user_id=$2
+          AND g.event_kind='GATE_MOVEMENT' AND g.verification_status='VERIFIED'
+          AND g.school_date >= $3::date AND g.school_date <= $4::date
         UNION ALL
         SELECT to_char(t.school_date,'YYYY-MM-DD') AS "schoolDate",
-          t.event_type AS "eventType",t.occurred_at AS "occurredAt",t.event_id
+          t.event_type AS "eventType",t.occurred_at AS "occurredAt",t.event_id,NULL::text AS "reviewStatus"
         FROM teacher_gate_events t
         WHERE t.school_id=$1 AND t.teacher_user_id=$2 AND t.photo_verified=TRUE
           AND t.school_date >= $3::date AND t.school_date <= $4::date
@@ -494,14 +496,20 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
     const days=new Date(Date.UTC(yearPart,monthPart,0)).getUTCDate();
     const index=new Map();
     for(const ev of events.rows){const key=ev.schoolDate+':'+ev.slot;if(!index.has(key))index.set(key,ev);}
-    // Expose verified physical gate evidence beside the official slots without
-    // creating synthetic DTR punches or changing payroll/absence calculations.
-    const gateByDate=new Map();
+    // Filter only the printable fallback. OB and the review timeline retain all
+    // movements. A later re-entry cannot replace a closed morning arrival.
+    const gateByDate=new Map(),closedArrivals=new Set();
     for(const gate of physicalGate.rows){
       if(!gateByDate.has(gate.schoolDate))gateByDate.set(gate.schoolDate,[]);
       const localTime=new Intl.DateTimeFormat('en-GB',{
         timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
       }).format(new Date(gate.occurredAt));
+      const morning=gate.eventType==='TIME_IN'&&localTime<'12:00';
+      if(closed.includes(gate.reviewStatus)){
+        if(morning)closedArrivals.add(gate.schoolDate);
+        continue;
+      }
+      if(morning&&closedArrivals.has(gate.schoolDate))continue;
       gateByDate.get(gate.schoolDate).push({
         direction:gate.eventType==='TIME_IN'?'IN':'OUT',time:localTime
       });

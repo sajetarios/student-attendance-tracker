@@ -324,13 +324,24 @@
    }catch(err){say(err.message,true);}
    finally{busy=false;$('form48BatchRecordLeave').disabled=false;}
   });
+  let building=false,recheck=false;
+  function refreshBatch({detail}){
+   if(detail&&(!selected.has(detail.staffId)||detail.date?.slice(0,7)!==$('form48Month').value))return;
+   if(building){recheck=true;return;}
+   if(output.hidden||!batchPages().length)return;
+   invalidateBatch();
+   if(busy){say('Gate evidence changed. Preview the selected DTRs again before printing.');return;}
+   $('form48BatchPrint').click();
+  }
+  document.addEventListener('attendigo:gate-review-saved',refreshBatch);
+  document.addEventListener('attendigo:form48-check-pending',refreshBatch);
   $('form48BatchPrint').addEventListener('click',async()=>{
    if(busy)return;
    const ids=[...selected],month=$('form48Month').value;
    if(!month||ids.length<1||ids.length>25){say('Select a report month and 1 to 25 employees for each batch preview.',true);return;}
    const renderer=window.attendigoForm48RenderCopy;
    if(typeof renderer!=='function'){say('Report renderer not available; reload this page.',true);return;}
-   busy=true;$('form48BatchPrint').disabled=true;
+   busy=true;building=true;recheck=false;$('form48BatchPrint').disabled=true;
    invalidateBatch();
    const pages=[],problems=[],checked=new Map();
    try{
@@ -348,6 +359,7 @@
       renderer(data,analysis,"Office's")+renderer(data,analysis,"Employee's")+'</div></div>');
     }
     if(month!==$('form48Month').value||ids.length!==selected.size||ids.some(id=>!selected.has(id))){say('Selection changed. Generate a fresh batch preview.');return;}
+    if(recheck)return;
     readiness=checked;draw();
     const area=$('form48PrintArea');
     area.innerHTML=pages.join('')+'<p class="form48-preview-note">Batch prepared from verified DTR punches. Draft reports require verification and authorized signatures.</p>';
@@ -359,7 +371,11 @@
     say('Prepared '+pages.length+' employee DTRs (office + employee copies). '+
      problems.length+' need schedule or attendance review. Use Print batch / Save PDF after reviewing.');
    }catch(err){say('Batch preview not completed: '+err.message,true);}
-   finally{busy=false;$('form48BatchPrint').disabled=false;}
+   finally{
+    busy=false;building=false;$('form48BatchPrint').disabled=false;
+    if(recheck&&month===$('form48Month').value&&ids.length===selected.size&&ids.every(id=>selected.has(id)))
+     $('form48BatchPrint').click();
+   }
   });
  };
  window.attendigoStaffIdentity?.then(init).catch(()=>{});

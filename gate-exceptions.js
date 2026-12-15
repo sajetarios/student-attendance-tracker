@@ -4,6 +4,14 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const closed=['GATE_ONLY','AUTHORIZED','REJECTED','DOCUMENTED','DTR_CORRECTED','HEAD_REJECTED','ADMIN_REJECTED'];
 // Reuse the append-only attendance ledger. The gate row serializes revisions.
 // A linked correction uses the authoritative status, including reconsideration.
+const reviewJoins=` LEFT JOIN LATERAL (
+  SELECT details FROM staff_attendance_audit a WHERE a.school_id=g.school_id
+   AND a.target_type='GATE_EXCEPTION' AND a.target_id=g.event_id AND action='GATE_REVIEW'
+   ORDER BY (details->>'revision')::int DESC LIMIT 1
+ ) last_action ON TRUE
+ LEFT JOIN staff_missing_scan_requests m ON m.school_id=g.school_id AND m.staff_user_id=g.staff_user_id
+   AND m.request_id=(last_action.details->>'requestId')::uuid
+`;
 const source=`
  FROM staff_attendance_events g
  JOIN school_users u ON u.school_id=g.school_id AND u.user_id=g.staff_user_id
@@ -14,14 +22,7 @@ const source=`
    AND a.details->>'kind'='REVIEW_REQUIRED' AND a.details->>'reason'<>'PERSONNEL_SUSPENSION'
    ORDER BY created_at DESC LIMIT 1
  ) flag ON TRUE
- LEFT JOIN LATERAL (
-  SELECT details FROM staff_attendance_audit a WHERE a.school_id=g.school_id
-   AND a.target_type='GATE_EXCEPTION' AND a.target_id=g.event_id AND action='GATE_REVIEW'
-   ORDER BY (details->>'revision')::int DESC LIMIT 1
- ) last_action ON TRUE
- LEFT JOIN staff_missing_scan_requests m ON m.school_id=g.school_id AND m.staff_user_id=g.staff_user_id
-   AND m.request_id=(last_action.details->>'requestId')::uuid
- WHERE g.school_id=$1 AND g.event_kind='GATE_MOVEMENT' AND g.verification_status='VERIFIED'`;
+${reviewJoins} WHERE g.school_id=$1 AND g.event_kind='GATE_MOVEMENT' AND g.verification_status='VERIFIED'`;
 const state="COALESCE(m.status,last_action.details->>'status','OPEN')";
 const fields=`SELECT g.event_id AS id,g.staff_user_id AS "staffId",u.display_name AS name,
  u.department_id,u.role AS requester_role,g.school_date::text AS date,g.gate_direction AS direction,
@@ -112,7 +113,7 @@ function register(app,pool,auth,recentDate){
      WHERE a.school_id=$1 AND target_id=$2 AND target_type='GATE_EXCEPTION' AND action='GATE_REVIEW'
      ORDER BY (details->>'revision')::int`,[a.schoolId,id])).rows;
    }
-   res.json({rows:rows.map(r=>({...r,actions:options(a,r),own:r.staffId===a.userId}))});
+   res.json({rows:rows.map(r=>({...r,closed:closed.includes(r.status),actions:options(a,r),own:r.staffId===a.userId}))});
   }catch(e){console.warn('Gate review list',e.code||e.name);res.status(503).json({error:'Unable to load gate reviews.'});}
  });
  app.post(base+'/:id',...auth,async(req,res)=>{
@@ -155,4 +156,4 @@ function register(app,pool,auth,recentDate){
   }finally{c?.release();}
  });
 }
-module.exports={evidenceReviews,register,options,overview,closed,initialAlert,notify};
+module.exports={reviewJoins,reviewStatus:state,evidenceReviews,register,options,overview,closed,initialAlert,notify};
