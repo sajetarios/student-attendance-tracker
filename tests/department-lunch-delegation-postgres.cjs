@@ -172,7 +172,7 @@ async function main(){
   const {PNG}=require('pngjs');
   const origin=require('../class-qr-routes').classQrOrigin(process.env.PUBLIC_BASE_URL,process.env.NODE_ENV);
   const scanUrl=origin+'/staff-lunch-checkin.html#'+new URLSearchParams({
-   id:permitted.body.challengeId,token:permitted.body.token
+   id:permitted.body.challengeId,token:permitted.body.token,slot:'PM_IN'
   }).toString();
   const reference=await require('qrcode').toBuffer(scanUrl,{width:360,margin:2,errorCorrectionLevel:'M'});
   const actual=PNG.sync.read(Buffer.from(permitted.body.qrImage.split(',')[1],'base64'));
@@ -341,6 +341,7 @@ async function main(){
    {...qr,location:{latitude:10,longitude:126,accuracyMeters:9,capturedAt:Date.now()}},teacher2.token);
   assert.equal(outside.status,201,'Uncertain but authentic QR can be recorded for review');
   assert.equal(outside.body.status,'PENDING_VERIFICATION');
+  assert.equal(outside.body.reviewCategory,'LOCATION','Out-of-area evidence should explain the review without exposing coordinates');
   const pendingOnly=await pool.query(`SELECT verification_status FROM staff_attendance_events
     WHERE school_id=$1 AND staff_user_id=$2 AND dtr_slot='AM_OUT'`,
     [a.school,teacher2.id]);
