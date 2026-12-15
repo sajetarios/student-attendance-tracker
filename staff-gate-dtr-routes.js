@@ -94,7 +94,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
        regular_hours AS "regularHours",saturday_hours AS "saturdayHours"
        FROM staff_form48_employee_schedules WHERE school_id=$1`,[schoolId]),
      require('./form48-bulk-routes').getSchoolForm48Defaults(pool,schoolId),
-     pool.query(`SELECT "staffUserId","eventType",time,"confirmedMissingReturnExit","reviewedActualExit" FROM (
+     pool.query(`SELECT "staffUserId","eventType",time,"confirmedMissingReturnExit","reviewedActualExit","gateId" FROM (
       SELECT staff_user_id AS "staffUserId",
        CASE WHEN gate_direction='IN' THEN 'TIME_IN' ELSE 'TIME_OUT' END AS "eventType",
        to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time,occurred_at,COALESCE(notes='GUARD_CONFIRMED_EXIT_MISSING_RETURN',FALSE) AS "confirmedMissingReturnExit"
@@ -105,12 +105,12 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
          AND a.details->>'originalDirection'='TIME_IN' AND a.details->>'slot'='PM_OUT'
          AND punch.staff_user_id=g.staff_user_id AND punch.school_date=g.school_date
          AND punch.event_kind='DTR_SLOT' AND punch.dtr_slot='PM_OUT' AND punch.verification_status='VERIFIED'
-         AND punch.occurred_at=g.occurred_at) AS "reviewedActualExit"
+         AND punch.occurred_at=g.occurred_at) AS "reviewedActualExit",g.event_id AS "gateId"
        FROM staff_attendance_events g WHERE school_id=$1 AND school_date=$2::date
         AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED'
       UNION ALL
       SELECT teacher_user_id AS "staffUserId",event_type AS "eventType",
-       to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time,occurred_at,FALSE AS "confirmedMissingReturnExit",FALSE AS "reviewedActualExit"
+       to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time,occurred_at,FALSE AS "confirmedMissingReturnExit",FALSE AS "reviewedActualExit",NULL::uuid AS "gateId"
        FROM teacher_gate_events t WHERE t.school_id=$1 AND t.school_date=$2::date
         AND t.photo_verified=TRUE
         AND NOT EXISTS(SELECT 1 FROM staff_attendance_events e WHERE
@@ -153,6 +153,13 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
        AND captured_at_device < (($2::date+1)::timestamp AT TIME ZONE 'Asia/Manila')
        ORDER BY captured_at_device,event_id`,[schoolId,date])
     ]);
+    const exceptions=require('./gate-exceptions');
+    const cases=new Map((await exceptions.overview(pool,schoolId,date)).map(r=>[r.id,r.status]));
+    for(const row of gate.rows){
+     if(!cases.has(row.gateId))continue;
+     if(exceptions.closed.includes(cases.get(row.gateId)))row.reviewClosed=true;
+     else row.reviewId=row.gateId;
+    }
     const overview=require('./smart-attendance-overview').buildSmartOverview({
      date,staff:staff.rows,schedules:schedules.rows,defaults,memoranda:dtrMemos.rows,offline:offline.rows,
      gate:gate.rows,dtr:dtr.rows,ob:ob.rows,calendarExceptions:calendar.rows,documentedExceptions:documented.rows

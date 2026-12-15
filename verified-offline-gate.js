@@ -143,6 +143,18 @@ async function promoteGateCapture(client,{item,auth,subject,schoolDate}){
    await client.query('RELEASE SAVEPOINT offline_gate_dtr');
    autoDtr={status:'REVIEW_REQUIRED',reason:'AUTO_MATCH_UNAVAILABLE'};
   }
+  if(autoDtr.status==='REVIEW_REQUIRED'){
+   await client.query('SAVEPOINT offline_gate_review');
+   try{
+    const {classifyGateRecord,saveGateClassification}=require('./gate-record-classification');
+    await saveGateClassification(client,{schoolId,actorUserId:actor,gateEventId:item.eventId,
+     classification:classifyGateRecord({autoDtr})});
+   }catch(e){
+    await client.query('ROLLBACK TO SAVEPOINT offline_gate_review');
+    console.warn('Offline gate review unavailable',e.code||e.name);
+   }
+   await client.query('RELEASE SAVEPOINT offline_gate_review');
+  }
  }
  return {status:'GATE_RECORDED',autoDtr,eventType:original.direction,reason:'Verified offline gate movement recorded; timestamp from signed device capture.'};
 }
