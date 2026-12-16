@@ -123,3 +123,26 @@ test('NEEDS_REVIEW prevents later dependent sign-off from being forwarded',async
     else process.env.CLOUD_SYNC_SHARED_SECRET=old;
   }
 });
+test('an unrelated acknowledgment requires review and a temporary outage preserves the same operation for retry',async()=>{
+  const old=process.env.CLOUD_SYNC_SHARED_SECRET;process.env.CLOUD_SYNC_SHARED_SECRET=secret;
+  try{
+    for(const temporary of [true,false]){
+      const h=relayHarness([row('MANUAL_MARKS',uuid,'2026-11-16T08:00:00Z')],()=>{
+        return {results:[{operationId:'other',status:'ACCEPTED'}]};
+      });
+      if(temporary)global.fetch=async()=>{throw Error('network down');};
+      try{
+        const outcome=await cloud.processCloudSyncOutbox(h.pool,{schoolId:school});
+        assert.equal(outcome.sent,0);
+        assert.equal(temporary?outcome.failed:outcome.review,1);
+        const finish=h.queries.find(q=>q.sql.includes(temporary?"SET status='RETRY',last_error":"SET status='REVIEW',last_error"));
+        assert.deepEqual(finish.args.slice(0,3),[uuid,school,1]);
+        assert.match(finish.sql,/attempts=\$3 AND status='PROCESSING'/);
+        assert.ok(h.queries.filter(q=>q.sql.includes('15 minutes')).every(q=>q.args[0]===school));
+      }finally{h.restore();}
+    }
+  }finally{
+    if(old===undefined)delete process.env.CLOUD_SYNC_SHARED_SECRET;
+    else process.env.CLOUD_SYNC_SHARED_SECRET=old;
+  }
+});

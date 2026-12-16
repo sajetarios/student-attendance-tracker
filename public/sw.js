@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v646-operations-intelligence";
+const CACHE = "attendigo-v647-maintenance-and-school-insights";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -159,6 +159,9 @@ const SHELL = [
   "/workspace-policy.js?v=4",
   "/portal.js?v=296",
   "/portal.js?v=297",
+  "/portal.js?v=298",
+  "/school-onboarding.js?v=1",
+  "/school-onboarding.css?v=1",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -307,6 +310,9 @@ const SHELL = [
   "/principal-dashboard.js?v=47",
   "/principal-dashboard.js?v=48",
   "/principal-dashboard.js?v=49",
+  "/principal-dashboard.js?v=50",
+  "/principal-insights.js?v=1",
+  "/principal-insights.css?v=1",
   "/principal-trusted-campus.js?v=6",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",

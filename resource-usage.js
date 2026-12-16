@@ -96,8 +96,9 @@ function createUsageMeter(pool,clock=Date.now){
    lastCleanup=now;
   }
  }
+ const observedPersist=require('./maintenance').watch(pool,'Usage samples',300000,persist);
  function flush(){
-  if(!writing)writing=persist().catch(()=>console.warn('Resource sample persistence delayed.')).finally(()=>{writing=null;});
+  if(!writing)writing=observedPersist().catch(()=>console.warn('Resource sample persistence delayed.')).finally(()=>{writing=null;});
   return writing;
  }
  function snapshot(){

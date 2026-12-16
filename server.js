@@ -49,6 +49,7 @@ const { registerPresenterSelfLunchRoutes } = require('./staff-lunch-presenter-se
 const { registerStaffObRoutes } = require('./staff-ob-routes');
 const { registerStaffLeaveRoutes } = require('./staff-leave-routes');
 const { registerStaffLeaveInboxRoutes } = require('./staff-leave-inbox-routes');
+const { registerInsights, publishWeekly } = require('./principal-insights');
 const { registerPrincipalRoutes } = require('./principal-overview-routes');
 const { registerPrincipalClassImpactRoutes } = require('./principal-class-impact-routes');
 const { getStaffLeaveStatus, gateVisibleLeave } = require('./staff-approved-leave-status');
@@ -220,6 +221,7 @@ app.use((req, res, next) => {
   return jsonParserStandard(req, res, next);
 });
 
+const { watch } = require('./maintenance');
 const systemReliability = require('./system-reliability').createSystemReliability(pool);
 app.use(systemReliability.middleware);
 registerAuthRoutes(app, pool);
@@ -292,7 +294,9 @@ registerPresenterSelfLunchRoutes(app, pool, { authenticateSchoolClient, requireS
 registerStaffObRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStaffLeaveRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStaffLeaveInboxRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
+require('./school-onboarding').registerOnboarding(app,pool,{authenticateSchoolClient,requireSchoolRoles});
 registerPrincipalRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
+registerInsights(app,pool,{authenticateSchoolClient,requireSchoolRoles});
 registerPrincipalClassImpactRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 require('./principal-sdo-routes').registerPrincipalSdoRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
 require('./principal-workspace-routes').registerPrincipalWorkspaceRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
@@ -4819,6 +4823,7 @@ async function processDueTeacherReturns() {
     if (cancelled) console.log(`Automatically ended ${cancelled} temporary substitute cover(s).`);
   } catch (err) {
     console.error('Automatic teacher return check failed:', err.code || err.name || 'UNKNOWN');
+    return {failed:1};
   }
 }
 
@@ -4834,6 +4839,7 @@ async function pruneExpiredSessionsAndLimits() {
     await pool.query("DELETE FROM class_qr_pin_ip_limits WHERE window_expires_at < NOW() - INTERVAL '1 day'");
   } catch (err) {
     console.error('Session cleanup worker failed:', err.code || err.name || 'UNKNOWN');
+    return {failed:1};
   }
 }
 
@@ -4869,7 +4875,7 @@ async function start() {
     });
     return;
   }
-  const refreshSuspensions=singleFlight(()=>require('./suspension-policy').refreshIndefinite(pool));
+  const refreshSuspensions=singleFlight(watch(pool,'Suspension calendar',86400000,()=>require('./suspension-policy').refreshIndefinite(pool)));
   await refreshSuspensions();
   const suspensionTimer = setInterval(()=>refreshSuspensions().catch(error=>console.error('Suspension calendar refresh:',error.code)),86400000);
   suspensionTimer.unref();
@@ -4880,20 +4886,21 @@ async function start() {
   // Remove recovery snapshots 30 days after school deletion, including their
   // child rows via ON DELETE CASCADE. Run at startup and hourly thereafter.
   const { purgeExpiredSchoolDeletionBackups } = require('./platform-school-deletion-routes');
-  const purgeSchoolBackups = singleFlight(() => purgeExpiredSchoolDeletionBackups(pool)
+  const retention = watch(pool, 'Backup retention', 3600000, () => purgeExpiredSchoolDeletionBackups(pool));
+  const purgeSchoolBackups = singleFlight(() => retention()
     .catch(error => console.error('School backup retention worker failed:', error.code || error.name || 'UNKNOWN')));
   await purgeSchoolBackups();
   const backupRetentionTimer = setInterval(purgeSchoolBackups, 60 * 60 * 1000);
   backupRetentionTimer.unref();
   backgroundTimers.push(backupRetentionTimer);
 
-  const pruneSessions = singleFlight(pruneExpiredSessionsAndLimits);
+  const pruneSessions = singleFlight(watch(pool,'Session cleanup',3600000,pruneExpiredSessionsAndLimits));
   void pruneSessions();
   const sessionCleanupTimer = setInterval(() => { void pruneSessions(); }, 60 * 60 * 1000);
   sessionCleanupTimer.unref();
   backgroundTimers.push(sessionCleanupTimer);
 
-  const checkTeacherReturns = singleFlight(processDueTeacherReturns);
+  const checkTeacherReturns = singleFlight(watch(pool,'Teacher returns',60000,processDueTeacherReturns));
   await checkTeacherReturns();
   const teacherReturnTimer = setInterval(() => { void checkTeacherReturns(); }, 60 * 1000);
   teacherReturnTimer.unref();
@@ -4911,6 +4918,12 @@ async function start() {
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
   httpServer = app.listen(port, '0.0.0.0', attendanceListenBacklog, () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
   systemReliability.start();
+  const summarize = singleFlight(watch(pool,'Weekly summaries',3600000,()=>publishWeekly(pool)));
+  const weeklyTick = () => summarize().catch(()=>console.warn('Weekly summary check unavailable.'));
+  const weeklyTimer = setInterval(weeklyTick,3600000);
+  weeklyTimer.unref();
+  backgroundTimers.push(weeklyTimer);
+  void weeklyTick();
   const resourceTimer = setInterval(resourceMeter.flush, 300000);
   resourceTimer.unref();
   backgroundTimers.push(resourceTimer);
@@ -4919,7 +4932,8 @@ async function start() {
   // Catch up on unacknowledged cloud events immediately after a sleeping Free
   // instance resumes. Existing outbox idempotency prevents duplicate dispatch.
   if (registerCloudSyncRoutes.cloudSyncConfigured()) {
-    const syncOnce = singleFlight(() => processCloudSyncOutbox(pool)
+    const forward = watch(pool, 'Cloud sync', 15000, () => processCloudSyncOutbox(pool));
+    const syncOnce = singleFlight(() => forward()
       .catch(err => console.error('Cloud sync worker failed:', err.code || err.name || 'UNKNOWN')));
     void syncOnce();
     const cloudSyncTimer = setInterval(() => { void syncOnce(); }, 15 * 1000);

@@ -49,7 +49,8 @@ function startSmsWorker(pool,{env=process.env,fetchImpl=fetch,interval=5000,logg
    [row.id,result.kind==='accepted'?'SENT':retry?'PENDING':'FAILED',result.id||null,result.status||null,result.error||null,result.delay||60]);
   }
  }
- const launch=()=>{if(running||stopped)return running;running=tick().catch(e=>logger.error('SMS worker code='+diagnosticCode(e))).finally(()=>{running=null;});return running;};
+ const observed=providerReady(env)?require('./maintenance').watch(pool,'SMS delivery',interval,tick):tick;
+ const launch=()=>{if(running||stopped)return running;running=observed().catch(e=>logger.error('SMS worker code='+diagnosticCode(e))).finally(()=>{running=null;});return running;};
  const timer=setInterval(launch,interval);timer.unref();launch();
  logger.log(providerReady(env)?'SMS delivery worker ready; school activation required.':'SMS delivery disabled: configure SEMAPHORE_API_KEY and SMS_DELIVERY_ENABLED=true.');
  return {stop:async()=>{stopped=true;clearInterval(timer);if(running)await running;},tick:launch};

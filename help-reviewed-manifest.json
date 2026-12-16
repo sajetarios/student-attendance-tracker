@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-15. Rechecked schedule creation and the staffing queue after the static file header change. Their forms, navigation, role checks and API handlers are unchanged. Reviewed Form 48 and personal DTR guidance for gate decisions on 2026-12-15. The monthly fallback excludes closed scans and keeps verified times and OB history. Gatekeeper capture, staff history, staff selection, schedule controls, and the two-copy print workflow retain their existing permissions and navigation. Resource controls are inside the existing Super Admin tab, with filter and navigation anchors preserved. The shared portal only changes the diagnostics script URL. QR admission, snapshot reads and roster batching preserve verification, retry, and role boundaries. Reviewed encrypted Lunch QR recovery, presenter actions, staff scan and connectivity help for the same browser and valid session. 2026-12-14: Verified that the four login-media redirects and login-only CSP leave schedule creation, staffing queue routes and their role checks unchanged. Hybrid Lunch QR review covers presenter GPS, session expiry, personal punches, signed scans and independent review. 2026-12-14: Rechecked presenter selection, personal lunch confirmation and staff scan guides against the v13 script and portal. Rotation requires connectivity and never submits a personal punch. 2026-12-14: Checked Lunch QR duplicate and chronology handling. The staff guide still distinguishes verified scans from independent review and pending offline captures. 2026-12-14: Rechecked student confirmation and staff register guides. Batched online scans acknowledge individual committed events. Pending offline records, teacher finalization and staffing steps remain unchanged. 2026-12-14: Reviewed check-in and Lunch QR guidance after batching online reads. Student confirmations remain individual, offline staff scans require review, and teacher, monitoring and staffing permissions are unchanged. 2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged. 2026-12-12: Reviewed the liquid-card and semantic-icon release against production c36d2eee. Refreshed only the 18 workflow reviews affected by four role-matched dashboard icon assignments, decorative leave navigation icons, the expanded Official Business Reviews label, and the Gatekeeper page stylesheet version. Tour instructions, role plans, navigation and form locators, authorization dependencies, QR capture/retry and reconciliation behavior remain unchanged. Rechecked the SF1 Students navigation icon separately; import preview, commit controls and adviser scope are unchanged. Reviewed the Department Head mobile spacing fix: the Gatekeeper offline page only advances its shared stylesheet URL from v10 to v11; the new selectors cannot match that page. Refreshed only that source digest in gatekeeper-scan; guide steps, anchors, authorization, capture/retry behavior and governance scopes are unchanged. 2026-12-13: Reviewed Phases 1-5 comprehensive remediation across all 49 help topics (cookie-only browser auth, MFA lockout/rotation, tenant isolation, async error/pool resilience, SY 2026+ ECR & SF1/SF2/SF9/Form 48/Lunch QR accuracy, offline QR renderer & snapshot parity, WCAG 2.1 AA accessibility & sanitized Help AI question passthrough). All role boundaries, navigation anchors, and step instructions remain accurate and unchanged. 2026-12-13: Updated Principal workspace walkthrough nav anchor from refreshDashboard to principalOverviewNav so launching Ask Attendigo from the Principal Help & Support panel highlights Overview navigation cleanly instead of hidden filter controls, bumped attendigo-help-topics.js cache version to v=23 across portals and service worker.",
+  "review": "2026-12-17. Reviewed the unchanged role, form and navigation targets after integrating school setup, Principal reports, queue fencing and reliability alerts. Verified that guide anchors and authorized workflows remain available.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -366,7 +366,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/workspace-policy.js",
@@ -579,7 +579,7 @@
         ],
         [
           "public/principal-dashboard.js",
-          "9b6958c7445d7629bf76a59ebef4768d2e8ca0ac"
+          "86edb1eae4b42d676b82fd492ea40b41584dc7b1"
         ],
         [
           "public/workspace-policy.js",
@@ -726,7 +726,7 @@
         ],
         [
           "public/principal-dashboard.js",
-          "9b6958c7445d7629bf76a59ebef4768d2e8ca0ac"
+          "86edb1eae4b42d676b82fd492ea40b41584dc7b1"
         ],
         [
           "public/workspace-policy.js",
@@ -1375,7 +1375,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/workspace-policy.js",
@@ -1554,7 +1554,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/workspace-policy.js",
@@ -1717,7 +1717,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/workspace-policy.js",
@@ -1833,7 +1833,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/workspace-policy.js",
@@ -2890,7 +2890,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -2902,7 +2902,7 @@
         ],
         [
           "server.js",
-          "c23bca9bb43610f8b6f653f7945480d9dcf293f5"
+          "687ee50480f06696b5a65e0021d63521a1a48373"
         ]
       ],
       [
@@ -3045,7 +3045,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3174,7 +3174,7 @@
         ],
         [
           "public/platform-reliability.js",
-          "5288f56e4a7f0abdc6174157db197db1ffc415be"
+          "bf95c22a963a4c25456c0316b78fbde2f90a8360"
         ],
         [
           "public/platform-resources.js",
@@ -3182,7 +3182,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/workspace-policy.js",
@@ -3198,11 +3198,11 @@
         ],
         [
           "resource-usage.js",
-          "4102be2e61af751ce4b83c566086b521733dd033"
+          "ca81427fb1977d7b7be20312020d6c6eb55f383b"
         ],
         [
           "system-reliability.js",
-          "b9fb9849bee53e6b6759c1e0c267dc6180febcc2"
+          "fd0da2c6bcc25b4be37ada6691a5078c8f944205"
         ]
       ],
       [
@@ -3300,7 +3300,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/workspace-policy.js",
@@ -3595,7 +3595,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3777,7 +3777,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3898,7 +3898,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/staff-ob-ui.js",
@@ -4014,7 +4014,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -4026,7 +4026,7 @@
         ],
         [
           "server.js",
-          "c23bca9bb43610f8b6f653f7945480d9dcf293f5"
+          "687ee50480f06696b5a65e0021d63521a1a48373"
         ]
       ],
       [
@@ -4398,7 +4398,7 @@
         ],
         [
           "public/portal.js",
-          "dab9e6f4d300a934aef3e8880bdc048f0038296b"
+          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
         ],
         [
           "public/workspace-policy.js",

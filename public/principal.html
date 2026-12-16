@@ -43,6 +43,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script defer src="/attendigo-module-layout.js?v=4"></script>
 <link rel="stylesheet" href="/attendigo-revamp.css?v=11">
 <link rel="stylesheet" href="/principal-operations.css?v=1">
+<link rel="stylesheet" href="/principal-insights.css?v=1">
 </head>
 <body>
 <a class="skip" href="#principalContent">Skip to dashboard content</a>
@@ -220,7 +221,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     <div class="metric-card"><span class="metric-label">Active student records</span><strong id="studentSummaryActive">—</strong><small>Active roster</small></div>
     <div class="metric-card"><span class="metric-label">Accepted classroom QR check-ins</span><strong id="studentSummaryCheckins">—</strong><small>Unique learners on selected date</small></div>
    </div>
-   <div class="surface"><h3>Learner intervention readiness</h3><p>SF2 attendance, SARDO intervention and grade/section breakdowns are visible only after a verified school-level report source is connected to this principal role. No missing learner records are treated as absence.</p></div>
+   <div class="surface"><h3>Learner intervention readiness</h3><p>Review confirmed absences with advisers. Missing entries never establish absence.</p><button class="quiet-button" type="button" data-jump="overview" data-principal-focus="schoolInsights">Review attendance and learning</button></div>
    <div class="surface"><h3>Reporting caution</h3><p>Official SF2 totals, absences and SARDO designations require separate validated records. QR activity alone does not prove school attendance.</p></div>
   </section>
   <section id="overviewPanel" class="panel" data-panel="overview" data-school-memo-dashboard>
@@ -232,6 +233,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     <div class="metric-card metric-teal"><span class="metric-icon" data-ui-icon="qr-code" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 12a10 10 0 1 1-5.8-9.1 M8 12l3 3L22 4"/></svg></span><span class="metric-label">Class QR scans</span><strong id="acceptedClassCheckins">—</strong><small>Unique learners · not SF2</small></div>
    </div>
 
+   <section class="surface" id="schoolInsights" aria-label="Attendance and learning" aria-live="polite">Checking attendance and learning records…</section>
    <div class="principal-report-grid">
     <section class="surface insights-surface" aria-labelledby="attentionHeading">
      <div class="card-heading"><div><h3 id="attentionHeading">Review desk</h3></div></div>
@@ -600,7 +602,8 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-attendance.js?v=8" defer></script>
 <script src="/attendance-sync-center.js?v=6" defer></script>
 <script src="/photo-editor.js?v=12" defer></script>
-<script src="/principal-dashboard.js?v=49" defer></script>
+<script src="/principal-insights.js?v=1" defer></script>
+<script src="/principal-dashboard.js?v=50" defer></script>
 <script defer src="/school-memo-banner.js?v=14"></script>
 <script src="/modal-focus-trap.js?v=1" defer></script>
 </body>

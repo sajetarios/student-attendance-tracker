@@ -115,6 +115,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (!response.ok) {
       const error = new Error(data?.error || `Request failed (${response.status}).`);
       error.status = response.status;
+      if(url==='/api/sections' && Array.isArray(data?.similarSections))error.similarSections=data.similarSections;
       // Structured importer validation only contains row numbers and safe error labels.
       if(Array.isArray(data?.details)) error.details=data.details.slice(0,25);
       if (data?.code === 'SF1_SCHOOL_YEAR_REQUIRED') {
@@ -617,7 +618,21 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (view === 'classQrMonitor' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:class-qr-monitor-open'));
     if (view === 'form48Reports' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:dtr-overview-open'));
     if (view === 'dashboard') {
-      if (role === 'SCHOOL_ADMIN') void refreshAdminOperations();
+      if (role === 'SCHOOL_ADMIN') {
+        void refreshAdminOperations();
+        void window.loadSchoolSetup?.({api,offline:schoolWorkspaceOffline,branding:schoolEntitlements?.features?.custom_branding!==false,go(target){
+          if(target==='academic')return document.dispatchEvent(new Event('attendigo:open-academic'));
+          if(target==='policy'){
+            const policy=$('missingScanPolicyNav');
+            if(policy)policy.click();else showToast('Attendance Settings is still loading. Try again.',true);
+            return;
+          }
+          if(['departments','accounts'].includes(target)){setView('teachers');setAdminManagementTab(target);return;}
+          if(target==='settings'){setView('schedules');window.ScheduleWorkspaceUI?.setTab('settings');return;}
+          if(target==='hours'){setView('form48Reports');const hours=$('smartAttendanceHours');if(hours){hours.open=true;hours.scrollIntoView({block:'center'});}return;}
+          setView(target);
+        }});
+      }
       window.AttendigoSardo?.refresh();
     }
     if (role === 'DEPARTMENT_HEAD' && view === 'sf2' && !schoolWorkspaceOffline()) {
@@ -7671,7 +7686,7 @@ let teacherActionMenuListenersInstalled = false;
       // The online-only platform diagnostics bundle is never loaded by any school role.
       if (!document.querySelector('script[data-platform-reliability]')) {
         const diagnostics = document.createElement('script');
-        diagnostics.src = '/platform-reliability.js?v=10';
+        diagnostics.src = '/platform-reliability.js?v=11';
         diagnostics.async = true;
         diagnostics.dataset.platformReliability = 'true';
         document.head.append(diagnostics);

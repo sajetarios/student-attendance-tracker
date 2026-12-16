@@ -144,9 +144,12 @@ async function processCloudSyncOutbox(pool, { schoolId = null } = {}) {
   processingCloudOutbox=true;
   try {
     // Recovery after a server restart never discards an unacknowledged operation.
+    let recovered=0;
     for(const table of ['school_cloud_sync_outbox','school_cloud_sync_operations']){
-      await pool.query(`UPDATE ${table} SET status='RETRY',next_attempt_at=NOW(),updated_at=NOW()
-        WHERE status='PROCESSING' AND updated_at<NOW()-INTERVAL '15 minutes'`);
+      const reset=await pool.query(`UPDATE ${table} SET status='RETRY',next_attempt_at=NOW(),updated_at=NOW()
+        WHERE status='PROCESSING' AND updated_at<NOW()-INTERVAL '15 minutes'
+          AND ($1::uuid IS NULL OR school_id=$1) AND sent_at IS NULL`,[schoolId]);
+      recovered+=reset.rowCount||0;
     }
     // Select only actionable rows (PENDING/RETRY/PROCESSING) for schools that do NOT
     // have an earlier unresolved REVIEW row, so one school's REVIEW items never fill
@@ -192,9 +195,20 @@ async function processCloudSyncOutbox(pool, { schoolId = null } = {}) {
       const column=legacy?'outbox_id':'operation_id';
       const claimed=await pool.query(`
         UPDATE ${table} SET status='PROCESSING',attempts=attempts+1,updated_at=NOW()
-        WHERE ${column}=$1 AND status IN ('PENDING','RETRY') RETURNING attempts`,
-        [row.rowId]);
+        WHERE ${column}=$1 AND school_id=$2 AND status IN ('PENDING','RETRY')
+          AND sent_at IS NULL AND next_attempt_at<=NOW() RETURNING attempts`,
+        [row.rowId,row.schoolId]);
       if(!claimed.rowCount){blockedSchools.add(String(row.schoolId));continue;}
+      // Fence completions by the school and claim generation, including after lease recovery.
+      const attempts=claimed.rows[0].attempts;
+      const finish=async (changes,values=[])=>{
+        const result=await pool.query(`UPDATE ${table} SET ${changes},updated_at=NOW()
+          WHERE ${column}=$1 AND school_id=$2 AND attempts=$3 AND status='PROCESSING'`,
+          [row.rowId,row.schoolId,attempts,...values]);
+        if(!result.rowCount)blockedSchools.add(String(row.schoolId));
+        return result.rowCount;
+      };
+      let needsReview=false;
       try {
         const checkedUrl = await validateCloudSyncUrl(row.cloudBaseUrl, { resolveDns: true });
         if (!checkedUrl.ok) throw new Error(checkedUrl.error || 'Blocked cloud destination address.');
@@ -207,46 +221,45 @@ async function processCloudSyncOutbox(pool, { schoolId = null } = {}) {
           body,redirect:'error',signal:AbortSignal.timeout(15000)
         });
         const data=await response.json().catch(()=>({}));
-        const item=data.results?.[0]||{};
+        const item=data?.results?.[0]||{};
         const echoed=legacy?item.eventId:item.operationId;
-        if(!response.ok)throw new Error(data.error||'Cloud returned HTTP '+response.status);
+        if(!response.ok){
+          needsReview=response.status>=400&&response.status<500&&![408,425,429].includes(response.status);
+          throw new Error('Cloud returned HTTP '+response.status);
+        }
+        needsReview=true;
         if(String(echoed)!==String(row.operationId))
           throw new Error('Cloud response did not acknowledge the expected operation ID.');
         const accepted=legacy?['ACCEPTED','ALREADY_SYNCED','DUPLICATE'] : ['ACCEPTED','ALREADY_SYNCED'];
         if(accepted.includes(item.status)){
-          await pool.query(`UPDATE ${table} SET status='SENT',last_error=NULL,
-            sent_at=NOW(),updated_at=NOW() WHERE ${column}=$1`,[row.rowId]);
+          needsReview=false;
+          if(!await finish("status='SENT',last_error=NULL,sent_at=NOW()"))continue;
+          sent++;
           await pool.query(`UPDATE school_cloud_sync_settings
             SET last_success_at=NOW(),last_error=NULL,updated_at=NOW() WHERE school_id=$1`,
             [row.schoolId]);
-          sent++;
           continue;
         }
         if(['REJECTED','NEEDS_REVIEW'].includes(item.status)){
-          const reason=String(item.reason||item.code||'Cloud rejected this record for review.').slice(0,500);
-          await pool.query(`UPDATE ${table} SET status='REVIEW',
-            last_error=$2,updated_at=NOW() WHERE ${column}=$1`,[row.rowId,reason]);
-          await pool.query('UPDATE school_cloud_sync_settings SET last_error=$2 WHERE school_id=$1',
-            [row.schoolId,reason]);
-          review++;
-          blockedSchools.add(String(row.schoolId));
-          continue;
+          throw new Error(String(item.reason||item.code||'Cloud rejected this record for review.').slice(0,500));
         }
         throw new Error('Cloud returned an unexpected synchronization result.');
       }catch(error){
-        const attempts=claimed.rows[0].attempts;
         const delaySeconds=Math.min(3600,15*(2**Math.min(attempts-1,8)));
         const reason=String(error.message||'Cloud forwarding failed.').slice(0,500);
-        await pool.query(`UPDATE ${table} SET status='RETRY',last_error=$2,updated_at=NOW(),
-          next_attempt_at=NOW()+($3::text || ' seconds')::interval WHERE ${column}=$1`,
-          [row.rowId,reason,delaySeconds]);
+        if(needsReview){
+          if(!await finish("status='REVIEW',last_error=$4",[reason]))continue;
+          review++;
+        }else{
+          if(!await finish("status='RETRY',last_error=$4,next_attempt_at=NOW()+($5::int * interval '1 second')",[reason,delaySeconds]))continue;
+          failed++;
+        }
         await pool.query('UPDATE school_cloud_sync_settings SET last_error=$2 WHERE school_id=$1',
           [row.schoolId,reason]);
-        failed++;
         blockedSchools.add(String(row.schoolId));
       }
     }
-    return {sent,failed,review,skipped:false};
+    return {sent,failed,review,recovered,skipped:false};
   }finally{processingCloudOutbox=false;}
 }
 

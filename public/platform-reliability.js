@@ -101,6 +101,27 @@ window.attendigoStaffIdentity.then(user=>{
   kpi(cards,'High-priority incidents',current?displayNumber(count('HIGH')):'Not verified','Reported open incidents',current&&number(count('HIGH'))>0?'warning':'');
   kpi(cards,'Cloud queue',current?displayNumber(sync?.cloud?.queued):'Not verified','Server-observed sync queue');
   holder.append(cards);
+  const m=current?s?.maintenance:null, jobs=m?.jobs||[];
+  const problems=jobs.filter(j=>['FAILED','STALLED'].includes(j.status));
+  const maintenance=el('section',null,'rh-chart'),tiles=el('div',null,'rh-kpis');
+  maintenance.append(el('h3','Automated maintenance'),el('p','Platform-wide · active server workers and measured database growth'));
+  const mb=bytes=>Number.isFinite(bytes)?(bytes/1048576).toFixed(1)+' MiB':'Waiting for data';
+  kpi(tiles,'Worker issues',jobs.length?String(problems.length):'Unavailable',problems.map(j=>j.name).join(', ')||jobs.length+' monitored processes',problems.length?'critical':'');
+  const cloudJob=jobs.find(j=>j.name==='Cloud sync');
+  kpi(tiles,'Sync jobs requeued',cloudJob?String(cloudJob.recovered):'No worker sample','Expired claims since restart');
+  kpi(tiles,'Database size',mb(m?.growth?.bytes),m?.growth?.daily==null?'Trend needs 48 hours':mb(m.growth.daily)+' per day');
+  kpi(tiles,'In 30 days',mb(m?.growth?.projected),'Estimate from observed growth');
+  const states={LEARNING:'Learning baseline',WAITING:'Waiting for traffic',STABLE:'Within thresholds',WATCH:'Watching',REGRESSION:'Review release'};
+  kpi(tiles,'Release comparison',states[m?.release?.status]||'Unavailable',m?.release?.base?'Compared with '+m.release.base.commit.slice(0,8):'Needs a prior release sample',m?.release?.status==='REGRESSION'?'critical':'');
+  kpi(tiles,'Backup integrity',({OBSERVED:'Restore verified',STALE:'Overdue',REQUIRES_ATTENTION:'Check workflow'})[m?.backup]||'Unverified','Encrypted readback and restore');
+  maintenance.append(tiles);
+  if(jobs.length){
+    const details=el('details');details.dataset.detailKey='workers';details.open=openDetails.has('workers');
+    details.append(el('summary','Worker history since restart'));
+    for(const job of jobs)details.append(el('p',job.name+' · '+job.status.toLowerCase()+' · Last run '+date(job.finished)+(job.failed?' · Last failure '+date(job.failed):'')));
+    maintenance.append(details);
+  }
+  holder.append(maintenance);
   const trend=el('section',null,'rh-chart'),receipt=el('section',null,'rh-chart');
   trend.append(el('h3','Application monitoring'),el('p','Stored server observations · 5-minute recent samples, hourly older samples'));
   const controls=el('div',null,'rh-chart-controls'),select=el('select');select.setAttribute('aria-label','Select monitoring metric');
@@ -178,7 +199,7 @@ window.attendigoStaffIdentity.then(user=>{
   table(provision,['Role','Status','Reports','Latest bucket'],(sync?.readiness||[]).map(x=>[x.role,x.status,x.reports,date(x.latest)]));
   const integrity=card('Read-only attendance integrity',s?.scope||'No diagnostic sample available.');
   metrics(integrity,Object.entries(s?.integrity||{}).map(([k,v])=>[k.replace(/([A-Z])/g,' $1'),schoolId?(s?.integrityBySchool?.[schoolId]?.[k]??0):v]));
-  const rec=card('Controlled recovery','Existing native synchronization and provisioning recovery remain unchanged. Diagnostic sampling is single-flight with bounded backoff.');
+  const rec=card('Controlled recovery','Expired cloud claims retry with their original IDs. Ambiguous acknowledgments stay under review. Diagnostic sampling is single-flight with bounded backoff.');
   metrics(rec,[['Prior diagnostic failures before successful sample',s?.recovery?.previousDiagnosticFailures],['Current diagnostic state',data.lastError|| (data.stale?'Not verified':'Recent sample')],['Attendance data mutation','None']]);
   const backups=card('Database backup & recovery',backup.note);
   const backupStatus={OBSERVED:'Verified restore observed',STALE:'Restore evidence is older than 36 hours',REQUIRES_ATTENTION:'Latest backup run requires attention',UNAVAILABLE:'Evidence unavailable',NOT_CONFIGURED:'Production evidence source unavailable here',NOT_VERIFIED:'Awaiting verified recovery evidence'};
