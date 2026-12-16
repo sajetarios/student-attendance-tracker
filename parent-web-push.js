@@ -111,9 +111,7 @@ function startParentPushWorker(pool,{env=process.env,pollMs=15000}={}){
  if(!vapidConfig(env)){console.log('Parent Web Push disabled: no valid VAPID configuration.');return null}
  console.log('Parent Web Push worker enabled.');
  let busy=false;
- async function tick(){
-   if(busy)return;busy=true;
-   try{
+ async function processBatch(){
      await pool.query("UPDATE parent_push_deliveries SET state='FAILED',last_error='Retry limit reached'"+
        " WHERE ((state='SENDING' AND lease_until<NOW()) OR state='RETRY') AND attempts>=4");
      const claimed=await pool.query([
@@ -168,7 +166,11 @@ function startParentPushWorker(pool,{env=process.env,pollMs=15000}={}){
          console.warn('Parent push processing temporary error:',error.code||error.name||'UNKNOWN');
        }
      }
-   }catch(error){console.warn('Parent push worker unavailable:',error.code||error.name||'UNKNOWN')}
+ }
+ const observed=require('./maintenance').watch(pool,'Parent notifications',pollMs,processBatch);
+ async function tick(){
+   if(busy)return;busy=true;
+   try{await observed()}catch(error){console.warn('Parent push worker unavailable:',error.code||error.name||'UNKNOWN')}
    finally{busy=false}
  }
  void tick();

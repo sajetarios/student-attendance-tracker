@@ -1289,7 +1289,23 @@
   const scope=data.departmentId?($('departmentFilter').selectedOptions?.[0]?.textContent||'Selected department'):'All departments';
   status('Live report · '+scope+' · '+data.schoolDate+' · verified source records only','success');
  }
+ async function loadInsights(query,current,signal){
+  const host=$('schoolInsights');
+  if(!host)return;
+  try{
+   const response=await fetch('/api/principal/insights?'+query.toString(),{credentials:'same-origin',cache:'no-store',signal});
+   if(response.status===401){await revokeAndRedirectToLogin();return;}
+   if(!response.ok)throw Error('Report unavailable');
+   const report=await response.json();
+   if(sequence!==current)return;
+   window.renderPrincipalInsights(host,report,date=>{$('reportDate').value=date;void load();},
+     id=>{$('departmentFilter').value=id;void load();});
+  }catch(error){
+   if(sequence===current&&error.name!=='AbortError')host.textContent='Attendance and learning data is unavailable. Refresh to check again.';
+  }
+ }
  async function load(){
+  if($('schoolInsights'))$('schoolInsights').textContent='Checking attendance and learning records…';
   if(abort)abort.abort();abort=new AbortController();const current=++sequence;
   classImpact=null;
   renderClassImpact(null);
@@ -1305,6 +1321,7 @@
    if(!response.ok)throw Error(data.error||'Report request failed ('+response.status+').');
    if(current!==sequence)return;
    render(data);
+   void loadInsights(query,current,abort.signal);
    if(['personal','calendar','security'].includes(activeSection))void loadWorkspace();
    // Isolated optional read: an unavailable coverage source does not hide DTR
    // metrics or turn unknown instructional coverage into a false zero.
@@ -1329,6 +1346,7 @@
   }catch(error){
    if(error.name==='AbortError'||current!==sequence)return;
    latest=null;
+   if($('schoolInsights'))$('schoolInsights').textContent='Check your connection and refresh the report.';
    $('departmentLunchLocationNote').hidden=true;
    $('attentionList').replaceChildren(make('p','source-note','Current review counts are unavailable.'));
    $('briefingActions').replaceChildren();

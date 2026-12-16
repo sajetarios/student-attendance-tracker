@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -68,11 +68,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pg16-tools"
           cat > "$RUNNER_TEMP/pg16-tools/pg_dump" <<'EOF'
           #!/bin/sh
-          exec docker run --rm --network host -v /tmp:/tmp -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE postgres:16 pg_dump "$@"
+          exec docker run --rm --network host -v /tmp:/tmp -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE public.ecr.aws/docker/library/postgres:16 pg_dump "$@"
           EOF
           cat > "$RUNNER_TEMP/pg16-tools/pg_restore" <<'EOF'
           #!/bin/sh
-          exec docker run --rm --network host -v /tmp:/tmp -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE postgres:16 pg_restore "$@"
+          exec docker run --rm --network host -v /tmp:/tmp -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE public.ecr.aws/docker/library/postgres:16 pg_restore "$@"
           EOF
           chmod +x "$RUNNER_TEMP/pg16-tools/pg_dump" "$RUNNER_TEMP/pg16-tools/pg_restore"
           echo "$RUNNER_TEMP/pg16-tools" >> "$GITHUB_PATH"

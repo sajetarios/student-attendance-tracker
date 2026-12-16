@@ -84,7 +84,7 @@ function releaseInfo(env=process.env) {
 function classify({requests,errors,slow,queuedOld,integrity,readinessFailures,poolWaiting}) {
  return [
   {key:'api-5xx',category:'APPLICATION',severity:'HIGH',active:requests>=10&&errors>=3&&errors/requests>=0.1,description:'At least 3 server errors and 10% of API requests failed in the observation window.'},
-  {key:'api-slow',category:'APPLICATION',severity:'MEDIUM',active:requests>=10&&slow>=3&&slow/requests>=0.2,description:'At least 20% of observed API requests exceeded two seconds.'},
+  {key:'api-slow',category:'APPLICATION',severity:'HIGH',active:requests>=10&&slow>=3&&slow/requests>=0.2,description:'At least 20% of observed API requests exceeded two seconds.'},
   {key:'database-pool-wait',category:'DIAGNOSTICS',severity:'HIGH',active:poolWaiting>0,description:'Requests were waiting for an application database connection in two consecutive diagnostic samples. Review connection usage and long-running queries.'},
   {key:'cloud-retry-old',category:'SYNC',severity:'HIGH',active:queuedOld>0,description:'Server-observed cloud operations have repeated retries and are older than one hour.'},
   {key:'attendance-invariants',category:'INTEGRITY',severity:'HIGH',active:integrity>0,description:'Read-only integrity checks found records requiring authorized review. No school records were changed.'},
@@ -92,6 +92,7 @@ function classify({requests,errors,slow,queuedOld,integrity,readinessFailures,po
  ];
 }
 const CHECKS = [
+ ['duplicateActiveLearnerNumbers', "SELECT school_id,count(*)::int AS n FROM (SELECT school_id,btrim(lrn) FROM students WHERE active AND btrim(lrn) ~ '^[0-9]{12}$' GROUP BY school_id,btrim(lrn) HAVING count(*)>1) x GROUP BY school_id"],
  ['duplicateAcceptedLearnerPunches', "SELECT school_id,count(*)::int AS n FROM (SELECT school_id,student_id,school_date,attendance_scope,period_id,event_type FROM attendance_events WHERE school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 AND sync_status='ACCEPTED' GROUP BY school_id,student_id,school_date,attendance_scope,period_id,event_type HAVING count(*)>1) x GROUP BY school_id"],
  ['duplicatePersonnelGateEvents', "SELECT school_id,count(*)::int AS n FROM (SELECT school_id,teacher_user_id,school_date,event_type FROM teacher_gate_events WHERE school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 GROUP BY school_id,teacher_user_id,school_date,event_type HAVING count(*)>1) x GROUP BY school_id"],
  ['unlinkedLearnerAttendance', "SELECT a.school_id,count(*)::int AS n FROM attendance_events a LEFT JOIN students s ON s.school_id=a.school_id AND s.student_id=a.student_id LEFT JOIN class_periods p ON p.school_id=a.school_id AND p.period_id=a.period_id WHERE a.school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 AND (s.student_id IS NULL OR (a.attendance_scope='CLASS' AND p.period_id IS NULL)) GROUP BY a.school_id"],
@@ -157,7 +158,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
  async function observation(db,item,active) {
   if(active) {
    await db.query(
-    "INSERT INTO system_reliability_incidents AS i(incident_key,category,severity,school_id,description,history) VALUES($1,$2,$3,$4,$5,jsonb_build_array(jsonb_build_object('at',now(),'action','DETECTED'))) ON CONFLICT(incident_key) DO UPDATE SET last_seen=now(),observations=i.observations+1,recurrence=i.recurrence+CASE WHEN i.status='RESOLVED' THEN 1 ELSE 0 END,status=CASE WHEN i.status='RESOLVED' THEN 'OPEN' ELSE i.status END,resolved_at=NULL,history=CASE WHEN i.status='RESOLVED' THEN (SELECT coalesce(jsonb_agg(value ORDER BY ord),'[]'::jsonb) FROM (SELECT value,ord FROM jsonb_array_elements(i.history||jsonb_build_array(jsonb_build_object('at',now(),'action','REOPENED'))) WITH ORDINALITY AS x(value,ord) ORDER BY ord DESC LIMIT 50) h) ELSE i.history END",
+    "INSERT INTO system_reliability_incidents AS i(incident_key,category,severity,school_id,description,history) VALUES($1,$2,$3,$4,$5,jsonb_build_array(jsonb_build_object('at',now(),'action','DETECTED'))) ON CONFLICT(incident_key) DO UPDATE SET last_seen=now(),severity=EXCLUDED.severity,description=EXCLUDED.description,observations=i.observations+1,recurrence=i.recurrence+CASE WHEN i.status='RESOLVED' THEN 1 ELSE 0 END,status=CASE WHEN i.status='RESOLVED' THEN 'OPEN' ELSE i.status END,resolved_at=NULL,history=CASE WHEN i.status='RESOLVED' THEN (SELECT coalesce(jsonb_agg(value ORDER BY ord),'[]'::jsonb) FROM (SELECT value,ord FROM jsonb_array_elements(i.history||jsonb_build_array(jsonb_build_object('at',now(),'action','REOPENED'))) WITH ORDINALITY AS x(value,ord) ORDER BY ord DESC LIMIT 50) h) ELSE i.history END",
     [item.key,item.category,item.severity,item.schoolId||null,item.description]);
    if(['HIGH','CRITICAL'].includes(item.severity))await db.query(
     "INSERT INTO user_notifications(school_id,recipient_kind,recipient_id,event_key,category,title,body,action_url) SELECT NULL,'PLATFORM',p.user_id,'reliability:'||i.incident_key||':'||i.recurrence,'SYSTEM','System reliability: '||i.severity,i.description,'/portal.html?view=platformReliability' FROM platform_users p CROSS JOIN system_reliability_incidents i WHERE p.active AND i.incident_key=$1 AND NOT EXISTS (SELECT 1 FROM user_notifications n WHERE n.recipient_kind='PLATFORM' AND n.recipient_id=p.user_id AND left(n.event_key,length('reliability:'||i.incident_key||':'))='reliability:'||i.incident_key||':' AND n.created_at>now()-interval '1 hour') ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING",
@@ -227,7 +228,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
      description:'The latest production backup recovery verification needs attention. Use the workflow record to investigate the failed step.'},backup.incidentActive);
    }
    const openIntegrity=(await db.query("SELECT incident_key,school_id FROM system_reliability_incidents WHERE category='INTEGRITY' AND status<>'RESOLVED'")).rows;
-   for(const schoolId of Object.keys(integrityBySchool))await observation(db,{key:'integrity-'+schoolId,category:'INTEGRITY',severity:'HIGH',schoolId,description:'Recent read-only attendance invariant checks found records requiring authorized review. No attendance records were modified.'},true);
+   for(const schoolId of Object.keys(integrityBySchool))await observation(db,{key:'integrity-'+schoolId,category:'INTEGRITY',severity:'HIGH',schoolId,description:'Attendance or learner identity checks found records requiring authorized review. No attendance records were modified.'},true);
    for(const row of openIntegrity)if(!integrityBySchool[row.school_id])await observation(db,{key:row.incident_key},false);
    if(failures>0){
     const recovered={key:'diagnostic-recovery',category:'DIAGNOSTICS',severity:'MEDIUM',description:'A failed diagnostic observation subsequently completed successfully.'};
@@ -236,6 +237,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    }
    const prior=(await db.query("SELECT checked_at,report FROM system_reliability_snapshot WHERE singleton=true")).rows[0];
    const sampledAt=now();
+   report.maintenance=await require('./maintenance').maintenanceSample({db,pool,previous:prior,report,at:sampledAt,commit:release.commit,backup,observe:observation});
    report.history=mergeObservationHistory(prior,report,sampledAt);
    await db.query("INSERT INTO system_reliability_snapshot(singleton,checked_at,report) VALUES(true,$2::timestamptz,$1::jsonb) ON CONFLICT(singleton) DO UPDATE SET checked_at=EXCLUDED.checked_at,report=EXCLUDED.report",[JSON.stringify(report),new Date(sampledAt).toISOString()]);
    // Only diagnostic counters expire, never attendance or incident records.

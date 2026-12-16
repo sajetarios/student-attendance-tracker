@@ -1,0 +1,27 @@
+#schoolSetupWizard{--setup-accent:var(--admin-accent-ink,#1758a6);grid-column:1/-1;min-width:0;margin-block:0 16px;padding:clamp(16px,2.2vw,28px);border-radius:18px}
+#schoolSetupWizard[hidden]{display:none!important}
+#schoolSetupWizard :is(h3,h4,p){margin:0;line-height:1.45}
+#schoolSetupWizard h4{font-size:1.25rem}
+#schoolSetupWizard .setup-head,#schoolSetupWizard .setup-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+#schoolSetupWizard .setup-head>div{flex:1 1 13rem}
+#schoolSetupWizard progress{display:block;width:min(26rem,100%);height:10px;accent-color:var(--setup-accent);margin-top:8px}
+#schoolSetupWizard .setup-layout{display:grid;grid-template-columns:minmax(210px,1fr) minmax(0,1.8fr);gap:22px;margin-top:20px}
+#schoolSetupWizard nav{display:grid;gap:4px;align-content:start}
+#schoolSetupWizard nav button{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;color:inherit;background:none;border:1px solid transparent;border-radius:10px}
+#schoolSetupWizard nav [aria-current]{background:color-mix(in srgb,var(--setup-accent) 9%,transparent);border-color:var(--setup-accent)}
+#schoolSetupWizard .setup-tick{color:#0b9377}
+#schoolSetupWizard .setup-detail{align-self:start;border:1px solid #8296af50;border-radius:14px;padding:18px;overflow-wrap:anywhere}
+#schoolSetupWizard .setup-detail :is(p,ul){margin:10px 0}
+#schoolSetupWizard .setup-detail>button{margin:4px 8px 4px 0}
+#schoolSetupWizard .setup-foot{border-top:1px solid #8296af50;margin-top:18px;padding-top:16px}
+#schoolSetupWizard .setup-fields{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-block:14px}
+#schoolSetupWizard .setup-fields label{flex:1 1 135px;min-width:0}
+#schoolSetupWizard .setup-fields :is(input,select){width:100%;min-width:0;box-sizing:border-box;padding:10px;border:1px solid #8296af88;border-radius:8px;font-size:1rem}
+#schoolSetupWizard button{white-space:normal;min-height:42px;padding:9px 12px;height:auto}
+#schoolSetupWizard .setup-fields p:empty{display:none}
+@media(max-width:760px){
+ #schoolSetupWizard .setup-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+ #schoolSetupWizard nav{max-height:175px;overflow:auto}
+ #schoolSetupWizard .setup-detail{padding:12px}
+ #schoolSetupWizard button{font-size:1rem}
+}

@@ -28,3 +28,9 @@ change attendance, school schedules, leave, OB, SF2, or authorization decisions.
   automated repair. No new automated mutation or service restart is authorized.
 - Diagnostic readiness buckets expire after 30 days; per-incident history is
   bounded to the most recent 50 transitions. No attendance records are purged.
+
+## Maintenance observations in v647
+
+The worker list shows enabled server tasks and their last outcomes on the reporting instance. A failed task or a missed run beyond three intervals (at least five minutes) requires attention. An alert for slow APIs requires two observed windows with at least ten requests, three slow responses and 20% over two seconds. The deployment check compares the mean response time and error proportion to the preceding revision's last twelve qualifying observations from the prior 24 hours. It needs two baseline samples. Two qualifying windows at double the previous latency and at least 500 ms, or at least three errors and an increase of five percentage points, raise a regression alert. Check traffic and logs before attributing a change to a deployment. No empty sample clears an alert.
+
+PostgreSQL database size is measured in bytes. The first daily samples are retained for 30 days. After at least 48 hours, the net daily change projects 30 days ahead. This measures database size, not billed storage. Restore evidence older than 36 hours and missing verification steps trigger an evidence warning. A provider outage leaves evidence unavailable. Duplicate learner numbers and accepted attendance anomalies are reported as counts by school. Review them against the original records. The relay can reclaim an unsent claim older than 15 minutes, subject to configured cloud forwarding, retry deadlines and the school's review queue. It never changes an accepted source attendance record.

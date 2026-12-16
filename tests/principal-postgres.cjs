@@ -53,6 +53,8 @@ async function main(){
   await event(b,teacherB,'VERIFIED','AM_IN');
   const app=express();app.use(express.json());
   const {authenticateSchoolClient,requireSchoolRoles}=createAuthMiddleware(pool);
+  require('../school-onboarding').registerOnboarding(app,pool,{authenticateSchoolClient,requireSchoolRoles});
+  require('../principal-insights').registerInsights(app,pool,{authenticateSchoolClient,requireSchoolRoles});
   registerPrincipalRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
   registerPrincipalClassImpactRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
   registerPrincipalWorkspaceRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
@@ -103,6 +105,55 @@ async function main(){
   const forbidden=await fetch(base+'/api/principal/overview',{method:'POST',
    headers:{Authorization:'Bearer '+principal.token}});
   assert.equal(forbidden.status,404,'Principal endpoint has no write action');
+  const request=async (path,account)=>fetch(base+path,{headers:{Authorization:'Bearer '+account.token}});
+  const setup='/api/admin/onboarding',dashboard='/api/principal/insights';
+  assert.equal((await request(setup,principal)).status,403);
+  assert.equal((await request(dashboard,admin)).status,403);
+  assert.equal((await request(dashboard,teacher)).status,403);
+  assert.equal((await request(dashboard+'?departmentId='+b.dep,principal)).status,404);
+  assert.equal((await request(dashboard+'?date=wrong',principal)).status,400);
+  const initial=await (await request(setup,admin)).json();
+  assert.equal(initial.steps.length,8);
+  assert.equal(initial.ready,false);
+  assert.equal(initial.departments.length,1);
+  const shift=n=>new Date(Date.parse(today+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
+  const yesterday=shift(-1);
+  const year=(await pool.query(`INSERT INTO school_years(school_id,school_year_label,start_date,end_date,status)
+    VALUES($1,'Fixture',$2,$3,'ACTIVE') RETURNING school_year_id`,[a.id,shift(-100),shift(100)])).rows[0].school_year_id;
+  const query=(sql,...values)=>pool.query(sql,[a.id,...values]);
+  await query("INSERT INTO school_operating_days(school_id,weekday,is_operating_day) SELECT $1,g,TRUE FROM generate_series(0,6) g ON CONFLICT DO NOTHING");
+  await query("INSERT INTO school_sections(school_id,grade_level,section_name) VALUES($1,'Grade 8','Test')");
+  const learner='T'+suffix;
+  await query("INSERT INTO students(school_id,student_id,full_name,grade_level,section,parent_mobile) VALUES($1,$2,'Synthetic Learner','Grade 8','Test','')",learner);
+  await query("INSERT INTO student_enrollments(school_id,student_id,grade_level,section,school_year_id,enrollment_date) VALUES($1,$4,'Grade 8','Test',$2,$3)",year,shift(-60),learner);
+  await query("INSERT INTO sf2_daily_overrides(school_id,student_id,school_date,recorded_by_user_id) SELECT $1,$4,$2::date-g,$3 FROM generate_series(1,3) g",yesterday,teacher.id,learner);
+  const period=(await query(`INSERT INTO class_periods(school_id,department_id,period_name,grade_level,section,subject_name,start_time,end_time)
+    VALUES($1,$2,'First','Grade 8','Test','English','08:00','09:00') RETURNING period_id`,a.dep)).rows[0].period_id;
+  await query("INSERT INTO class_period_days(school_id,period_id,weekday) SELECT $1,$2,g FROM generate_series(0,6) g ON CONFLICT DO NOTHING",period);
+  await query("INSERT INTO teacher_period_assignments(school_id,period_id,teacher_user_id) VALUES($1,$2,$3)",period,teacher.id);
+  await query(`INSERT INTO jhs_class_records VALUES($1,$2,'Grade 8','Test','English',$3,1,1,'[]',$4),
+    ($1,$2,'Grade 8','Test','English',$3,2,1,'[]',NULL)`,year,a.dep,{[learner]:85});
+  const report=async account=>(await request(dashboard+'?date='+yesterday,account)).json();
+  const open=await report(principal);
+  assert.equal(open.registers.missing.length,1);
+  assert.equal(open.risk.items[0].absences,3);
+  assert.deepEqual(open.grades,[{term:1,mean:85,entries:1}]);
+  assert.ok(!JSON.stringify(await report(outsider)).includes('Synthetic Learner'));
+  assert.equal((await report(outsider)).registers.total,0);
+  await query("INSERT INTO manual_attendance_marks(school_id,period_id,student_id,school_date,status,marked_by) VALUES($1,$2,$5,$3::date,'LATE',$4),($1,$2,$5,$3::date-1,'PRESENT',$4)",period,yesterday,teacher.id,learner);
+  await query("INSERT INTO class_attendance_finalizations(school_id,period_id,school_date,finalized_by_user_id) VALUES($1,$2,$3,$4)",period,yesterday,teacher.id);
+  const confirmed=await report(principal);
+  assert.equal(confirmed.registers.missing.length,0);
+  assert.equal(confirmed.risk.items.length,0,'Conflicting presence is excluded from absence alerts');
+  assert.equal(confirmed.daily.at(-1).present,1);
+  assert.equal(confirmed.daily.at(-2).present,null,'Unfinalized records do not enter trends');
+  assert.equal((await (await request(setup,admin)).json()).steps[5].complete,true);
+  const {publishWeekly}=require('../principal-insights');
+  await Promise.all([publishWeekly(pool),publishWeekly(pool)]);
+  const notices=await query("SELECT recipient_id,body FROM user_notifications WHERE school_id=$1 AND event_key LIKE 'principal-week:%'");
+  assert.equal(notices.rowCount,1);
+  assert.equal(notices.rows[0].recipient_id,principal.id);
+  assert.ok(!notices.rows[0].body.includes('Synthetic Learner'));
   console.log('Principal leadership tests passed: tenant isolation, staff verification, filters, read-only boundaries.');
  }finally{
   if(server)await new Promise(resolve=>server.close(resolve));
