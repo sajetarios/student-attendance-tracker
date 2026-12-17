@@ -59,7 +59,7 @@
     "sf1-import": {
       "review": "2026-12-10: rechecked the merged Students navigation, workspace access policy and Class Adviser checks. SF2 submission collection moved to Department Heads. SF1 preview and explicit commit rules are unchanged. Current leave routing and independently reviewed module plans updated without changing SF1 controls. 2026-12-12: Reviewed the Students navigation graduation icon and decorative aria annotation. The navigation ID, Students label, management header, full import modal, preview/commit controls and role/authorization sources are unchanged; refreshed only the scoped portal HTML digest. 2026-12-13: Reviewed Phase 1-5 remediation changes (cookie-only auth, tenant-scoped SF1 job polling, Excel Date/4-part suffix/PDF sex fixes, and portal WCAG labels). SF1 preview/commit controls, anchors and Class Adviser boundaries are unchanged.",
       "files": {
-        "auth-middleware.js": "5b9a732b39a1559fa1dffb5cd951016ebb438fe3",
+        "auth-middleware.js": "fa1048916b370bc6432fb8655f6321721dc9a97b",
         "help-feature-contracts.js": "cc91cbcce41c7ca07d58c390d3e5fa488fe847d9",
         "public/attendigo-help-topics.js": "ff2620a929ec687daaaf350d2fd550223586d4d0",
         "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
@@ -72,14 +72,14 @@
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "e321cc8fa90ca58fdd5b98d1b98888936483176f370e53010540285b92857708",
-    "workspace-school-admin": "63c9756bbd57a4719153bf8c08ea1393f3d7f2b89c0f4937dc2ce45c28b355b1",
-    "workspace-principal": "795e3000b94d32a0021fdbecdf65ccad4edfb9cc696a790e55d2618067c3b7ac",
-    "workspace-department-head": "072006ac466af5dbdb26ebe202e270d5ecdd8484a588676f220313b7dd7690ca",
-    "workspace-teacher": "2711780e4693fbd3377f001985dfc6a12e2a4b8f76c10361a7678326ae3f6f89",
-    "workspace-gatekeeper": "a12aeb28fac2167e12177d16f9fc05b4e1ed6ab9877bb02fd76ae9027ad0a906",
-    "workspace-student": "f68f91d0e47c55fe38f9b260f93465427ac79c1a09ea3531537c8c3849b18908",
-    "workspace-parent": "2ab42e7433cfde9a70dd3ed011fc0579fa0ef31c56e896e1799c58650c2b979e"
+    "workspace-platform": "60ab1857c6367cd44d23ecf34fb3f131f1b77d5ae93816e1ea18d184d7894e7a",
+    "workspace-school-admin": "ca13c8b0e49abd2fe8252a52fa43b59ac1975640468028dcbb0b2a47f2cad06b",
+    "workspace-principal": "2950fbe44cea5e8fd60d90bf50db403530a56ad59dfaa8838762bc7d921a2ca1",
+    "workspace-department-head": "a0bdcc7121ee8e3e2650b539ae7bdc41a3f67f0b174356b6c945d398be020683",
+    "workspace-teacher": "5f341c86d27ea6ecbe39c097865f3c2ee0a51f154e5df530384a3c0ed5982bc3",
+    "workspace-gatekeeper": "b373d2adac670caa0bee41852e96a9e88a4e957b9575d25792467964a7d45d90",
+    "workspace-student": "c3affb793f156e98d9db9093ab4d4b45e47925ed7c68dad3ed797d2d901df807",
+    "workspace-parent": "aace42d8381a6df246b71eb6795e02587e8ea611a1848cd137fbd74102447763"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -245,7 +245,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -388,7 +388,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -492,7 +492,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -609,7 +609,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -748,7 +748,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -944,7 +944,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -1079,7 +1079,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -1223,7 +1223,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -1397,7 +1397,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -1576,7 +1576,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -1739,7 +1739,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -1855,7 +1855,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -1952,7 +1952,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "4da1beb71b7c1a38d89c99eec37fb8c8eda6cec9"
+          "5707c6f3688198484fc39e9a8aa0e58daf5063c5"
         ]
       ],
       [
@@ -1966,7 +1966,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -2066,7 +2066,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "4da1beb71b7c1a38d89c99eec37fb8c8eda6cec9"
+          "5707c6f3688198484fc39e9a8aa0e58daf5063c5"
         ]
       ],
       [
@@ -2080,7 +2080,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -2244,7 +2244,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -2371,7 +2371,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -2530,7 +2530,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -2652,7 +2652,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -2775,7 +2775,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -2916,7 +2916,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -3067,7 +3067,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -3216,7 +3216,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -3318,7 +3318,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -3464,7 +3464,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -3621,7 +3621,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -3803,7 +3803,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -3924,7 +3924,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -4040,7 +4040,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -4185,7 +4185,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -4420,7 +4420,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -4588,7 +4588,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -4733,7 +4733,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -4915,7 +4915,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -5168,7 +5168,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -5429,7 +5429,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -5531,7 +5531,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -5644,7 +5644,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -5779,7 +5779,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -5913,7 +5913,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",
@@ -6101,7 +6101,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "4da1beb71b7c1a38d89c99eec37fb8c8eda6cec9"
+          "5707c6f3688198484fc39e9a8aa0e58daf5063c5"
         ]
       ],
       [
@@ -6115,7 +6115,7 @@
         ],
         [
           "auth-middleware.js",
-          "76fb4d7654312ea2a2d5ec8cd5e4b52e9c7bbea3"
+          "64a2c605dcab2479b571d64f2762a2a93375b930"
         ],
         [
           "role-permissions.js",

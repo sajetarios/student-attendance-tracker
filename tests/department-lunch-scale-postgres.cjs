@@ -173,9 +173,12 @@ async function main(){
    const started=results.map(result=>result.startedAt);
    const launchSpreadMs=Math.round(Math.max(...started)-Math.min(...started));
    const redemptionLatency=stats(results.map(x=>x.ms));
+   const issuanceLatency=stats(issued.map(x=>x.ms));
    console.log(JSON.stringify({departments:count,poolMax,listenBacklog,driver:isolatedDriver?'four-python-http-clients':sharedDriver?'shared-fetch':fetchDriver?'separate-fetch':'four-http-clients',launchSpreadMs,peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
-    duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency,timings}));
+    duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency,redemptionLatency,timings}));
    if(count===100&&maxFreshP95){
+    assert.ok(issuanceLatency.p95Ms<maxFreshP95,
+     `Presenter issuance p95 was ${issuanceLatency.p95Ms} ms. Release requires less than ${maxFreshP95} ms.`);
     assert.ok(redemptionLatency.p95Ms<maxFreshP95,
      `Cold Lunch QR p95 was ${redemptionLatency.p95Ms} ms. Release requires less than ${maxFreshP95} ms.`);
    }

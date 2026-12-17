@@ -174,10 +174,12 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    // Independent presenters can read together. Serialize each presenter's rotations
    // separately, before checking their assignment, GPS and last issue time.
    const issueDate=manilaDate();
-   await client.query('SELECT pg_advisory_xact_lock_shared(hashtext($1),hashtext($2))',
-    [String(req.auth.schoolId),issueDate+':'+slot]);
-   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
-    [[req.auth.schoolId,'qr-issue',issueDate,slot,req.auth.userId].join(':')]);
+   // The materialized parent lock is acquired before the individual lock.
+   // A separate statement below observes assignments after any lock wait.
+   await client.query(`WITH slot_guard AS MATERIALIZED (
+     SELECT pg_advisory_xact_lock_shared(hashtext($1),hashtext($2))
+   ) SELECT pg_advisory_xact_lock(hashtextextended($3,0)) FROM slot_guard`,
+    [String(req.auth.schoolId),issueDate+':'+slot,[req.auth.schoolId,'qr-issue',issueDate,slot,req.auth.userId].join(':')]);
    if(manilaDate()!==issueDate){
     await client.query('ROLLBACK');
     return res.status(409).json({error:'The school day changed. Refresh and try again.'});
@@ -196,15 +198,18 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    }
    // Resolve the presenter's current department and approved point on the server.
    // An administrator is not exempt from the same GPS requirement.
-   const department=await client.query(`SELECT d.department_id,s.setting_value AS point,c.setting_value AS config
+   const department=await client.query(`SELECT d.department_id,s.setting_value AS point,c.setting_value AS config,
+       (SELECT issued_at FROM staff_attendance_challenges
+        WHERE school_id=$1 AND school_date=$2::date AND dtr_slot=$3
+          AND substr(challenge_id::text,15,1)<>'8' AND presenter_user_id=$4 ORDER BY issued_at DESC LIMIT 1) AS last_rotation
      FROM school_users u
      JOIN school_departments d ON d.school_id=u.school_id AND d.department_id=u.department_id
      LEFT JOIN school_settings s ON s.school_id=d.school_id
        AND s.setting_key='staff_lunch_geo_'||d.department_id::text
      LEFT JOIN school_settings c ON c.school_id=d.school_id AND c.setting_key='staff_lunch_config_'||d.department_id::text
-     WHERE u.school_id=$1 AND u.user_id=$2 AND u.active=TRUE
+     WHERE u.school_id=$1 AND u.user_id=$4 AND u.active=TRUE
        AND d.active=TRUE AND d.department_code<>'UNASSIGNED' FOR SHARE OF u,d`,
-     [req.auth.schoolId,req.auth.userId]);
+     [req.auth.schoolId,issueDate,slot,req.auth.userId]);
    const location=department.rows[0],now=Date.now();
    if(location?.config?.enabled===false){await client.query('ROLLBACK');return res.status(403).json({error:'Lunch QR is disabled for your department. Use supervised Gatekeeper scanning.'});}
    if(!withinWindow(location?.config?.windows,slot,localTime(new Date(now)))){await client.query('ROLLBACK');return res.status(403).json({code:'OUTSIDE_DEPARTMENT_QR_WINDOW',error:'This department QR slot is outside its configured operating window. Use supervised Gatekeeper scanning.'});}
@@ -239,11 +244,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    // At most one new QR every 20 seconds per presenter. Overlapping challenges
    // let a slow browser submit the previously displayed QR without trusting
    // a device-supplied clock. Tokens remain valid for only 60 seconds.
-   const recent=await client.query(`SELECT issued_at FROM staff_attendance_challenges
-      WHERE school_id=$1 AND school_date=$2::date AND dtr_slot=$3
-        AND substr(challenge_id::text,15,1)<>'8' AND presenter_user_id=$4 ORDER BY issued_at DESC LIMIT 1`,
-     [req.auth.schoolId,manilaDate(),slot,req.auth.userId]);
-   if(recent.rows[0] && Date.now()-Date.parse(recent.rows[0].issued_at)<MIN_ROTATION_MS){
+   if(location?.last_rotation && Date.now()-Date.parse(location.last_rotation)<MIN_ROTATION_MS){
     await client.query('ROLLBACK');
     return res.status(429).json({error:'QR is already rotating. Try again in a few seconds.'});
    }

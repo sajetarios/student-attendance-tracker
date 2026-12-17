@@ -12,6 +12,7 @@ function bearerToken(req) {
 
 const burstSessionPaths = new Set([
   '/api/staff-attendance/lunch/redeem',
+  '/api/staff-attendance/lunch/challenges',
   '/api/class-qr/check-in',
   '/api/offline/snapshot',
   '/api/class-qr/offline-check-in',
@@ -122,7 +123,7 @@ function createAuthMiddleware(pool) {
   }
   const schoolSessionBatch = batchLookup(schoolSessionSql(true), { maxSize: 64, delayMs: 6, maxInFlight: 4, maxPending: 2048 });
   const studentSessionBatch = batchLookup(studentSessionSql(true), { maxSize: 64, delayMs: 6, maxInFlight: 4, maxPending: 2048 });
-  // Lunch redemptions without an outbox owner check can read the current
+  // Lunch redemptions and presenter rotations without an outbox owner check can read the current
   // session and refresh stale activity in one database statement.
   // Keep excess work in the batching queue so it can share a read when a
   // connection becomes available instead of queuing many small pool requests.
@@ -205,7 +206,7 @@ function createAuthMiddleware(pool) {
     const studentCookieOnly = !staffToken && Boolean(studentToken);
     try {
       const burst = burstSessionPaths.has(req.path);
-      const touchedWithLookup = !studentCookieOnly && req.path === '/api/staff-attendance/lunch/redeem' && expectedOwner === undefined;
+      const touchedWithLookup = !studentCookieOnly && (req.path === '/api/staff-attendance/lunch/redeem' || req.path === '/api/staff-attendance/lunch/challenges') && expectedOwner === undefined;
       const classroom = !staffToken && expectedOwner === undefined && req.path === '/api/class-qr/check-in'
         ? await classStudentBatch(tokenHash) : null;
       const schoolRow = studentCookieOnly || classroom ? null
