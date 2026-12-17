@@ -9,13 +9,16 @@ permissions:
 
 jobs:
   arrival:
-    name: Arrival integrity and latency (${{ matrix.learners }} learners)
+    name: Arrival integrity and latency (${{ matrix.mode == 'simultaneous' && '2 × 1,000 simultaneous' || matrix.learners }} learners)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         learners: [2000, 6000, 20000, 100000]
+        include:
+          - learners: 1000
+            mode: simultaneous
     services:
       postgres:
         image: public.ecr.aws/docker/library/postgres:17
@@ -48,7 +51,9 @@ jobs:
       - run: npm run db:migrate
       - name: Enforce arrival latency and reconcile every accepted attendance
         env:
-          LEARNER_COUNT: ${{ matrix.learners }}
+          LEARNER_COUNT: ${{ matrix.mode == 'simultaneous' && 2000 || matrix.learners }}
+          CAPACITY_CONCURRENCY: ${{ matrix.mode == 'simultaneous' && '1000' || '64' }}
+          ATTENDIGO_CLASS_HTTP_WORKER: python
         run: node tests/class-qr-capacity-postgres.cjs "$LEARNER_COUNT"
 
   reconnect:

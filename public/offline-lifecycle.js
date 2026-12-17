@@ -543,11 +543,11 @@
       '/offline-lease-crypto.js?v=1',
       '/offline-authorization-store.js?v=2',
       '/offline-snapshot-store.js?v=2',
-      '/offline-attendance.js?v=8',
+      '/offline-attendance.js?v=9',
       '/offline-inline.js?v=5',
       '/offline-lifecycle.js?v=12',
       '/session-guard.js?v=11',
-      '/attendance-sync-center.js?v=6',
+      '/attendance-sync-center.js?v=7',
       '/attendance-sync-center.css?v=5'
     ]);
     if (['TEACHER', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN'].includes(role)) {

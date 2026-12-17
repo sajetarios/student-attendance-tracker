@@ -254,8 +254,20 @@
       label = 'Device storage unavailable';
       state = 'warning';
     } else if (summary.syncing) {
-      label = 'Syncing attendance';
+      label = summary.progress ? 'Syncing · '+summary.progress.confirmed+' / '+summary.progress.total : 'Syncing attendance';
       state = 'waiting';
+    } else if (summary.renew && waiting) {
+      label = 'Sign in again';
+      state = 'warning';
+    } else if (waiting && mode === 'OFFLINE') {
+      label = 'Offline · '+waiting+' saved';
+      state = 'waiting';
+    } else if (waiting && mode === 'SERVER_UNAVAILABLE') {
+      label = 'Server unavailable';
+      state = 'warning';
+    } else if (waiting && summary.retryAfter) {
+      label = 'Sync failed · retry';
+      state = 'warning';
     } else if (review) {
       label = review + (review === 1 ? ' record needs review' : ' records need review');
       state = 'review';
@@ -286,6 +298,10 @@
       // The School Admin sees the accurate cloud state inside the dialog.
       state = 'idle';
     }
+    if(state==='ready'&&lastSummary&&!summary.awaitingSession&&lastConnectivity?.state==='ONLINE'&&lastConnectivity.online&&
+      lastConnectivity.lastCheckedAt&&lastConnectivity.serverReachable&&lastConnectivity.dbAvailable&&!countPendingCloud())
+      label='In sync';
+    function countPendingCloud(){return isAdmin()&&Number(lastCloud?.pendingCount)>0;}
     trigger.dataset.state = state;
     trigger.dataset.connectivity = mode;
     const offlineCtx = window.AttendigoInlineOffline?.getContext?.();
@@ -373,6 +389,22 @@
       if (legacy.studentLegacyScans > 0) notes.push(legacy.studentLegacyScans + ' legacy student scan(s)');
       if (legacy.offlineSheetCount > 0) notes.push(legacy.offlineSheetCount + ' legacy offline class sheet(s)');
       list.append(element('p', 'asc-empty', 'Separate legacy offline storage detected (not double-counted above): ' + notes.join(' · ') + '.'));
+    }
+    if(summary.progress)list.append(element('p','asc-empty',summary.progress.confirmed+' of '+summary.progress.total+' received this attempt.'));
+    if(summary.renew&&summary.waiting)list.append(element('p','asc-empty','Sign in to the original school account and retry. Leave browser storage intact.'));
+    if(summary.retryAfter&&summary.waiting)list.append(element('p','asc-empty','Automatic retry after '+time(summary.retryAfter)+'. You can also retry manually.'));
+    if(summary.lastAttemptAt){
+      const log=element('details','asc-history');
+      log.append(element('summary',null,'Last attempt · '+time(summary.lastAttemptAt)));
+      for(const entry of summary.attemptLog)log.append(element('p',null,time(entry.at)+' · '+entry.status+' · '+entry.confirmed+' / '+entry.total+' received'));
+      list.append(log);
+    }
+    if(summary.recent?.length){
+      const received=element('details','asc-history');
+      received.append(element('summary',null,'Recent receipts on this device ('+summary.recent.length+')'));
+      for(const row of summary.recent)received.append(element('p',null,(typeNames[row.type]||'Attendance')+' · '+time(row.confirmedAt)+' · '+String(row.status||'received').replaceAll('_',' ').toLowerCase()));
+      received.append(element('small',null,'Receipt confirms delivery. Open attendance to check decisions on scans sent for review.'));
+      list.append(received);
     }
     let records = [];
     try { records = await getQueue().pending(); }

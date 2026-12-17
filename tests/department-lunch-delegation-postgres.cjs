@@ -165,7 +165,9 @@ async function main(){
   assert.equal((await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:{latitude:9,longitude:125,accuracyMeters:12,capturedAt:Date.now()}},teacher.token)).status,403);
   assert.equal((await config(true)).status,200);
   const presenterPosition=()=>({latitude:9,longitude:125,accuracyMeters:12,capturedAt:Date.now()});
-  const permitted=await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher.token);
+  const rotations=await Promise.all([1,2].map(()=>post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher.token)));
+  assert.deepEqual(rotations.map(r=>r.status).sort(),[201,429],'Concurrent rotation is serialized per presenter');
+  const permitted=rotations.find(r=>r.status===201);
   assert.equal(permitted.status,201,'Assigned teacher may issue lunch QR');
   assert.match(permitted.body.qrImage,/^data:image\/png;base64,/,'Presenter receives real scannable PNG');
   // The compression change must preserve every pixel of the original symbol.
@@ -194,7 +196,10 @@ async function main(){
   assert.equal(originalQr.rows[0].revoked_at,null,"Adding a second presenter preserves the first presenter's QR");
   const firstPresenterAgain=permitted;
   assert.equal(firstPresenterAgain.status,201,'First presenter retains a still-valid QR during short rotation overlap');
-  const newPresenter=await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher2.token);
+  const [newPresenter,limited]=await Promise.all([teacher2,teacher].map(person=>
+   post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},person.token)));
+  assert.equal(limited.status,429,'The existing presenter must remain rate limited in a mixed batch');
+  assert.equal(limited.body.token,undefined,'No challenge can leak between presenters');
   assert.equal(newPresenter.status,201,'Second teacher can issue an independent lunch QR');
   const firstStillLive=await pool.query('SELECT revoked_at FROM staff_attendance_challenges WHERE challenge_id=$1',
    [firstPresenterAgain.body.challengeId]);

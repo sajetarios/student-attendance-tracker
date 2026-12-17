@@ -87,6 +87,26 @@
     $('attendigoHelpTourEntry').setAttribute('aria-expanded','false');
     $('attendigoHelpPanel').classList.remove('ah-picker-open');
   }
+  function completionKey(topic){
+    const id=user?.studentAccountId||user?.userId;
+    return id&&topic?'attendigo.guide.done.'+JSON.stringify([user.schoolId||'platform',id,user.role,topic.id]):'';
+  }
+  function completed(topic){
+    try{return Boolean(completionKey(topic)&&localStorage.getItem(completionKey(topic))==='yes');}catch{return false;}
+  }
+  function updateContext(){
+    const choices=availableTours();
+    const active=choices.find(t=>currentFeature(allowedMenu(t),t)&&!t.workspace);
+    const initial=choices.find(t=>t.workspace&&!completed(t));
+    const topic=active||initial;
+    const link=$('agPageGuide');
+    if(!link)return;
+    link.hidden=!topic;
+    if(topic){
+      link.textContent=(active?'On this page · ':'Get started · ')+topic.title;
+      link.onclick=()=>startTour(topic);
+    }
+  }
   function togglePanel(force) {
     if (force !== false && presenting()) return;
     if (force !== false && tour) finishTour(false);
@@ -97,7 +117,7 @@
     trigger.setAttribute('aria-expanded', String(open));
     document.body.classList.toggle('attendigo-help-open', open);
     if (open) {
-      checkAI();
+      checkAI().then(updateContext);
       lastFocus = document.activeElement === trigger ? trigger : document.activeElement;
       if($('attendigoHelpTourPicker')?.hidden!==false)$('attendigoHelpQuestion').focus({preventScroll:true});
     } else {
@@ -230,7 +250,10 @@
     if (!tour) return;
     const next = tour.index + delta;
     if (next<0) return;
-    if (next>=tour.steps.length) { finishTour(true); return; }
+    if (next>=tour.steps.length) {
+      try{const key=completionKey(tour.topic);if(key)localStorage.setItem(key,'yes');}catch{}
+      finishTour(true); return;
+    }
     tour.index=next;
     if (tour.steps[next].nav) revealMenu(tour.topic);
     renderTour(true);
@@ -262,6 +285,7 @@
       const button=make('button','ah-tour-choice');button.type='button';button.dataset.tourTopic=topic.id;
       const title=make('strong','',topic.title);
       const detail=make('small','',menuLabel(allowedMenu(topic),topic.title)+(currentFeature(allowedMenu(topic))?' · Current page':''));
+      if(completed(topic))detail.textContent+=' · Completed';
       button.append(title,detail,make('span','ah-tour-choice-arrow','›'));
       button.addEventListener('click',()=>startTour(topic));
       list.append(button);
@@ -582,6 +606,9 @@
     dock.append(launcher);
     sidebar.append(dock);
     document.body.append(panel);
+    const pageGuide=make('button','attendigo-help-chip');pageGuide.type='button';pageGuide.id='agPageGuide';pageGuide.hidden=true;
+    $('attendigoHelpSuggestions').prepend(pageGuide);
+    window.AttendigoServices?.attach(user,panel,()=>togglePanel(false));
     launcher.addEventListener('click', () => {
       // A phone/tablet sidebar is a temporary drawer. Close it first so the
       // help conversation is visible and its question field receives focus.

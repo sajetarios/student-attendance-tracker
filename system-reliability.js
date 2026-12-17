@@ -139,7 +139,7 @@ function latencyPercentile(counts,p){
  return null;
 }
 function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Date.now(),interval=INTERVAL,fetchBackupEvidence=fetch}={}) {
- let stats={requests:0,errors:0,slow:0,authDenied:0,latencySum:0};
+ let stats={requests:0,errors:0,slow:0,authDenied:0,loginFailed:0,forbidden:0,throttled:0,latencySum:0};
  const latencyCounts=Array(LATENCY_BUCKETS.length+1).fill(0);
  let capturedSince=now();
  let cpuSince=process.cpuUsage(), cpuWindowStart=performance.now();
@@ -151,7 +151,10 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
  function middleware(req,res,next) {
   if(req.path.startsWith('/api/')&&!req.path.startsWith('/api/platform/reliability')&&req.path!=='/api/offline/reachability'&&req.path!=='/api/health'){
    const start=performance.now();
-   res.once('finish',()=>{const ms=performance.now()-start;stats.requests++;stats.latencySum+=ms;latencyCounts[latencyBucket(ms)]++;if(ms>2000)stats.slow++;if(res.statusCode>=500)stats.errors++;if([401,403,428].includes(res.statusCode))stats.authDenied++;});
+   res.once('finish',()=>{const ms=performance.now()-start;stats.requests++;stats.latencySum+=ms;latencyCounts[latencyBucket(ms)]++;if(ms>2000)stats.slow++;if(res.statusCode>=500)stats.errors++;if([401,403,428].includes(res.statusCode))stats.authDenied++;
+    if(req.path.endsWith('/login')&&[400,401,403,423].includes(res.statusCode))stats.loginFailed++;
+    if(res.statusCode===403)stats.forbidden++;
+    if(res.statusCode===429)stats.throttled++;});
   }
   next();
  }
@@ -208,7 +211,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    }
    const findings=Object.values(integrity).reduce((a,b)=>a+b,0);
    const readinessFailures=readiness.filter(x=>x.status!=='READY').reduce((a,b)=>a+Number(b.reports),0);
-   const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:process.memoryUsage().rss,processCpuCores,poolTotal,poolWaiting,poolLimit,poolBusy,poolUtilizationPercent,windowMs:Math.max(0,capturedAt-capturedSince),apiP50UpperMs:latencyPercentile(capturedLatency,0.50),apiP95UpperMs:latencyPercentile(capturedLatency,0.95),apiP99UpperMs:latencyPercentile(capturedLatency,0.99),apiLatencyOverflow:capturedLatency.at(-1),latencySamples:captured.requests},
+   const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,loginFailed:captured.loginFailed,forbidden:captured.forbidden,throttled:captured.throttled,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:process.memoryUsage().rss,processCpuCores,poolTotal,poolWaiting,poolLimit,poolBusy,poolUtilizationPercent,windowMs:Math.max(0,capturedAt-capturedSince),apiP50UpperMs:latencyPercentile(capturedLatency,0.50),apiP95UpperMs:latencyPercentile(capturedLatency,0.95),apiP99UpperMs:latencyPercentile(capturedLatency,0.99),apiLatencyOverflow:capturedLatency.at(-1),latencySamples:captured.requests},
     sync:{receipts,cloud,readiness,deviceQueue:'UNOBSERVABLE_WHILE_DISCONNECTED'},integrity,integrityBySchool,scope:'Recent records only; invariant checks are not a full historical DTR/SF2 recomputation.',
     recovery:{mechanism:'Existing offline lifecycle and synchronization retries are preserved. This worker only retries non-destructive diagnostics; CONDITION_CLEARED is not proof that a repair action occurred.',previousDiagnosticFailures:failures}};
    const items=classify({requests:captured.requests,errors:captured.errors,slow:captured.slow,queuedOld:Number(cloud.old_retry),integrity:findings,readinessFailures,poolWaiting});
@@ -316,7 +319,10 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
     ]);
     const row=snapshot.rows[0]||null;
     const stale=!row||now()-new Date(row.checked_at).getTime()>STALE||Boolean(lastError);
-    res.json({release:{...release,backup:{...release.backup,...backup},migration,authenticatorMigration},snapshot:row,stale,lastAttempt,lastError,incidents:incidents.rows,ci,infrastructure,schools:schools.rows,incidentCounts:incidentCounts.rows,limits:'Only connected/reported activity is observed. Render infrastructure, provider backups and physical devices require independent evidence.'});
+    const security={enrollmentEnabled:env.ATTENDIGO_ENABLE_MFA_ENROLLMENT==='true',
+     keyConfigured:/^[a-zA-Z0-9+/]{43}=$/.test(env.ATTENDIGO_MFA_KEY_BASE64||''),
+     audit:(await pool.query("SELECT action,created_at FROM audit_logs WHERE action IN ('MFA_REPLACED','MFA_ENROLLED','RECOGNIZED_BROWSER','REMOVED_BROWSER_RECOGNITION','SELF_REVOKE_SESSION','SCHOOL_EXPORT','RETAIN_SCHOOL','ARCHIVE_SCHOOL','PLATFORM_UPDATE_SCHOOL_STATUS') ORDER BY created_at DESC LIMIT 20")).rows};
+    res.json({security,release:{...release,backup:{...release.backup,...backup},migration,authenticatorMigration},snapshot:row,stale,lastAttempt,lastError,incidents:incidents.rows,ci,infrastructure,schools:schools.rows,incidentCounts:incidentCounts.rows,limits:'Only connected/reported activity is observed. Render infrastructure, provider backups and physical devices require independent evidence.'});
    }catch{res.status(503).json({error:'Operational diagnostics unavailable. No healthy status can be inferred.'});}
   });
   app.patch('/api/platform/reliability/incidents/:key',...guard,async(req,res)=>{

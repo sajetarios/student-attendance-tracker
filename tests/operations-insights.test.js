@@ -45,16 +45,16 @@ test('regression needs a prior release baseline and repeated populated samples',
 });
 
 test('setup cannot certify a partial schedule, empty hours, or uncovered section',()=>{
-  const valid={name:'Test',code:'T',dates:true,operating:true,timetable:true,departments:[{}],teacher:true,head:true,
+  const valid={grades:['Grade 8'],linked:true,gatekeeper:true,device_review:true,notification_review:true,secure_admin:true,security_review:true,name:'Test',code:'T',dates:true,operating:true,timetable:true,departments:[{}],teacher:true,head:true,
     subjects:true,sections:true,enrollment:true,unknown_sections:0,classes:true,unstaffed:0,unscheduled:0,uncovered:0,
     arrival:true,policy:true,hours:{workdays:[1],regularHours:{AM_IN:'07:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'16:00'}}};
   assert.equal(readiness(valid).percent,100);
-  for(const failure of [{hours:{}},{uncovered:1},{unstaffed:1},{unknown_sections:1},{head:false},{dates:false}]){
+  for(const failure of [{hours:{}},{uncovered:1},{unstaffed:1},{unknown_sections:1},{head:false},{dates:false},{linked:false},{device_review:false},{security_review:false},{notification_review:false}]){
     const result=readiness({...valid,...failure});
-    assert.equal(result.steps.length,8);
+    assert.equal(result.steps.length,12);
     assert.equal(result.ready,false);
     assert.ok(result.percent<100);
-    assert.ok(result.steps[7].missing.length);
+    assert.ok(result.steps[11].missing.length);
   }
 });
 

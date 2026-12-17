@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { createLunchRedemption } = require('./staff-lunch-redemption');
 const { registerStaffLunchOfflineRoutes } = require('./staff-lunch-offline');
 const { classQrOrigin } = require('./class-qr-routes');
-const QRCode=require('qrcode');
+const QRCode=require('./lunch-qr-png');
 const {readWindows,localTime,withinWindow}=require('./staff-lunch-windows');
 const {validCampus,containsDepartment,campusById,trustedDepartmentPoint}=require('./staff-lunch-campus');
 const {validateDepartmentPoint,classifyDepartmentPresence,assessLocationEvidence,distanceMeters}=require('./staff-lunch-location');
@@ -167,114 +167,153 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
   catch { return res.status(400).json({error:'Only AM_OUT and PM_IN challenges are supported.'}); }
   if(req.auth?.type!=='SCHOOL_USER'||!req.auth.schoolId||!req.auth.userId)
    return res.status(403).json({error:'Authenticated school staff required.'});
-  const client=await pool.connect();
-  try {
-   await client.query('BEGIN');
-   // Serialize challenge issuance with presenter replacement/revocation.
-   await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',
-    [String(req.auth.schoolId),manilaDate()+':'+slot]);
-   // The presenting teacher must be explicitly assigned by the school. This
-   // endpoint intentionally fails closed until a separate authorization
-   // workflow for rotating presenters is available.
-   {
+  const result=await issue({schoolId:req.auth.schoolId,userId:req.auth.userId,
+    issueDate:manilaDate(),slot,body:{location:req.body?.location}});
+  if(!result)return res.status(503).json({error:'Lunch challenge unavailable. Check your connection and retry.'});
+  if(result.status===201)result.body.remainingMs=Math.max(0,result.body.expiresAt.getTime()-Date.now());
+  return res.status(result.status).json(result.body);
+ });
+
+ // One school, slot and day per transaction. A second rotation by the same
+ // presenter waits for the first, including across processes via advisory locks.
+ const issue=require('./database-batch-queue').createDatabaseBatchQueue({
+  pool,batchSize:32,maxQueued:512,delayMs:6,reservedConnections:1,
+  groupKey:r=>JSON.stringify([r.schoolId,r.issueDate,r.slot]),
+  memberKey:r=>JSON.stringify([r.schoolId,r.userId]),
+  operation:'Lunch challenge issue failed:',unavailable:()=>null,
+  async execute(batch){
+   const {schoolId,slot,issueDate}=batch[0],single=batch.length===1;
+   const ids=batch.map(r=>r.userId);
+   const answer=(status,body)=>({status,body});
+   let client=await pool.connect(),dirty=false;
+   try{
+    await client.query('BEGIN');
+    // Lock the assignment scope before individual rotations in stable order.
+    // Read grants in a new statement after any lock wait.
+    await client.query(`WITH slot_guard AS MATERIALIZED (
+      SELECT pg_advisory_xact_lock_shared(hashtext($1),hashtext($2))
+     ) SELECT pg_advisory_xact_lock(k) FROM slot_guard CROSS JOIN
+       (SELECT DISTINCT hashtextextended(v,0) k FROM unnest($3::text[]) t(v)) locks ORDER BY k`,
+     [schoolId,issueDate+':'+slot,ids.map(id=>[schoolId,'qr-issue',issueDate,slot,id].join(':'))]);
+    if(manilaDate()!==issueDate){
+     await client.query('ROLLBACK');
+     return batch.map(()=>answer(409,{error:'The school day changed. Refresh and try again.'}));
+    }
     const permission=await client.query(
-     `SELECT 1 FROM staff_lunch_presenter_assignments a JOIN school_users u ON u.school_id=a.school_id AND u.user_id=a.presenter_user_id AND u.department_id=a.department_id
-       WHERE a.school_id=$1 AND a.presenter_user_id=$2 AND a.school_date=$3::date
-       AND a.dtr_slot=$4 AND a.revoked_at IS NULL AND u.active=TRUE AND u.role='TEACHER' LIMIT 1 FOR SHARE OF u`,
-     [req.auth.schoolId,req.auth.userId,manilaDate(),slot]
-    );
-    if(!permission.rowCount){await client.query('ROLLBACK');return res.status(403).json({error:'Not assigned to present the lunch QR.'});}
-   }
-   // Resolve the presenter's current department and approved point on the server.
-   // An administrator is not exempt from the same GPS requirement.
-   const department=await client.query(`SELECT d.department_id,s.setting_value AS point,c.setting_value AS config
+     `SELECT a.presenter_user_id FROM staff_lunch_presenter_assignments a
+       JOIN school_users u ON u.school_id=a.school_id AND u.user_id=a.presenter_user_id AND u.department_id=a.department_id
+       WHERE a.school_id=$1 AND a.presenter_user_id=ANY($2::uuid[]) AND a.school_date=$3::date
+       AND a.dtr_slot=$4 AND a.revoked_at IS NULL AND u.active=TRUE AND u.role='TEACHER'
+       ORDER BY u.user_id FOR SHARE OF u`,[schoolId,ids,issueDate,slot]);
+    const allowed=new Set(permission.rows.map(r=>single?ids[0]:r.presenter_user_id));
+    const denied=()=>answer(403,{error:'Not assigned to present the lunch QR.'});
+    if(!allowed.size){await client.query('ROLLBACK');return batch.map(denied);}
+    const latest=single?'presenter_user_id=$4 ORDER BY issued_at DESC LIMIT 1':
+      'presenter_user_id=u.user_id ORDER BY issued_at DESC LIMIT 1';
+    const department=await client.query(`SELECT d.department_id,s.setting_value AS point,c.setting_value AS config,u.user_id,
+       (SELECT issued_at FROM staff_attendance_challenges
+        WHERE school_id=$1 AND school_date=$2::date AND dtr_slot=$3
+          AND substr(challenge_id::text,15,1)<>'8' AND ${latest}) AS last_rotation
      FROM school_users u
      JOIN school_departments d ON d.school_id=u.school_id AND d.department_id=u.department_id
      LEFT JOIN school_settings s ON s.school_id=d.school_id
        AND s.setting_key='staff_lunch_geo_'||d.department_id::text
      LEFT JOIN school_settings c ON c.school_id=d.school_id AND c.setting_key='staff_lunch_config_'||d.department_id::text
-     WHERE u.school_id=$1 AND u.user_id=$2 AND u.active=TRUE
-       AND d.active=TRUE AND d.department_code<>'UNASSIGNED' FOR SHARE OF u,d`,
-     [req.auth.schoolId,req.auth.userId]);
-   const location=department.rows[0],now=Date.now();
-   if(location?.config?.enabled===false){await client.query('ROLLBACK');return res.status(403).json({error:'Lunch QR is disabled for your department. Use supervised Gatekeeper scanning.'});}
-   if(!withinWindow(location?.config?.windows,slot,localTime(new Date(now)))){await client.query('ROLLBACK');return res.status(403).json({code:'OUTSIDE_DEPARTMENT_QR_WINDOW',error:'This department QR slot is outside its configured operating window. Use supervised Gatekeeper scanning.'});}
-   const evidence=assessLocationEvidence(req.body?.location,now);
-   const trustedPoint=await trustedDepartmentPoint(client,req.auth.schoolId,location?.point);
-   let presence=classifyDepartmentPresence(trustedPoint,req.body?.location,now);
-   if(presence.verified&&now-evidence.point.capturedAt>30000)
-    presence={verified:false,reason:'LOCATION_SAMPLE_STALE'};
-   if(!presence.verified){
-    // Only invalidate this presenter's own outstanding codes for this slot.
-    // Commit the revocation even though QR issuance itself is refused.
-    const revoked=await client.query(`UPDATE staff_attendance_challenges SET revoked_at=NOW()
-     WHERE school_id=$1 AND school_date=$2::date AND dtr_slot=$3
-       AND presenter_user_id=$4 AND revoked_at IS NULL
-       AND expires_at>NOW()-INTERVAL '90 seconds'`,
-     [req.auth.schoolId,manilaDate(),slot,req.auth.userId]);
-    if(revoked.rowCount)await client.query(`INSERT INTO staff_attendance_audit
-     (school_id,actor_user_id,action,target_type,target_id,details)
-     VALUES($1,$2,'LUNCH_PRESENTER_LOCATION_BLOCKED','SCHOOL_USER',$2,$3::jsonb)`,
-     [req.auth.schoolId,req.auth.userId,JSON.stringify({slot,reason:presence.reason,revoked:revoked.rowCount})]);
-    await client.query('COMMIT');
-    const messages={
-     DEPARTMENT_LOCATION_NOT_CONFIGURED:'Your department has no active attendance location. Ask your Department Head.',
-     OUTSIDE_DEPARTMENT_AREA:'You are outside the approved department attendance area.',
-     DEPARTMENT_BOUNDARY_UNCERTAIN:'Your GPS accuracy overlaps the department boundary. Move closer to the approved point and retry.',
-     LOCATION_NOT_AVAILABLE:'Location is unavailable. Enable precise location and try again.',
-     LOCATION_SAMPLE_STALE:'Your GPS reading is too old. Request a fresh location and retry.'
-    };
-    return res.status(403).json({error:messages[presence.reason]||'GPS evidence is not precise or consistent enough. Move closer to the department and retry.',
-      code:presence.reason,locationVerified:false});
-   }
-   // At most one new QR every 20 seconds per presenter. Overlapping challenges
-   // let a slow browser submit the previously displayed QR without trusting
-   // a device-supplied clock. Tokens remain valid for only 60 seconds.
-   const recent=await client.query(`SELECT issued_at FROM staff_attendance_challenges
-      WHERE school_id=$1 AND school_date=$2::date AND dtr_slot=$3
-        AND substr(challenge_id::text,15,1)<>'8' AND presenter_user_id=$4 ORDER BY issued_at DESC LIMIT 1`,
-     [req.auth.schoolId,manilaDate(),slot,req.auth.userId]);
-   if(recent.rows[0] && Date.now()-Date.parse(recent.rows[0].issued_at)<MIN_ROTATION_MS){
-    await client.query('ROLLBACK');
-    return res.status(429).json({error:'QR is already rotating. Try again in a few seconds.'});
-   }
-   const challenge=createLunchChallenge({slot,ttlMs:MAX_ACTIVE_QR_MS});
-   const id=randomUUID(),date=manilaDate();
-   // The bearer QR token lives solely in the QR image and presenter response.
-   // A fragment prevents it being sent in HTTP URLs, proxies and referrers.
-   const fragment=new URLSearchParams({id,token:challenge.token});
-   fragment.set('slot',slot); // Preview only. The stored challenge decides the official entry.
-   const scanUrl=classQrOrigin(process.env.PUBLIC_BASE_URL,process.env.NODE_ENV)+'/staff-lunch-checkin.html#'+
-     fragment.toString();
-   const qrImage=await QRCode.toDataURL(scanUrl,{
-     width:360,margin:2,errorCorrectionLevel:'M',
-     // Adjacent QR rows usually repeat. Use PNG Up instead of testing all five filters.
-     rendererOpts:{filterType:2,deflateLevel:6,deflateStrategy:0}
-   });
-   // Preserve unexpired previous rotations for slow networks. Revocation of
-   // the actual presenter assignment still immediately revokes every QR.
-   await client.query(
-    `WITH issued AS (INSERT INTO staff_attendance_challenges
-     (challenge_id,school_id,presenter_user_id,dtr_slot,school_date,challenge_hash,issued_at,expires_at,department_id)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
-     RETURNING school_id,presenter_user_id,challenge_id)
-     INSERT INTO staff_attendance_audit(school_id,actor_user_id,action,target_type,target_id,details)
-     SELECT school_id,presenter_user_id,'LUNCH_CHALLENGE_ISSUED','LUNCH_CHALLENGE',challenge_id,$10::jsonb FROM issued`,
-    [id,req.auth.schoolId,req.auth.userId,slot,date,challenge.challengeHash,challenge.issuedAt,challenge.expiresAt,location.department_id,
-     JSON.stringify({slot,date,presenterLocationVerified:true,
-      departmentId:location.department_id,accuracyMeters:presence.accuracyMeters})]
-   );
-   await client.query('COMMIT');
-   // Remaining TTL is computed on the server; presenter device clocks are not trusted.
-   const remainingMs=Math.max(0,challenge.expiresAt.getTime()-Date.now());
-   return res.status(201).json({challengeId:id,token:challenge.token,qrImage,slot,schoolDate:date,expiresAt:challenge.expiresAt,remainingMs,locationVerified:true});
-  } catch(error) {
-   await client.query('ROLLBACK').catch(()=>{});
-   console.error('Staff lunch challenge issue failed:',error.message);
-   return res.status(503).json({error:'Lunch challenge unavailable.'});
-  } finally {client.release();}
+     WHERE u.school_id=$1 AND u.user_id${single?'=$4':'=ANY($4::uuid[])'} AND u.active=TRUE
+       AND d.active=TRUE AND d.department_code<>'UNASSIGNED' ORDER BY d.department_id,u.user_id FOR SHARE OF u,d`,
+     [schoolId,issueDate,slot,single?ids[0]:[...allowed]]);
+    const points=new Map(department.rows.map(r=>[single?ids[0]:r.user_id,r]));
+    const records=[];
+    async function prepare(req){
+      const {userId}=req;
+      if(!allowed.has(userId))return denied();
+      const location=points.get(userId);
+      if(location?.config?.enabled===false)return answer(403,{error:'Lunch QR is disabled for your department. Use supervised Gatekeeper scanning.'});
+      const trustedPoint=await trustedDepartmentPoint(client,schoolId,location?.point);
+      const now=Date.now();
+      if(!withinWindow(location?.config?.windows,slot,localTime(new Date(now))))return answer(403,{code:'OUTSIDE_DEPARTMENT_QR_WINDOW',error:'This department QR slot is outside its configured operating window. Use supervised Gatekeeper scanning.'});
+      const evidence=assessLocationEvidence(req.body?.location,now);
+      let presence=classifyDepartmentPresence(trustedPoint,req.body?.location,now);
+      if(presence.verified&&now-evidence.point.capturedAt>30000)
+       presence={verified:false,reason:'LOCATION_SAMPLE_STALE'};
+      if(!presence.verified){
+       // Only invalidate this presenter's own outstanding codes for this slot.
+       // Commit the revocation even though QR issuance itself is refused.
+       const revoked=await client.query(`UPDATE staff_attendance_challenges SET revoked_at=NOW()
+        WHERE school_id=$1 AND school_date=$2::date AND dtr_slot=$3
+          AND presenter_user_id=$4 AND revoked_at IS NULL
+          AND expires_at>NOW()-INTERVAL '90 seconds'`,
+        [schoolId,issueDate,slot,userId]);
+       if(revoked.rowCount)await client.query(`INSERT INTO staff_attendance_audit
+        (school_id,actor_user_id,action,target_type,target_id,details)
+        VALUES($1,$2,'LUNCH_PRESENTER_LOCATION_BLOCKED','SCHOOL_USER',$2,$3::jsonb)`,
+        [schoolId,userId,JSON.stringify({slot,reason:presence.reason,revoked:revoked.rowCount})]);
+       dirty=true;
+       const messages={
+        DEPARTMENT_LOCATION_NOT_CONFIGURED:'Your department has no active attendance location. Ask your Department Head.',
+        OUTSIDE_DEPARTMENT_AREA:'You are outside the approved department attendance area.',
+        DEPARTMENT_BOUNDARY_UNCERTAIN:'Your GPS accuracy overlaps the department boundary. Move closer to the approved point and retry.',
+        LOCATION_NOT_AVAILABLE:'Location is unavailable. Enable precise location and try again.',
+        LOCATION_SAMPLE_STALE:'Your GPS reading is too old. Request a fresh location and retry.'
+       };
+       return answer(403,{error:messages[presence.reason]||'GPS evidence is not precise or consistent enough. Move closer to the department and retry.',
+         code:presence.reason,locationVerified:false});
+      }
+      // At most one new QR every 20 seconds per presenter. Overlapping challenges
+      // let a slow browser submit the previously displayed QR without trusting
+      // a device-supplied clock. Tokens remain valid for only 60 seconds.
+      if(location?.last_rotation && Date.now()-Date.parse(location.last_rotation)<MIN_ROTATION_MS){
+       return answer(429,{error:'QR is already rotating. Try again in a few seconds.'});
+      }
+      const challenge=createLunchChallenge({slot,ttlMs:MAX_ACTIVE_QR_MS});
+      const id=randomUUID(),date=issueDate;
+      if(manilaDate()!==issueDate){
+       return answer(409,{error:'The school day changed. Refresh and try again.'});
+      }
+      // The bearer QR token lives solely in the QR image and presenter response.
+      // A fragment prevents it being sent in HTTP URLs, proxies and referrers.
+      const fragment=new URLSearchParams({id,token:challenge.token});
+      fragment.set('slot',slot); // Preview only. The stored challenge decides the official entry.
+      const scanUrl=classQrOrigin(process.env.PUBLIC_BASE_URL,process.env.NODE_ENV)+'/staff-lunch-checkin.html#'+
+        fragment.toString();
+      const image=()=>QRCode.toDataURL(scanUrl,{
+        width:360,margin:2,errorCorrectionLevel:'M'
+      });
+      records.push([id,schoolId,userId,slot,date,challenge.challengeHash,challenge.issuedAt,challenge.expiresAt,location.department_id,
+       JSON.stringify({slot,date,presenterLocationVerified:true,departmentId:location.department_id,accuracyMeters:presence.accuracyMeters})]);
+      return async()=>{
+       const qrImage=await image();
+       return answer(201,{challengeId:id,token:challenge.token,qrImage,slot,schoolDate:date,expiresAt:challenge.expiresAt,locationVerified:true});
+      };
+    }
+    // Keep database operations sequential on this transaction. Pair every
+    // result with its original request, independent of SQL or render order.
+    const prepared=[];
+    for(const input of batch)prepared.push(await prepare(input));
+    const replies=await Promise.all(prepared.map(item=>typeof item==='function'?item():item));
+    if(records.length){
+     if(manilaDate()!==issueDate)throw Error('School date rolled over');
+     const types=['uuid','uuid','uuid','text','date','text','timestamptz','timestamptz','uuid','jsonb'];
+     const values=records.map((row,i)=>'('+types.map((t,j)=>'$'+(i*types.length+j+1)+'::'+t).join(',')+')').join(',');
+     const stored=await client.query(`WITH input(id,school,presenter,slot,day,hash,start_at,end_at,department,details) AS (VALUES ${values}),
+       issued AS (INSERT INTO staff_attendance_challenges
+        (challenge_id,school_id,presenter_user_id,dtr_slot,school_date,challenge_hash,issued_at,expires_at,department_id)
+        SELECT id,school,presenter,slot,day,hash,start_at,end_at,department FROM input
+        RETURNING school_id,presenter_user_id,challenge_id)
+       INSERT INTO staff_attendance_audit(school_id,actor_user_id,action,target_type,target_id,details)
+       SELECT school_id,presenter_user_id,'LUNCH_CHALLENGE_ISSUED','LUNCH_CHALLENGE',challenge_id,details
+       FROM issued JOIN input ON id=challenge_id AND presenter=presenter_user_id AND school=school_id`,records.flat());
+     if(stored.rowCount!==records.length)throw Error('Missing challenge audit');
+     dirty=true;
+    }
+    await client.query(dirty?'COMMIT':'ROLLBACK');
+    return replies;
+   }catch(error){
+    client=await require('./auth-security').rollbackTransaction(client);
+    throw error;
+   }finally{client?.release();}
+  }
  });
-
 
  // Operational QR switch only: never changes official working hours or DTR requirements.
  app.put('/api/staff-attendance/lunch/config',authenticateSchoolClient,requireSchoolRoles('DEPARTMENT_HEAD'),async(req,res)=>{

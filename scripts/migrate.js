@@ -139,7 +139,10 @@ const REQUIRED_MIGRATIONS = [
   '127_security_audit_privacy_and_function_hardening.sql',
   '128_resource_budgets.sql',
   '129_resource_usage.sql',
-  '130_resource_module_usage.sql'
+  '130_resource_module_usage.sql',
+  '131_school_services.sql',
+  '132_recognized_browser_sessions.sql',
+  '133_student_authenticator.sql'
 ];
 
 function checksum(content) {
@@ -208,13 +211,32 @@ function allowsStagingHistory(env = process.env) {
   return env.RENDER_SERVICE_ID === STAGING_RENDER_SERVICE && env.ATTENDIGO_PRIMARY_DATABASE === 'supabase';
 }
 
+async function verifyStudentHistory(client) {
+  const {rows} = await client.query(`SELECT count(*)::int AS matched FROM information_schema.columns c
+    WHERE c.table_schema='public' AND c.column_default IS NULL AND c.is_nullable='YES'
+      AND (c.table_name,c.column_name,c.data_type) IN
+        (('student_accounts','privileged_mfa','jsonb'),('student_sessions','mfa_version','uuid'))
+      AND NOT EXISTS (SELECT FROM pg_roles r WHERE r.rolname IN ('anon','authenticated')
+        AND has_table_privilege(r.oid,to_regclass('public.'||c.table_name),'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))`);
+  if (rows[0]?.matched !== 2) throw Error('Student authenticator staging preflight failed.');
+}
+
 function validateHistory(migrations, rows, { strictLedger = process.env.ATTENDIGO_STRICT_MIGRATION_LEDGER === 'true', logger = null, staging = allowsStagingHistory() } = {}) {
   const byName = new Map(migrations.map(m => [m.name, m]));
   const recorded = new Set();
   const stagingEntries = [];
+  const studentHistory = STAGING_LEDGER.studentAuthenticator;
   for (const row of rows) {
     const migration = byName.get(row.migration_name);
     if (!migration) {
+      // This earlier staging-only branch has its own student factor migration.
+      // Keep that row intact. It cannot satisfy or skip the new migration.
+      if (row.migration_name === studentHistory.name) {
+        if (!staging || row.checksum !== studentHistory.checksum || !byName.has(studentHistory.revalidatedBy))
+          throw Error('Unverified student authenticator migration history.');
+        stagingEntries.push({name:studentHistory.name,currentMigration:studentHistory.prerequisite});
+        continue;
+      }
       const staged = staging && STAGING_LEDGER.entries.find(entry => entry.name === row.migration_name);
       if (staged) {
         if (row.checksum !== staged.checksum) throw new Error(`Checksum mismatch for reviewed staging entry ${staged.name}.`);
@@ -275,6 +297,7 @@ async function inspectMigrationHistory(pool) {
     if (allowsStagingHistory()) {
       for (const entry of STAGING_LEDGER.entries) knownLegacy.add(entry.name);
     }
+    if (allowsStagingHistory()) knownLegacy.add(STAGING_LEDGER.studentAuthenticator.name);
     const unregistered = rows.filter(row => !names.has(row.migration_name) && !knownLegacy.has(row.migration_name))
       .map(row => ({
         name: row.migration_name,
@@ -288,6 +311,7 @@ async function inspectMigrationHistory(pool) {
       if (allowsStagingHistory() && rows.some(row => STAGING_LEDGER.entries.some(entry => entry.name === row.migration_name))) {
         await verifyStagingMigrationSchema(client);
       }
+      if (allowsStagingHistory() && rows.some(row=>row.migration_name===STAGING_LEDGER.studentAuthenticator.name)) await verifyStudentHistory(client);
       const pending = migrations.filter(migration => !recorded.has(migration.name) && !OPTIONAL_DEMO_MIGRATIONS.has(migration.name));
       report = {valid: true, pending: pending.map(migration => migration.name), unregistered};
     } catch (error) {
@@ -313,6 +337,7 @@ async function runMigrations(pool, logger = console, { directory = MIGRATIONS_DI
     if (allowsStagingHistory() && history.rows.some(row => STAGING_LEDGER.entries.some(entry => entry.name === row.migration_name))) {
       await verifyStagingMigrationSchema(client);
     }
+    if (allowsStagingHistory() && history.rows.some(row=>row.migration_name===STAGING_LEDGER.studentAuthenticator.name)) await verifyStudentHistory(client);
     if (!history.rows.length) {
       const existingSchema = await client.query("SELECT to_regclass('public.schools') IS NOT NULL AS exists");
       if (existingSchema.rows[0].exists) throw new Error('Existing school schema has no migration history. Refusing automatic adoption; inspect a recovery copy and use a verified migration lineage.');

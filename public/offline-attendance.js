@@ -224,7 +224,32 @@
     }, key, new Uint8Array(record.encrypted.ciphertext));
     return JSON.parse(decoder.decode(plaintext));
   }
-  let lastConfirmedAt = null, syncMessage = '';
+  let lastConfirmedAt = null, syncMessage = '', syncOwner = null;
+  // Only operation counts and times. A missing journal never invalidates a queue or a receipt.
+  const attempts = new Map();
+  function history(id) {
+    if (!id) return [];
+    try {
+      const entries=JSON.parse(localStorage.getItem('attendigo.sync.times.v1.'+id)||'[]');
+      if(Array.isArray(entries)&&entries.length) return entries.slice(0,10);
+    } catch {}
+    return attempts.get(id)||[];
+  }
+  function saveHistory(id, entries) {
+    attempts.set(id,entries);
+    try { localStorage.setItem('attendigo.sync.times.v1.'+id,JSON.stringify(entries)); } catch {}
+  }
+  let progress=null;
+  function details(id){
+    const log=history(id);
+    return {attemptLog:log,lastAttemptAt:log[0]?.at||null,retryAfter:retryWindows.get(id)?.until||null,
+      progress:id===syncOwner && syncing ? progress : null,renew:log[0]?.status==='Sign in again'};
+  }
+  function acknowledgedOne() {
+    if(progress){progress.confirmed++;
+      if(progress.confirmed%10===0)void emit().catch(()=>{});
+    }
+  }
   async function verifiedOwner(id){
     // WebKit can briefly report online while the school transport is still
     // recovering. Retry only the read-only identity check, never an auth denial.
@@ -251,7 +276,7 @@
       }
       break;
     }
-    if(!response?.ok)throw Error('Sign in to the same school account to synchronize.');
+    if(!response?.ok){throw Object.assign(Error('Sign in to the same school account to synchronize.'),{renew:true});}
     const u=(await response.json()).user;
     const accountId = u?.role === 'STUDENT' ? (u.studentAccountId || u.userId) : u?.userId;
     if(!u||u.mustChangePassword||String(u.schoolId)+':'+String(accountId)!==id||u.role==='PARENT')throw Error('The active school account does not own these device records.');
@@ -263,8 +288,8 @@
     const receipts = await readReceipts(id);
     const persistedConfirmedAt = receipts.reduce((latest, r) => (
       r?.confirmedAt && (!latest || r.confirmedAt > latest) ? r.confirmedAt : latest
-    ), lastConfirmedAt);
-    if (persistedConfirmedAt) lastConfirmedAt = persistedConfirmedAt;
+    ), id===syncOwner?lastConfirmedAt:null);
+    if(owner()!==id)throw Error('Account changed. Reopen synchronization for the current account.');
     const counts = Object.fromEntries([...TYPES].map(type => [type, 0]));
     for (const row of pending) {
       const type = row.type || 'QR_SCAN';
@@ -277,8 +302,11 @@
       confirmedCount: receipts.length,
       byType: counts,
       lastConfirmedAt: persistedConfirmedAt,
-      syncMessage,
-      syncing,
+      ...details(id),
+      recent:receipts.sort((a,b)=>String(b.confirmedAt).localeCompare(String(a.confirmedAt))).slice(0,20)
+        .map(({type,status,confirmedAt})=>({type,status,confirmedAt})),
+      syncMessage:id===syncOwner?syncMessage:'',
+      syncing:id===syncOwner&&syncing,
       online: navigator.onLine
     };
   }
@@ -292,7 +320,7 @@
           pending: 0, waiting: 0, needsReview: 0,
           byType: Object.fromEntries([...TYPES].map(type => [type, 0])),
           awaitingSession: true, storageUnavailable: false,
-          lastConfirmedAt, syncMessage: '', syncing, online: navigator.onLine
+          lastConfirmedAt:null, syncMessage: '', syncing:false, online: navigator.onLine
         }
       }));
       return;
@@ -332,7 +360,7 @@
         waiting: pending.filter(row => row.status === 'PENDING').length,
         byType: Object.fromEntries([...TYPES].map(type => [type,
           pending.filter(row => (row.type || 'QR_SCAN') === type).length])),
-        lastConfirmedAt, syncMessage, syncing, online: navigator.onLine
+        ...details(id),lastConfirmedAt:id===syncOwner?lastConfirmedAt:null, syncMessage:id===syncOwner?syncMessage:'', syncing:id===syncOwner&&syncing, online: navigator.onLine
       }
     }));
   }
@@ -496,11 +524,17 @@
     const confirmations = {};
     if (syncing || !navigator.onLine || !id || owner() !== id) return { confirmations };
     const ownerHeaders={'X-Attendigo-Queue-Owner':id};
+    if(syncOwner!==id)lastConfirmedAt=null;
+    syncOwner=id;
+    progress=null;
     syncing = true;
     syncMessage='Checking school server…';
     try {
+      const initial=await rows(id);
+      if(!initial.length){syncMessage='No queued operations for this account.';return {confirmations};}
+      progress={at:new Date().toISOString(),total:initial.length,confirmed:0,status:'Confirmation pending'};
+      saveHistory(id,[progress,...history(id).slice(0,9)]);
       await emit();
-      if(!(await rows(id)).length){syncMessage='No queued operations for this account.';return {confirmations};}
       if (owner() !== id) return { confirmations };
       const authUser = await verifiedOwner(id);
       if (owner() !== id) return { confirmations };
@@ -508,15 +542,16 @@
       let batchLoops = 0;
       const blockedClassKeys = new Set();
       const skippedReviewIds = new Set();
+      const syncedClassKeys = new Set();
       while (hasMore && batchLoops < 20) {
         batchLoops += 1;
         if (owner() !== id) break;
         const allOwned = orderForSync(await rows(id));
         const records = allOwned.filter(r => !skippedReviewIds.has(r.id)).slice(0, 50);
         hasMore = false;
-        let madeProgress = false;
-        const syncedClassKeys = new Set();
+        let madeProgress = false, examined = 0;
         for (const rawRecord of records) {
+          examined++;
           let record = rawRecord;
           const type = record.type || 'QR_SCAN';
           if (record.owner !== owner() || owner() !== id) break;
@@ -555,7 +590,7 @@
               }
             } catch {
               // Corrupt record cannot be mapped to a class key; preserve barrier for safety.
-              skippedReviewIds.add(record.id);
+              madeProgress = false;
               break;
             }
           }
@@ -564,7 +599,7 @@
             try { payload = await decrypt(record); }
             catch (error) {
               await put({ ...record, status: 'REVIEW', failureCategory: 'STORAGE_CORRUPT', reason: String(error.message).slice(0, 250) });
-              skippedReviewIds.add(record.id);
+              madeProgress = false;
               break; // A damaged earlier event blocks later sign-offs until reviewed.
             }
           }
@@ -617,7 +652,7 @@
                   }, true);
                   if (owner() !== id) break;
                   await remove(record.id);
-                  lastConfirmedAt = confirmedAt;
+                  lastConfirmedAt = confirmedAt; acknowledgedOne();
                   retryWindows.delete(id);
                   madeProgress = true;
                   syncMessage = type === 'JHS_ECR_ACTIVITY'
@@ -640,7 +675,7 @@
             const data = await response.json().catch(() => ({}));
             const captureDenied = type === 'LUNCH_OFFLINE_QR' && response.status === 403 &&
               ['INVALID_CAPTURE_PROOF', 'CAPTURE_SESSION_REVOKED', 'DEPARTMENT_MISMATCH', 'INVALID_LUNCH_QR'].includes(data.code);
-            if (response.status === 401 || (response.status === 403 && !captureDenied) || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';madeProgress=false;break;}
+            if (response.status === 401 || (response.status === 403 && !captureDenied) || response.status===428){progress.renew=true;syncMessage='School session or permissions need verification. Queued records retained.';madeProgress=false;break;}
             if (transientStatus(response.status)) {
               if (requiresReceipt) await recordReceiptAttempt(record);
               deferUpload(id, response);
@@ -661,7 +696,7 @@
               const verified = await fetch('/api/manual-attendance?' + query, {
                 credentials:'same-origin', cache: 'no-store', headers: ownerHeaders
               });
-              if (verified.status === 401 || verified.status === 403) { madeProgress = false; break; }
+              if (verified.status === 401 || verified.status === 403) { progress.renew=true;madeProgress = false; break; }
               if (transientStatus(verified.status)) { deferUpload(id, verified); madeProgress = false; break; }
               if (!verified.ok) { madeProgress = false; break; }
               const remote = await verified.json();
@@ -680,7 +715,7 @@
               }, requiresReceipt);
               if (owner() !== id) break;
               await remove(record.id);
-              lastConfirmedAt = confirmedAt;
+              lastConfirmedAt = confirmedAt; acknowledgedOne();
               retryWindows.delete(id);
               madeProgress = true;
               if ((type === 'MANUAL_MARKS' || type === 'QR_SCAN') && recClassKey) {
@@ -730,11 +765,21 @@
             break;
           } // Network/storage failure: preserve the queued payload.
         }
-        if (madeProgress && records.length === 50) hasMore = true;
+        // A full page of known review barriers must not starve unrelated
+        // events behind it. Never cross a damaged record or a failed upload.
+        if (records.length === 50 && examined === records.length &&
+            (madeProgress || records.every(r=>skippedReviewIds.has(r.id)))) hasMore = true;
       }
       if(syncMessage==='Checking school server…')syncMessage='Records awaiting school confirmation or review remain on this device.';
-    } catch(error){syncMessage=error.message||'School server unavailable. Queued records retained.';}
-    finally { syncing = false; await emit(); }
+    } catch(error){if(progress&&error.renew)progress.renew=true;syncMessage=error.message||'School server unavailable. Queued records retained.';}
+    finally {
+      if(progress){
+        progress.status=progress.renew?'Sign in again':retryWindows.has(id)?'Retry needed':
+          progress.confirmed===progress.total?'Received by server':'Check remaining records';
+        saveHistory(id,[progress,...history(id).filter(row=>row.at!==progress.at).slice(0,9)]);
+      }
+      syncing = false; await emit();
+    }
     return { confirmations, message:syncMessage };
   }
   // Enqueue directly from the verified offline dashboard shell when a

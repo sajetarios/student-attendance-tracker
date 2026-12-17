@@ -32,36 +32,7 @@ const fetchDriver=sharedDriver||process.env.ATTENDIGO_LUNCH_TEST_FETCH_DRIVER===
 // Keep the original Node drivers available for comparison. The release fixture
 // runs the same four synchronized HTTP clients with independent event loops.
 const isolatedDriver=!fetchDriver&&process.env.ATTENDIGO_LUNCH_HTTP_WORKER==='python';
-async function isolatedBurst(origin, shards, count) {
- const {spawn}=require('node:child_process');
- const {createInterface}=require('node:readline');
- const clients=shards.map(()=>spawn('python3',['-I',require.resolve('./department-lunch-http-worker.py')],{stdio:['pipe','pipe','inherit']}));
- try{
-  const ready=clients.map(()=>Promise.withResolvers());
-  const results=Promise.all(clients.map((child,i)=>new Promise((resolve,reject)=>{
-   let result;
-   child.on('error',reject);
-   child.stdin.on('error',reject);
-   const lines=createInterface({input:child.stdout});
-   lines.on('line',line=>{
-    if(line==='ready')ready[i].resolve();
-    else try{result=JSON.parse(line);}catch(error){reject(error);}
-   });
-   child.once('close',code=>{
-    if(code!==0||!Array.isArray(result)||result.length!==shards[i].length)return reject(new Error('Missing cold HTTP results'));
-    resolve(result);
-   });
-   child.stdin.write(JSON.stringify({origin,scans:shards[i]})+'\n');
-  })));
-  await Promise.race([results,Promise.all(ready.map(s=>s.promise))]);
-  const startAt=Date.now()+50;
-  clients.forEach(c=>c.stdin.end(startAt+'\n'));
-  const rows=await results;
-  return Array.from({length:count},(_,i)=>rows[i%rows.length][Math.floor(i/rows.length)]);
- } finally {
-  clients.forEach(c=>{if(c.exitCode===null)c.kill();});
- }
-}
+const {isolatedBurst}=require('./isolated-attendance-burst.cjs');
 async function submitCold(origin,scans){
  if(sharedDriver)return submit(origin,scans);
  const workerCount=fetchDriver?1:4;
@@ -202,9 +173,12 @@ async function main(){
    const started=results.map(result=>result.startedAt);
    const launchSpreadMs=Math.round(Math.max(...started)-Math.min(...started));
    const redemptionLatency=stats(results.map(x=>x.ms));
+   const issuanceLatency=stats(issued.map(x=>x.ms));
    console.log(JSON.stringify({departments:count,poolMax,listenBacklog,driver:isolatedDriver?'four-python-http-clients':sharedDriver?'shared-fetch':fetchDriver?'separate-fetch':'four-http-clients',launchSpreadMs,peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
-    duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency,timings}));
+    duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency,redemptionLatency,timings}));
    if(count===100&&maxFreshP95){
+    assert.ok(issuanceLatency.p95Ms<maxFreshP95,
+     `Presenter issuance p95 was ${issuanceLatency.p95Ms} ms. Release requires less than ${maxFreshP95} ms.`);
     assert.ok(redemptionLatency.p95Ms<maxFreshP95,
      `Cold Lunch QR p95 was ${redemptionLatency.p95Ms} ms. Release requires less than ${maxFreshP95} ms.`);
    }

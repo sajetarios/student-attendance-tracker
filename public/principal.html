@@ -20,7 +20,9 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <link rel="stylesheet" href="/staff-ob.css?v=8">
 <script src="/leave-approval-inbox.js?v=10" defer></script>
 <script src="/attendigo-help-topics.js?v=23" defer></script>
-  <script src="/attendigo-help-guide.js?v=18" defer></script>
+  <script src="/account-authenticator.js?v=4" defer></script>
+  <script src="/school-services.js?v=1" defer></script>
+  <script src="/attendigo-help-guide.js?v=19" defer></script>
 <script src="/staff-precise-location.js?v=1" defer></script>
 <script src="/principal-trusted-campus.js?v=6" defer></script>
 <link rel="stylesheet" href="/campus-location-ui.css?v=1">
@@ -44,6 +46,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <link rel="stylesheet" href="/attendigo-revamp.css?v=11">
 <link rel="stylesheet" href="/principal-operations.css?v=1">
 <link rel="stylesheet" href="/principal-insights.css?v=1">
+  <link rel="stylesheet" href="/school-services.css?v=1">
 </head>
 <body>
 <a class="skip" href="#principalContent">Skip to dashboard content</a>
@@ -106,7 +109,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <p class="principal-nav-group-label" id="principalMyWorkspace">My account</p>
      <button type="button" class="principal-nav-item" data-section="personal" aria-controls="personalPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="timecard" aria-hidden="true"></span><span class="nav-label">My Attendance, Leave &amp; OB</span></button>
      <button type="button" class="principal-nav-item" data-section="badge" aria-controls="badgePanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="nav-label">My QR Badge</span></button>
-     <a class="principal-nav-item" href="/account-authenticator.html"><span class="principal-nav-icon" data-ui-icon="key" aria-hidden="true"></span><span class="nav-label">Two-step sign-in</span></a>
+     <a class="principal-nav-item" data-mfa-open href="/account-authenticator.html"><span class="principal-nav-icon" data-ui-icon="key" aria-hidden="true"></span><span class="nav-label">Two-step sign-in</span></a>
     </div>
     <div class="principal-nav-group" role="group" aria-labelledby="principalHelpMenu">
      <p class="principal-nav-group-label" id="principalHelpMenu">Help &amp; reference</p>
@@ -599,8 +602,8 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-qr-client.js?v=1" defer></script>
 <script src="/offline-dashboard-runtime.js?v=8" defer></script>
 <script src="/offline-inline.js?v=5" defer></script>
-<script src="/offline-attendance.js?v=8" defer></script>
-<script src="/attendance-sync-center.js?v=6" defer></script>
+<script src="/offline-attendance.js?v=9" defer></script>
+<script src="/attendance-sync-center.js?v=7" defer></script>
 <script src="/photo-editor.js?v=12" defer></script>
 <script src="/principal-insights.js?v=1" defer></script>
 <script src="/principal-dashboard.js?v=50" defer></script>

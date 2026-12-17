@@ -35,6 +35,8 @@ async function main() {
   app.use(express.json());
   const guards = createAuthMiddleware(pool);
   registerAuthRoutes(app,pool);
+  require('../class-qr-routes').registerClassQrRoutes(app,pool,guards);
+  const classCheck = token=>call('/api/class-qr/check-in',{token,body:{}});
   registerPrivilegedMfaRoutes(app,pool,guards);
   const server = await new Promise(resolve=>{
     const listener = app.listen(0,'127.0.0.1',()=>resolve(listener));
@@ -59,7 +61,12 @@ async function main() {
     const code = 'MFA_'+randomUUID().slice(0,8);
     const school = (await pool.query('INSERT INTO schools(school_code,school_name) VALUES($1,$2) RETURNING school_id',[code,'Isolated authenticator fixture'])).rows[0].school_id;
     const department = (await pool.query("INSERT INTO school_departments(school_id,department_code,department_name) VALUES($1,'TEST','Fixture') RETURNING department_id",[school])).rows[0].department_id;
-    for (const role of ['SCHOOL_ADMIN','TEACHER']) {
+    const roles = ['SCHOOL_ADMIN','TEACHER','GATE_KEEPER','PARENT','PRINCIPAL','DEPARTMENT_HEAD'];
+    await pool.query(`INSERT INTO students(school_id,student_id,full_name,grade_level,section,parent_mobile,active)
+      VALUES($1,'123456789012','Fixture Student','Grade 9','Test-A','09000000000',TRUE)`,[school]);
+    await pool.query(`INSERT INTO student_accounts(school_id,student_id,username,password_hash,active,must_change_password)
+      VALUES($1,'123456789012','student',$2,TRUE,FALSE)`,[school,passwordHash]);
+    for (const role of roles) {
       await pool.query(`INSERT INTO school_users(school_id,username,display_name,password_hash,role,must_change_password,department_id,teacher_designations)
         VALUES($1,$2,$2,$3,$4,FALSE,$5,CASE WHEN $4='TEACHER' THEN ARRAY['SUBJECT_TEACHER']::text[] ELSE ARRAY[]::text[] END)`,
       [school,role.toLowerCase(),passwordHash,role,department]);
@@ -68,21 +75,33 @@ async function main() {
     await pool.query('INSERT INTO platform_users(username,display_name,password_hash) VALUES($1,$1,$2)',[platformUsername,passwordHash]);
     const teacher = await call('/api/auth/school/login',{body:{schoolCode:code,username:'teacher',password}});
     assert.equal(teacher.status,200);
-    assert.equal((await call('/api/auth/school/mfa',{token:teacher.body.accessToken})).status,403);
+    assert.equal((await call('/api/auth/school/mfa',{token:teacher.body.accessToken})).status,200);
     assert.equal((await call('/api/auth/platform/mfa',{token:teacher.body.accessToken})).status,401);
     assert.equal((await call('/api/auth/school/mfa')).status,401);
 
-    for (const scope of ['school','platform']) {
+    for (const role of [...roles,'SUPER_ADMIN','STUDENT']) {
+      console.log('Checking',role);
+      const scope = role === 'SUPER_ADMIN' ? 'platform' : 'school';
       const path = '/api/auth/' + scope;
       const credentials = scope==='school'
-        ? {schoolCode:code,username:'school_admin',password}
+        ? {schoolCode:code,username:role.toLowerCase(),password}
         : {username:platformUsername,password};
-      const login = factor=>call(path+'/login',{body:{...credentials,factor}});
+      const login = factor=>call(role==='STUDENT'?'/api/auth/student/login':path+'/login',{body:{...credentials,factor}});
       const initial = await login();
       assert.equal(initial.status,200);
       const token = initial.body.accessToken;
+      if(role==='STUDENT'){
+        await pool.query('UPDATE student_sessions SET last_seen_at=NULL WHERE token_hash=$1',[hashToken(token)]);
+        const responses=await Promise.all([classCheck(token),classCheck(token),classCheck('invalid')]);
+        assert.deepEqual(responses.map(r=>r.status),[400,400,401],'Only a current learner reaches QR validation');
+        const touched=await pool.query('SELECT last_seen_at FROM student_sessions WHERE token_hash=$1',[hashToken(token)]);
+        assert.ok(touched.rows[0].last_seen_at);
+      }else if(role==='TEACHER'){
+        assert.equal((await classCheck(token)).status,403,'A staff bearer cannot check in as a learner');
+      }
       const setup = await call(path+'/mfa/begin',{token,body:{currentPassword:password}});
       assert.equal(setup.status,200,JSON.stringify(setup.body.error));
+      assert.match(setup.body.qr,/^data:image\/png;base64,/);
       assert.equal(setup.body.recoveryCodes.length,8);
       const secret = decodeBase32(setup.body.manualKey);
       const now = Math.floor(Date.now()/30_000);
@@ -90,6 +109,7 @@ async function main() {
       const confirmed = await call(path+'/mfa/confirm',{token,body:{pending:setup.body.pending,currentPassword:password,factor,codesSaved:true}});
       assert.equal(confirmed.status,200,JSON.stringify(confirmed.body.error));
       assert.equal((await call('/api/auth/me',{token})).status,401,'Enrollment revokes the prior session');
+      if(role==='STUDENT')assert.equal((await classCheck(token)).status,401,'A new dispatch rejects the revoked pre-enrollment session');
       const prompt = await login();
       assert.equal(prompt.status,202);
       assert.equal(prompt.cookie,null);
@@ -101,6 +121,11 @@ async function main() {
       assert.equal((await call('/api/auth/me',{token:verified.body.accessToken})).status,200);
       assert.equal((await login(clockCode)).status,401,'A used clock code cannot sign in again');
 
+      if(role==='STUDENT'){
+        assert.equal((await classCheck(verified.body.accessToken)).status,400);
+        await pool.query('UPDATE student_sessions SET mfa_version=NULL WHERE token_hash=$1',[hashToken(verified.body.accessToken)]);
+        assert.equal((await classCheck(verified.body.accessToken)).status,401,'A stale session version cannot enter the classroom');
+      }
       const recoveryCode = setup.body.recoveryCodes[0];
       const recoveries = await Promise.all([login(recoveryCode),login(recoveryCode)]);
       assert.deepEqual(recoveries.map(result=>result.status).sort(),[200,401]);
@@ -121,7 +146,7 @@ async function main() {
       delete process.env.ATTENDIGO_MFA_KEY_BASE64;
       assert.equal((await login()).status,503,'Removing the key cannot bypass an enrolled factor');
       process.env.ATTENDIGO_MFA_KEY_BASE64 = testKey;
-      const revoked = await pool.query('SELECT revoked_at FROM user_sessions WHERE token_hash=$1',[hashToken(token)]);
+      const revoked = await pool.query(`SELECT revoked_at FROM ${role==='STUDENT'?'student_sessions':'user_sessions'} WHERE token_hash=$1`,[hashToken(token)]);
       assert.ok(revoked.rows[0]?.revoked_at);
     }
 
@@ -129,9 +154,9 @@ async function main() {
       WHERE entity_type='user_mfa' AND (school_id=$1 OR actor_user_id IN (SELECT user_id FROM platform_users WHERE username=$2))
       GROUP BY action ORDER BY action`,[school,platformUsername]);
     assert.deepEqual(audits.rows,[
-      {action:'MFA_ENROLLED',count:2},{action:'MFA_RECOVERY_CODE_USED',count:4},{action:'MFA_REPLACED',count:2}
+      {action:'MFA_ENROLLED',count:8},{action:'MFA_RECOVERY_CODE_USED',count:16},{action:'MFA_REPLACED',count:8}
     ]);
-    console.log('School Admin and Super Admin enrollment, replay protection, recovery, replacement and revocation passed.');
+    console.log('Eight-role enrollment, replay protection, recovery, replacement and revocation passed.');
   } finally {
     server.closeAllConnections();
     await new Promise(resolve=>server.close(resolve));

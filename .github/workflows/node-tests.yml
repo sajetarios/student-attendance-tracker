@@ -75,8 +75,14 @@ jobs:
         continue-on-error: true
         run: npm test
 
+      - name: Prepare compatibility roles on disposable PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d school_attendance_test -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
       - name: Validate complete PostgreSQL migration chain
         run: npm run db:migrate
+      - name: Verify session isolation, support, billing, school exports and retention
+        run: node tests/school-services-postgres.cjs
       - name: Verify privileged authenticator enrollment, replay and recovery
         run: node tests/privileged-mfa-postgres.cjs
       - name: Verify operational monitoring, incident lifecycle and receipt preservation

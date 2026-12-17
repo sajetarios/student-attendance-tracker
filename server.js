@@ -226,6 +226,7 @@ const systemReliability = require('./system-reliability').createSystemReliabilit
 app.use(systemReliability.middleware);
 registerAuthRoutes(app, pool);
 const { authenticateSchoolClient, requireSchoolRoles, requireSchoolPermission, requireTeacherDesignations, requireSchoolClient, authenticatePlatform, requirePlatformAdmin } = createAuthMiddleware(pool);
+require('./school-services').registerSchoolServices(app,pool,{authenticateSchoolClient,authenticatePlatform,requirePlatformAdmin,requireSchoolRoles});
 require('./privileged-mfa').registerPrivilegedMfaRoutes(app,pool,{authenticateSchoolClient,authenticatePlatform,requirePlatformAdmin});
 const { requireSchoolFeature } = require('./school-feature-guard');
 const helpGovernance=createHelpGovernance(pool);

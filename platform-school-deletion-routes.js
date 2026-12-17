@@ -164,6 +164,12 @@ function registerPlatformSchoolDeletionRoutes(app, pool, { authenticatePlatform,
         await client.query('ROLLBACK');
         return res.status(404).json({ error: 'School not found.' });
       }
+      const hold=await client.query(`SELECT 1 FROM school_service_settings WHERE school_id=$1
+        AND retain_until >= (now() AT TIME ZONE 'Asia/Manila')::date`,[schoolId]);
+      if(hold.rows.length){
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'An active retention hold protects these school records.'});
+      }
       const school = await schoolImpact(client, schoolId);
       if (school.schoolCode !== preview.schoolCode || school.schoolName !== preview.schoolName ||
           JSON.stringify(school.impact) !== preview.impact) {

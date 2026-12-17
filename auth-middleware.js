@@ -12,6 +12,7 @@ function bearerToken(req) {
 
 const burstSessionPaths = new Set([
   '/api/staff-attendance/lunch/redeem',
+  '/api/staff-attendance/lunch/challenges',
   '/api/class-qr/check-in',
   '/api/offline/snapshot',
   '/api/class-qr/offline-check-in',
@@ -97,6 +98,7 @@ const studentSessionSql = batch => `SELECT ss.token_hash AS lookup_hash, ss.sess
   JOIN schools s ON s.school_id=ss.school_id AND s.active=TRUE
   WHERE ss.token_hash ${batch ? '= ANY($1::text[])' : '= $1'}
     AND ss.revoked_at IS NULL AND ss.expires_at>NOW()
+    AND ss.mfa_version::text IS NOT DISTINCT FROM (sa.privileged_mfa->>'version')
   ${batch ? '' : 'LIMIT 1'}`;
 
 function createAuthMiddleware(pool) {
@@ -121,7 +123,7 @@ function createAuthMiddleware(pool) {
   }
   const schoolSessionBatch = batchLookup(schoolSessionSql(true), { maxSize: 64, delayMs: 6, maxInFlight: 4, maxPending: 2048 });
   const studentSessionBatch = batchLookup(studentSessionSql(true), { maxSize: 64, delayMs: 6, maxInFlight: 4, maxPending: 2048 });
-  // Lunch redemptions without an outbox owner check can read the current
+  // Lunch redemptions and presenter rotations without an outbox owner check can read the current
   // session and refresh stale activity in one database statement.
   // Keep excess work in the batching queue so it can share a read when a
   // connection becomes available instead of queuing many small pool requests.
@@ -135,6 +137,21 @@ function createAuthMiddleware(pool) {
     UPDATE user_sessions s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id
   )
   SELECT * FROM authorized`, { maxSize: 128, delayMs: 9, maxInFlight: 2, maxPending: 2048 });
+  // On classroom bursts, validate student sessions and refresh due activity
+  // in one bounded read/write. A possible staff credential always goes through
+  // the normal staff-first path. No identity is cached between dispatches.
+  const classStudentBatch = batchLookup(`WITH authorized AS MATERIALIZED (
+    ${studentSessionSql(true)}
+    AND NOT EXISTS (SELECT 1 FROM user_sessions us WHERE us.token_hash=ss.token_hash)
+  ), due AS (
+    SELECT s.session_id FROM student_sessions s JOIN authorized a USING (session_id)
+    WHERE a.needs_touch AND NOT a.must_change_password
+      AND (s.last_seen_at IS NULL OR s.last_seen_at < NOW() - INTERVAL '5 minutes')
+    ORDER BY s.session_id FOR UPDATE OF s
+  ), touched AS (
+    UPDATE student_sessions s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id
+  )
+  SELECT * FROM authorized`, { maxSize: 128, delayMs: 6, maxInFlight: 2, maxPending: 2048 });
   const touchSchoolSession = sessionActivity('user_sessions');
   const touchStudentSession = sessionActivity('student_sessions');
   const staffBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};
@@ -189,8 +206,10 @@ function createAuthMiddleware(pool) {
     const studentCookieOnly = !staffToken && Boolean(studentToken);
     try {
       const burst = burstSessionPaths.has(req.path);
-      const touchedWithLookup = !studentCookieOnly && req.path === '/api/staff-attendance/lunch/redeem' && expectedOwner === undefined;
-      const schoolRow = studentCookieOnly ? null
+      const touchedWithLookup = !studentCookieOnly && (req.path === '/api/staff-attendance/lunch/redeem' || req.path === '/api/staff-attendance/lunch/challenges') && expectedOwner === undefined;
+      const classroom = !staffToken && expectedOwner === undefined && req.path === '/api/class-qr/check-in'
+        ? await classStudentBatch(tokenHash) : null;
+      const schoolRow = studentCookieOnly || classroom ? null
         : touchedWithLookup ? await lunchSessionBatch(tokenHash)
         : burst ? await schoolSessionBatch(tokenHash)
           : (await pool.query(schoolSessionSql(false), [tokenHash])).rows[0];
@@ -224,8 +243,8 @@ function createAuthMiddleware(pool) {
         return next();
       }
 
-      const studentRow = burst ? await studentSessionBatch(tokenHash)
-        : (await pool.query(studentSessionSql(false), [tokenHash])).rows[0];
+      const studentRow = classroom || (burst ? await studentSessionBatch(tokenHash)
+        : (await pool.query(studentSessionSql(false), [tokenHash])).rows[0]);
       if (studentRow) {
         const row = studentRow;
         if (expectedOwner !== undefined && expectedOwner !== String(row.school_id) + ':' + String(row.student_account_id)) {
@@ -242,9 +261,10 @@ function createAuthMiddleware(pool) {
         if (row.must_change_password && (expectedOwner !== undefined || !allowedBeforeStudentPasswordChange.has(req.path))) {
           return res.status(428).json({ error: 'Password update required before accessing this account.' });
         }
-        if (row.needs_touch) await touchStudentSession(row.session_id, burst);
+        if (row.needs_touch && !classroom) await touchStudentSession(row.session_id, burst);
         req.auth = {
           type: 'STUDENT', principalType: 'STUDENT', schoolId: row.school_id,
+          sessionId: row.session_id,
           studentAccountId: row.student_account_id, studentId: row.student_id,
           role: 'STUDENT', username: row.username, displayName: row.full_name,
           mustChangePassword: Boolean(row.must_change_password), gradeLevel: row.grade_level, section: row.section,

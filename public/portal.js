@@ -3298,7 +3298,6 @@ function coverageStatusLabel(status) {
           '<div><strong id="nativeGateOfflineTitle">Checking offline access…</strong>' +
           '<p id="nativeGateOfflineStatus"></p></div>' +
         '</div>' +
-        '<p id="nativeGateOfflineQueue" class="native-gate-offline-queue" role="status" hidden></p>' +
         '<details class="native-gate-offline-details"><summary>Saved data details</summary>' +
           '<p id="nativeGateOfflineDetails"></p>' +
           '<p>Saved scans are checked when you reconnect. Some may need review before they count as attendance.</p>' +
@@ -3311,7 +3310,9 @@ function coverageStatusLabel(status) {
             '<button type="button" id="nativeGateOfflineSubmit" class="primary-button">Check badge</button>' +
           '</div>' +
           '<p id="nativeGateOfflinePreview" class="native-gate-manual-preview" role="status" aria-live="polite"></p>' +
-        '</div>';
+        '</div>' +
+        // Pending counts arrive asynchronously. Keep the next scan target stationary.
+        '<p id="nativeGateOfflineQueue" class="native-gate-offline-queue" role="status" hidden></p>';
       panel.append(box);
       const input = box.querySelector('#nativeGateOfflineBadge');
       const submit = box.querySelector('#nativeGateOfflineSubmit');
@@ -7672,7 +7673,7 @@ let teacherActionMenuListenersInstalled = false;
     $('accountMenuName').textContent = user.displayName || user.username;
     $('accountMenuRole').textContent = user.role.replaceAll('_', ' ');
     const authenticatorLink = $('privilegedMfaLink');
-    if (authenticatorLink) authenticatorLink.hidden = !['SUPER_ADMIN','SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+    if (authenticatorLink) authenticatorLink.hidden = !['SUPER_ADMIN','SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER'].includes(user.role);
     $('userAvatar').replaceChildren(Object.assign(document.createElement('img'), { src: defaultPhoto, alt: 'Attendigo default profile logo' }));
     window.ProfilePhotos?.mountSelf({token,role:user.role,container:'#accountProfileDialog',displayName:user.displayName||user.username});
     window.ProfilePhotos?.mountReviews({token,role:user.role,designations:user.teacherDesignations||[]});
@@ -7686,7 +7687,7 @@ let teacherActionMenuListenersInstalled = false;
       // The online-only platform diagnostics bundle is never loaded by any school role.
       if (!document.querySelector('script[data-platform-reliability]')) {
         const diagnostics = document.createElement('script');
-        diagnostics.src = '/platform-reliability.js?v=11';
+        diagnostics.src = '/platform-reliability.js?v=12';
         diagnostics.async = true;
         diagnostics.dataset.platformReliability = 'true';
         document.head.append(diagnostics);
@@ -7709,6 +7710,7 @@ let teacherActionMenuListenersInstalled = false;
         const button = document.createElement('a');
         button.href = '/portal.html?view=' + encodeURIComponent(view);
         if (view === 'platformReliability') button.id = 'platformReliabilityNav';
+        if (view === 'platformPlans') button.id = 'platformPlansNav';
         if (view === 'platformSchools') button.id = 'platformSchoolsNav';
         button.className = 'nav-item';
         button.dataset.view = view;
