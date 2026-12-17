@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v647-maintenance-and-school-insights";
+const CACHE = "attendigo-v648-weekly-navigation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -269,6 +269,7 @@ const SHELL = [
   "/universal-notifications.js?v=17",
   "/universal-notifications.js?v=18",
   "/universal-notifications.js?v=19",
+  "/universal-notifications.js?v=20",
   "/universal-notifications.css?v=4",
   "/guardian-ui.js?v=8",
   "/guardian-ui.css?v=4",
