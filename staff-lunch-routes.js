@@ -4,7 +4,7 @@ const { randomUUID } = require('node:crypto');
 const { createLunchRedemption } = require('./staff-lunch-redemption');
 const { registerStaffLunchOfflineRoutes } = require('./staff-lunch-offline');
 const { classQrOrigin } = require('./class-qr-routes');
-const QRCode=require('qrcode');
+const QRCode=require('./lunch-qr-png');
 const {readWindows,localTime,withinWindow}=require('./staff-lunch-windows');
 const {validCampus,containsDepartment,campusById,trustedDepartmentPoint}=require('./staff-lunch-campus');
 const {validateDepartmentPoint,classifyDepartmentPresence,assessLocationEvidence,distanceMeters}=require('./staff-lunch-location');
@@ -170,9 +170,18 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
   const client=await pool.connect();
   try {
    await client.query('BEGIN');
-   // Serialize challenge issuance with presenter replacement/revocation.
-   await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',
-    [String(req.auth.schoolId),manilaDate()+':'+slot]);
+   // Assignment and campus writers take the same school/slot lock exclusively.
+   // Independent presenters can read together. Serialize each presenter's rotations
+   // separately, before checking their assignment, GPS and last issue time.
+   const issueDate=manilaDate();
+   await client.query('SELECT pg_advisory_xact_lock_shared(hashtext($1),hashtext($2))',
+    [String(req.auth.schoolId),issueDate+':'+slot]);
+   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+    [[req.auth.schoolId,'qr-issue',issueDate,slot,req.auth.userId].join(':')]);
+   if(manilaDate()!==issueDate){
+    await client.query('ROLLBACK');
+    return res.status(409).json({error:'The school day changed. Refresh and try again.'});
+   }
    // The presenting teacher must be explicitly assigned by the school. This
    // endpoint intentionally fails closed until a separate authorization
    // workflow for rotating presenters is available.
@@ -239,7 +248,11 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
     return res.status(429).json({error:'QR is already rotating. Try again in a few seconds.'});
    }
    const challenge=createLunchChallenge({slot,ttlMs:MAX_ACTIVE_QR_MS});
-   const id=randomUUID(),date=manilaDate();
+   const id=randomUUID(),date=issueDate;
+   if(manilaDate()!==issueDate){
+    await client.query('ROLLBACK');
+    return res.status(409).json({error:'The school day changed. Refresh and try again.'});
+   }
    // The bearer QR token lives solely in the QR image and presenter response.
    // A fragment prevents it being sent in HTTP URLs, proxies and referrers.
    const fragment=new URLSearchParams({id,token:challenge.token});
@@ -247,9 +260,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    const scanUrl=classQrOrigin(process.env.PUBLIC_BASE_URL,process.env.NODE_ENV)+'/staff-lunch-checkin.html#'+
      fragment.toString();
    const qrImage=await QRCode.toDataURL(scanUrl,{
-     width:360,margin:2,errorCorrectionLevel:'M',
-     // Adjacent QR rows usually repeat. Use PNG Up instead of testing all five filters.
-     rendererOpts:{filterType:2,deflateLevel:6,deflateStrategy:0}
+     width:360,margin:2,errorCorrectionLevel:'M'
    });
    // Preserve unexpired previous rotations for slow networks. Revocation of
    // the actual presenter assignment still immediately revokes every QR.
@@ -270,7 +281,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    return res.status(201).json({challengeId:id,token:challenge.token,qrImage,slot,schoolDate:date,expiresAt:challenge.expiresAt,remainingMs,locationVerified:true});
   } catch(error) {
    await client.query('ROLLBACK').catch(()=>{});
-   console.error('Staff lunch challenge issue failed:',error.message);
+   console.error('Staff lunch challenge issue failed:',error.code);
    return res.status(503).json({error:'Lunch challenge unavailable.'});
   } finally {client.release();}
  });

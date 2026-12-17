@@ -12,7 +12,7 @@ const {registerStaffGateDtrRoutes}=require('../staff-gate-dtr-routes');
 
 async function main(){
  const url=process.env.DATABASE_URL;
- assert.ok(url && new URL(url).pathname==='/school_attendance_test',
+ assert.ok(url && ['localhost','127.0.0.1'].includes(new URL(url).hostname) && new URL(url).pathname==='/school_attendance_test',
   'Refusing staff lunch integration tests outside disposable school_attendance_test');
  const pool=new Pool({connectionString:url,max:8,connectionTimeoutMillis:5000});
  let server;
@@ -70,17 +70,18 @@ async function main(){
    body:JSON.stringify(assignment)});
   assert.equal(teacherAssign.status,403,'Teachers cannot assign themselves');
   const crossAssign=await fetch(base+assignPath,{method:'PUT',
-   headers:{'Content-Type':'application/json',Authorization:'Bearer '+admin.token},
+   headers:{'Content-Type':'application/json',Authorization:'Bearer '+head.token},
    body:JSON.stringify({...assignment,presenterUserId:other.id})});
-  assert.equal(crossAssign.status,404,'Admin cannot assign teacher from another school');
-  async function presenterChange(method,body,token=admin.token){
+  assert.equal(crossAssign.status,404,'Department Head cannot assign a teacher from another school');
+  async function presenterChange(method,body,token=head.token){
    const response=await fetch(base+assignPath,{method,
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
     body:JSON.stringify(body)});
    return {status:response.status,body:await response.json()};
   }
+  assert.equal((await presenterChange('PUT',assignment,admin.token)).status,403,'School Admin cannot assign presenters');
   const assigned=await presenterChange('PUT',assignment);
-  assert.equal(assigned.status,201,'School Admin can assign active teacher');
+  assert.equal(assigned.status,201,'Department Head can assign active teacher');
   // Department Head submits their own physical location. The School Admin
   // cannot silently bypass review, and no teacher can impersonate the Head.
   const proposed={departmentId:a.dep,latitude:9,longitude:125,accuracyMeters:10,radiusMeters:120,
@@ -107,47 +108,38 @@ async function main(){
    method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+admin.token},
    body:JSON.stringify(proposed)
   });
-  assert.equal(obsolete.status,409,'Legacy direct Admin GPS write is disabled');
-  const submission=await post('/api/staff-attendance/lunch/location/propose',proposed,head.token);
-  assert.equal(submission.status,201,'Assigned Department Head may submit on-site location');
-  assert.equal(submission.body.status,'PENDING_APPROVAL');
-  const beforeApproval=await pool.query(`SELECT setting_value FROM school_settings
-    WHERE school_id=$1 AND setting_key=$2`,[a.school,'staff_lunch_geo_'+a.dep]);
-  assert.equal(beforeApproval.rowCount,0,'Unapproved submission cannot change active check-in location');
+  assert.equal(obsolete.status,410,'Direct Admin GPS configuration remains retired');
   const readLocation=async(token,departmentId)=>{
-   const res=await fetch(base+'/api/staff-attendance/lunch/location'+
-      (departmentId?'?departmentId='+encodeURIComponent(departmentId):''),{
-     headers:{Authorization:'Bearer '+token}});
+   const res=await fetch(base+'/api/staff-attendance/lunch/location?departmentId='+encodeURIComponent(departmentId),{headers:{Authorization:'Bearer '+token}});
    return {status:res.status,body:await res.json()};
   };
+  const proposal='/api/staff-attendance/lunch/location/propose';
+  assert.equal((await post(proposal,proposed,head.token)).status,409,'No GPS changes before a trusted campus is established');
   const pending=await readLocation(admin.token,a.dep);
   assert.equal(pending.status,200);
   assert.equal(pending.body.configured,false);
-  assert.equal(pending.body.proposalStatus,'PENDING');
-  assert.equal(pending.body.candidate.latitude,9);
   assert.equal((await post('/api/staff-attendance/lunch/challenges',
-   {slot:'PM_IN',location:{latitude:9,longitude:125,accuracyMeters:12,capturedAt:Date.now()}},teacher.token)).status,403,
-   'Pending proposal cannot authorize presenter QR generation');
+    {slot:'PM_IN',location:{latitude:9,longitude:125,accuracyMeters:12,capturedAt:Date.now()}},teacher.token)).status,403);
+  const principal=await makeUser(a,'PRINCIPAL','lunch-principal-');
+  const campusBody={name:'Main Campus',latitude:9,longitude:125,radiusMeters:600,evidenceReference:'Verified synthetic campus plan 002',attested:true};
+  const campusPath='/api/staff-attendance/lunch/campuses';
+  for(const user of [admin,head])assert.equal((await post(campusPath,campusBody,user.token)).status,403);
+  const campus=await post(campusPath,campusBody,principal.token);
+  assert.equal(campus.status,201);
+  const submission=await post(proposal,{...proposed,campusId:campus.body.campusId},head.token);
+  assert.equal(submission.status,201);
+  assert.equal(submission.body.status,'ACTIVE');
   const headView=await readLocation(head.token,b.dep);
-  assert.equal(headView.status,200,'Department Head can only inspect their own assigned department');
+  assert.equal(headView.status,200);
   assert.equal(headView.body.departmentId,a.dep);
-  assert.equal(headView.body.candidate,undefined,'Department Head does not receive Admin review coordinates');
-  assert.equal((await post('/api/staff-attendance/lunch/location/decision',
-    {departmentId:a.dep,decision:'APPROVE',note:'Location independently checked'},head.token)).status,403,
-    'Department Head cannot approve own point');
-  assert.equal((await post('/api/staff-attendance/lunch/location/decision',
-    {departmentId:a.dep,decision:'APPROVE',note:'Location independently checked'},outsiderHead.token)).status,403,
-    'Other school staff cannot approve point');
-  const approved=await post('/api/staff-attendance/lunch/location/decision',
-    {departmentId:a.dep,decision:'APPROVE',note:'Coordinates checked against known school building'},admin.token);
-  assert.equal(approved.status,200,'School Admin approves independently submitted point');
-  assert.equal(approved.body.status,'APPROVED');
+  assert.equal(headView.body.candidate,undefined);
+  const decision='/api/staff-attendance/lunch/location/decision';
+  const confirm={departmentId:a.dep,decision:'APPROVE',note:'Retired approval blocked'};
+  for(const user of [head,outsiderHead])assert.equal((await post(decision,confirm,user.token)).status,403);
+  assert.equal((await post(decision,confirm,admin.token)).status,410);
   const active=await readLocation(admin.token,a.dep);
   assert.equal(active.body.configured,true);
-  assert.equal(active.body.proposalStatus,'APPROVED');
-  assert.equal((await post('/api/staff-attendance/lunch/location/decision',
-    {departmentId:a.dep,decision:'APPROVE',note:'Repeat approval not allowed'},admin.token)).status,409,
-    'Approved proposal cannot be approved again');
+  assert.equal((await post(proposal,{...proposed,campusId:campus.body.campusId,samples:proposed.samples.map(s=>({...s,latitude:s.latitude+0.005,capturedAt:Date.now()-(s.accuracyMeters===10?1800:500)}))},head.token)).status,422,'Cannot expand trusted boundary');
   const presenterPosition=()=>({latitude:9,longitude:125,accuracyMeters:12,capturedAt:Date.now()});
   const permitted=await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher.token);
   assert.equal(permitted.status,201,'Assigned teacher may issue lunch QR');
@@ -155,7 +147,7 @@ async function main(){
   const rapidQr=await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher.token);
   assert.equal(rapidQr.status,429,'Presenter cannot flood QR issues within 20 seconds');
   const additional=await presenterChange('PUT',{slot:'PM_IN',presenterUserId:teacher2.id});
-  assert.equal(additional.status,201,'School Admin may authorize another presenter for the same slot');
+  assert.equal(additional.status,201,'Department Head may authorize another presenter for the same slot');
   const originalQr=await pool.query('SELECT revoked_at FROM staff_attendance_challenges WHERE challenge_id=$1',
    [permitted.body.challengeId]);
   assert.equal(originalQr.rowCount,1);
@@ -192,8 +184,11 @@ async function main(){
     'Failed presenter renewal revokes the previous QR');
   assert.equal((await post('/api/staff-attendance/lunch/challenges',{slot:'AM_OUT'},admin.token)).status,403,
     'Admin cannot bypass presenter GPS');
-  const issued=await post('/api/staff-attendance/lunch/challenges',{slot:'AM_OUT',location:presenterPosition()},admin.token);
-  assert.equal(issued.status,201,'School admin can issue a time-limited lunch QR: '+JSON.stringify(issued.body));
+  assert.equal((await post('/api/staff-attendance/lunch/challenges',{slot:'AM_OUT',location:presenterPosition()},admin.token)).status,403);
+  const issuer=await makeUser(a,'TEACHER','lunch-issuer-');
+  assert.equal((await presenterChange('PUT',{slot:'AM_OUT',presenterUserId:issuer.id})).status,201);
+  const issued=await post('/api/staff-attendance/lunch/challenges',{slot:'AM_OUT',location:presenterPosition()},issuer.token);
+  assert.equal(issued.status,201,'Assigned teacher issues a time-limited QR');
   const qr={challengeId:issued.body.challengeId,token:issued.body.token};
   const presence={latitude:9,longitude:125,accuracyMeters:12,capturedAt:Date.now()};
   const verifiedQr={...qr,location:presence};
@@ -240,15 +235,16 @@ async function main(){
     [a.school,teacher2.id]);
   assert.equal(pendingOnly.rows[0].verification_status,'PENDING_VERIFICATION');
   const pendingList=await fetch(base+'/api/staff-attendance/lunch/pending',{
-    headers:{Authorization:'Bearer '+admin.token}});
+    headers:{Authorization:'Bearer '+head.token}});
   assert.equal(pendingList.status,200);
   assert.ok((await pendingList.json()).items.some(row=>row.eventId===outside.body.eventId));
   const deniedReview=await post('/api/staff-attendance/lunch/review',
     {eventId:outside.body.eventId,decision:'VERIFY',note:'Independent evidence checked'},teacher2.token);
   assert.equal(deniedReview.status,403,'Teachers cannot self-approve pending QR scans');
+  assert.equal((await post('/api/staff-attendance/lunch/review',{eventId:outside.body.eventId,decision:'VERIFY',note:'No routine admin authorization'},admin.token)).status,403);
   const reviewed=await post('/api/staff-attendance/lunch/review',
-    {eventId:outside.body.eventId,decision:'VERIFY',note:'School Admin inspected independent on-site evidence'},admin.token);
-  assert.equal(reviewed.status,200,'School Admin can verify only after explicit documented review');
+    {eventId:outside.body.eventId,decision:'VERIFY',note:'Head inspected independent on-site evidence'},head.token);
+  assert.equal(reviewed.status,200,'Department Head can verify only after explicit documented review');
   const reviewedRow=await pool.query(`SELECT verification_status,verification_method
      FROM staff_attendance_events WHERE event_id=$1`,[outside.body.eventId]);
   assert.equal(reviewedRow.rows[0].verification_status,'VERIFIED');

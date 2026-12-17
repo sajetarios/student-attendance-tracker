@@ -108,10 +108,10 @@ test('all seven role entrypoints and offline recovery shells use canonical curre
   "student-qr-offline.js": "6",
   "student-qr-offline-page.js": "6",
   "offline-authorization-store.js": "2",
-  "offline-attendance.js": "8",
+  "offline-attendance.js": "9",
   "offline-lifecycle.js": "12",
   "offline-dashboard-runtime.js": "8",
-  "attendance-sync-center.js": "6",
+  "attendance-sync-center.js": "7",
   "session-guard.js": "11",
   "portal.css": "0.9.123"
 };

@@ -7672,7 +7672,7 @@ let teacherActionMenuListenersInstalled = false;
     $('accountMenuName').textContent = user.displayName || user.username;
     $('accountMenuRole').textContent = user.role.replaceAll('_', ' ');
     const authenticatorLink = $('privilegedMfaLink');
-    if (authenticatorLink) authenticatorLink.hidden = !['SUPER_ADMIN','SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+    if (authenticatorLink) authenticatorLink.hidden = !['SUPER_ADMIN','SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER'].includes(user.role);
     $('userAvatar').replaceChildren(Object.assign(document.createElement('img'), { src: defaultPhoto, alt: 'Attendigo default profile logo' }));
     window.ProfilePhotos?.mountSelf({token,role:user.role,container:'#accountProfileDialog',displayName:user.displayName||user.username});
     window.ProfilePhotos?.mountReviews({token,role:user.role,designations:user.teacherDesignations||[]});
@@ -7686,7 +7686,7 @@ let teacherActionMenuListenersInstalled = false;
       // The online-only platform diagnostics bundle is never loaded by any school role.
       if (!document.querySelector('script[data-platform-reliability]')) {
         const diagnostics = document.createElement('script');
-        diagnostics.src = '/platform-reliability.js?v=11';
+        diagnostics.src = '/platform-reliability.js?v=12';
         diagnostics.async = true;
         diagnostics.dataset.platformReliability = 'true';
         document.head.append(diagnostics);
@@ -7709,6 +7709,7 @@ let teacherActionMenuListenersInstalled = false;
         const button = document.createElement('a');
         button.href = '/portal.html?view=' + encodeURIComponent(view);
         if (view === 'platformReliability') button.id = 'platformReliabilityNav';
+        if (view === 'platformPlans') button.id = 'platformPlansNav';
         if (view === 'platformSchools') button.id = 'platformSchoolsNav';
         button.className = 'nav-item';
         button.dataset.view = view;

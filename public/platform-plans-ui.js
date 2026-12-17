@@ -222,6 +222,9 @@ window.attendigoStaffIdentity.then(user => {
     if (current) draftOverrides.set(current.planId, current.overrides || {});
     fillPlanChoices(currentPlan?.planId || '', current?.planId);
     status.value = current?.status || 'TRIAL';
+    $('planStart').value=current?.startsAt?dateValue.format(new Date(current.startsAt)):'';
+    $('planRate').value=current?.agreedPrice??'';
+    $('planDiscount').value=current?.discount??'0';
     end.value = current?.endsAt ? dateValue.format(new Date(current.endsAt)) : '';
     const pastEnd = current?.endsAt && Date.parse(current.endsAt) <= Date.now();
     $('platformCurrentPlan').textContent = current
@@ -344,7 +347,11 @@ window.attendigoStaffIdentity.then(user => {
     if (busy || $('platformPlansSave').disabled) return;
     const schoolName = schools.find(item => item.schoolId === selectedSchool)?.schoolName;
     const currentPlan = plans.find(item => item.planId === plan.value);
+    const savedStart = subscriptions.find(item => item.schoolId === selectedSchool)?.startsAt;
+    const sameStart = savedStart && dateValue.format(new Date(savedStart)) === $('planStart').value;
     const payload = {
+      startsAt:sameStart?savedStart:$('planStart').value?new Date($('planStart').value+'T00:00:00+08:00').toISOString():null,
+      agreedPrice:$('planRate').value||null,discount:$('planDiscount').value||'0',
       planId: plan.value, status: status.value, overrides: readOverrides(),
       endsAt: end.value ? new Date(end.value + 'T23:59:59+08:00').toISOString() : null
     };

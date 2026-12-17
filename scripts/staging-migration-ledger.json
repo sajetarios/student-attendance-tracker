@@ -67,5 +67,13 @@
       "sourceBlob": "7154b0070aaca9a1a641e0be43e9d489ae72bafa",
       "currentMigration": "120_sf9_parent_review.sql"
     }
-  ]
+  ],
+  "studentAuthenticator": {
+    "sourceCommit": "41dad446c25d4f47bbdbb939403bda2b69f9afa3",
+    "sourceBlob": "c74862708bf148540d30346152eb0da94498feb8",
+    "name": "129_student_authenticator.sql",
+    "checksum": "e2a5951a878c667b75aafc09fdb39e3dc4d0ef873d3ded4b13aa6c2db206b1a0",
+    "prerequisite": "125_privileged_authenticator.sql",
+    "revalidatedBy": "133_student_authenticator.sql"
+  }
 }

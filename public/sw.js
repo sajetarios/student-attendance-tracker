@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v647-maintenance-and-school-insights";
+const CACHE = "attendigo-v648-school-services";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -34,7 +34,7 @@ const OFFLINE_REQUIRED = [
   "/attendigo-portal-layout.css?v=3",
   "/attendigo-portal-layout.css?v=4",
   "/attendigo-revamp.css?v=11",
-  "/attendigo-role-workspaces.js?v=11",
+  "/attendigo-role-workspaces.js?v=12",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
   "/school-weather-widget.js?v=5",
@@ -43,9 +43,9 @@ const OFFLINE_REQUIRED = [
   "/app-dialog.js?v=1",
   "/typography.css?v=1",
   "/offline-account-guard.js?v=2",
-  "/offline-attendance.js?v=8",
+  "/offline-attendance.js?v=9",
   "/offline-sheet.js?v=8",
-  "/attendance-sync-center.js?v=6",
+  "/attendance-sync-center.js?v=7",
   "/attendance-sync-center.css?v=5",
   "/gate-offline.js?v=11",
   "/student-qr-offline.js?v=6",
@@ -159,8 +159,8 @@ const SHELL = [
   "/workspace-policy.js?v=4",
   "/portal.js?v=296",
   "/portal.js?v=297",
-  "/portal.js?v=298",
-  "/school-onboarding.js?v=1",
+  "/portal.js?v=299",
+  "/school-onboarding.js?v=2",
   "/school-onboarding.css?v=1",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
@@ -172,6 +172,9 @@ const SHELL = [
   "/attendigo-help-guide.js?v=16",
   "/attendigo-help-guide.js?v=17",
   "/attendigo-help-guide.js?v=18",
+  "/attendigo-help-guide.js?v=19",
+  "/school-services.js?v=1",
+  "/school-services.css?v=1",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=9",
   "/staff-leave-ui.js?v=18",
@@ -241,7 +244,7 @@ const SHELL = [
   "/sardo-monitor.css?v=1",
   "/schedule-form-layout.css?v=15",
   "/parent-dashboard.js?v=5",
-  "/offline-attendance.js?v=8",
+  "/offline-attendance.js?v=9",
   "/offline-provisioning.js?v=2",
   "/offline-lifecycle.js?v=12",
   "/offline-sheet.html",
@@ -255,7 +258,7 @@ const SHELL = [
   "/class-attendance-mobile.css?v=5",
   "/recent-class-attendance.css?v=2",
   "/attendance-sync-center.css?v=5",
-  "/attendance-sync-center.js?v=6",
+  "/attendance-sync-center.js?v=7",
   "/manual-folio.js?v=25",
   "/student-portal-accounts.css?v=6",
   "/student-workspace-tabs.css?v=1",
@@ -338,7 +341,7 @@ const SHELL = [
   "/platform-ai-ui.js?v=2",
   "/question-maker-ui.js?v=1",
   "/platform-plans-ui.js?v=9",
-  "/platform-plans-ui.js?v=10-46f51ab8",
+  "/platform-plans-ui.js?v=11",
   "/platform-school-health.js?v=5-645",
   "/jhs-grade-policy.js?v=aral-unified-1",
   "/jhs-ecr-ui.js?v=aral-unified-4",
@@ -760,7 +763,7 @@ self.addEventListener("fetch", event => {
   // Keep scheduling and shared notification UI fresh without breaking offline operation.
   // Notifications change often; always prefer online JS/CSS to avoid old large-text layouts.
   // Unlike cache-first general assets, these role-critical resources prefer the deployed version.
-  if (['/universal-notifications.js','/universal-notifications.css','/portal.js','/smart-attendance-overview.js','/platform-reliability.js','/platform-resources.js','/platform-school-health.js','/offline-attendance.js','/attendance-sync-center.js','/attendance-sync-center.css','/attendigo-help.css','/attendigo-help-guide.js','/platform-help-center.js','/attendigo-help-topics.js','/missing-scan-ui.js','/missing-scan-ui.css','/parent-push.js','/parent-push.css','/parent-grade-review.js','/subject-classification.js','/timetable-grid.js','/jhs-grade-policy.js','/jhs-ecr-ui.js','/jhs-ecr-register.css','/jhs-ecr-portal.css','/parent-subject.js','/parent-subject.css','/parent-portal.js','/parent-portal-refinement.css','/parent-dashboard.js','/parent-admin.js','/parent-admin.css','/student-portal.js','/student-portal-refinement.css','/student-portal-accounts.css','/portal-login.js','/force-password-change.html','/school-memo-banner.js','/school-memo-banner.css','/school-memos-redirect.js','/principal-dashboard.js','/principal-trusted-campus.js','/principal-dashboard.css','/leave-approval-inbox.js','/leave-approval-inbox.css','/staff-leave-ui.js','/staff-leave-ui.css','/leave-status-indicator.css','/special-program-batch-ui.js','/learner-roster-view.js','/learner-roster-view.css','/student-name-format.js','/teacher-learner-roster.css','/portal.css','/guardian-ui.js','/manual-folio.js','/manual-folio.css','/schedule-form-layout.css','/schedule-workspace-ui.js','/teacher-assignment-modal.css','/smart-attendance-overview.css','/role-controls-responsive.css','/typography.css','/attendigo-layout-density.css','/attendigo-metric-icons.css','/attendigo-experience.css','/attendigo-dark-unified.css','/dashboard-night.css','/dashboard-appearance.js','/attendigo-sidebar-adaptive.css','/attendigo-role-workspaces.js','/sardo-monitor.css','/sardo-monitor.js','/planner.css','/academic-admin.css','/admin-request-notifications.css','/form-system.css','/app-dialog.css','/app-dialog.js','/form48-intelligence.js','/staff-ob-ui.js','/staff-ob.css','/department-workspace.js','/locator-slip-ui.js','/locator-template-library.js','/central-locator-ui.js','/locator-table-suggest.js','/locator-field-library.js','/document-branding.css','/form48-bulk-ui.js','/admin-request-notifications.js','/gate-offline-review.js','/gate-offline.js','/planner.js','/platform-plans-ui.js','/class-qr-teacher.js','/shs-school-ui.js','/flicker-diagnostics.js','/mobile-overflow-repair.css','/user-management-readability.css','/form48-report.css','/form48-report.js','/class-qr-monitor.js','/class-qr-monitor-embedded.css','/class-qr-dashboard-link.js','/attendigo-form-overlap-guard.css','/school-weather-widget.js','/attendigo-signature.css','/simplified-workspace.js','/campus-location-ui.css','/staff-department-location.js','/staff-lunch-ui.js'].includes(url.pathname) || ['/dashboard-icons.js','/school-admin-workspace.css','/simplified-workspace.css','/workspace-policy.js','/academic-admin.js','/classroom-toolkit.js','/classroom-toolkit.css','/class-coverage-requests.js','/class-coverage-requests.css'].includes(url.pathname)) {
+  if (['/universal-notifications.js','/universal-notifications.css','/portal.js','/smart-attendance-overview.js','/platform-reliability.js','/platform-resources.js','/platform-school-health.js','/offline-attendance.js','/attendance-sync-center.js','/attendance-sync-center.css','/attendigo-help.css','/attendigo-help-guide.js','/platform-help-center.js','/attendigo-help-topics.js','/missing-scan-ui.js','/missing-scan-ui.css','/parent-push.js','/parent-push.css','/parent-grade-review.js','/subject-classification.js','/timetable-grid.js','/jhs-grade-policy.js','/jhs-ecr-ui.js','/jhs-ecr-register.css','/jhs-ecr-portal.css','/parent-subject.js','/parent-subject.css','/parent-portal.js','/parent-portal-refinement.css','/parent-dashboard.js','/parent-admin.js','/parent-admin.css','/student-portal.js','/student-portal-refinement.css','/student-portal-accounts.css','/portal-login.js','/force-password-change.html','/school-memo-banner.js','/school-memo-banner.css','/school-memos-redirect.js','/principal-dashboard.js','/principal-trusted-campus.js','/principal-dashboard.css','/leave-approval-inbox.js','/leave-approval-inbox.css','/staff-leave-ui.js','/staff-leave-ui.css','/leave-status-indicator.css','/special-program-batch-ui.js','/learner-roster-view.js','/learner-roster-view.css','/student-name-format.js','/teacher-learner-roster.css','/portal.css','/guardian-ui.js','/manual-folio.js','/manual-folio.css','/schedule-form-layout.css','/schedule-workspace-ui.js','/teacher-assignment-modal.css','/smart-attendance-overview.css','/role-controls-responsive.css','/typography.css','/attendigo-layout-density.css','/attendigo-metric-icons.css','/attendigo-experience.css','/attendigo-dark-unified.css','/dashboard-night.css','/dashboard-appearance.js','/attendigo-sidebar-adaptive.css','/attendigo-role-workspaces.js','/sardo-monitor.css','/sardo-monitor.js','/planner.css','/academic-admin.css','/admin-request-notifications.css','/form-system.css','/app-dialog.css','/app-dialog.js','/form48-intelligence.js','/staff-ob-ui.js','/staff-ob.css','/department-workspace.js','/locator-slip-ui.js','/locator-template-library.js','/central-locator-ui.js','/locator-table-suggest.js','/locator-field-library.js','/document-branding.css','/form48-bulk-ui.js','/admin-request-notifications.js','/gate-offline-review.js','/gate-offline.js','/planner.js','/platform-plans-ui.js','/class-qr-teacher.js','/shs-school-ui.js','/flicker-diagnostics.js','/mobile-overflow-repair.css','/user-management-readability.css','/form48-report.css','/form48-report.js','/class-qr-monitor.js','/class-qr-monitor-embedded.css','/class-qr-dashboard-link.js','/attendigo-form-overlap-guard.css','/school-weather-widget.js','/attendigo-signature.css','/simplified-workspace.js','/campus-location-ui.css','/school-services.js','/school-services.css','/school-onboarding.js','/staff-department-location.js','/staff-lunch-ui.js'].includes(url.pathname) || ['/dashboard-icons.js','/school-admin-workspace.css','/simplified-workspace.css','/workspace-policy.js','/academic-admin.js','/classroom-toolkit.js','/classroom-toolkit.css','/class-coverage-requests.js','/class-coverage-requests.css'].includes(url.pathname)) {
     event.respondWith((async () => {
       try {
         // Existing installed portals still request the older script URLs. Refresh

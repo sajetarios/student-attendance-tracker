@@ -6,7 +6,8 @@ const {
 const {hashToken, logSecurityError, verifyPassword} = require('./auth-security');
 const {createIpRateLimiter} = require('./request-limiter');
 
-const privilegedRoles = new Set(['SUPER_ADMIN','SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD']);
+const QRCode = require('qrcode');
+const schoolRoles = new Set(['SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','TEACHER','PARENT','GATE_KEEPER','STUDENT']);
 const base32Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const setupLifetimeMs = 10 * 60_000;
 
@@ -65,7 +66,11 @@ function matchingCounter(secret, code, after = -1, now = Date.now()) {
   return null;
 }
 
-function principal(userId, schoolId = null) {
+function principal(userId, schoolId = null, role) {
+  if (role === 'STUDENT') {
+    return {name:'STUDENT', table:'student_accounts', userId, schoolId,
+      scope:'school_id=$2', sessionScope:'school_id=$2 AND student_account_id=$1'};
+  }
   return schoolId
     ? {name: 'SCHOOL', table: 'school_users', userId, schoolId, scope: 'school_id=$2', sessionScope: 'school_id=$2 AND school_user_id=$1'}
     : {name: 'PLATFORM', table: 'platform_users', userId, schoolId: null, scope: '$2::uuid IS NULL', sessionScope: '$2::uuid IS NULL AND platform_user_id=$1'};
@@ -81,7 +86,7 @@ function recoveryHash(code) {
 
 async function audit(client, account, action) {
   await client.query(`INSERT INTO audit_logs (school_id,actor_type,actor_user_id,action,entity_type,entity_id)
-    VALUES($1,$2,$3,$4,'user_mfa',$3::uuid::text)`,[account.schoolId,account.name,account.userId,action]);
+    VALUES($1,$2,$3,$4,'user_mfa',$3::uuid::text)`,[account.schoolId,account.name === 'STUDENT' ? 'SYSTEM' : account.name,account.userId,action]);
 }
 
 // Password verification precedes this call. A consumed counter or backup code
@@ -110,7 +115,7 @@ async function verifyLoginFactor(pool, account, user, factor) {
   try {
     await client.query('BEGIN');
     const updated = await client.query(`UPDATE ${account.table} SET privileged_mfa=$3
-      WHERE user_id=$1 AND ${account.scope} AND active AND privileged_mfa=$4::jsonb AND password_hash=$5`,
+      WHERE ${account.name === 'STUDENT' ? 'student_account_id' : 'user_id'}=$1 AND ${account.scope} AND active AND privileged_mfa=$4::jsonb AND password_hash=$5`,
     [account.userId,account.schoolId,JSON.stringify(next),JSON.stringify(state),user.password_hash]);
     if (updated.rowCount && usedRecovery) await audit(client,account,'MFA_RECOVERY_CODE_USED');
     await client.query('COMMIT');
@@ -124,11 +129,23 @@ async function verifyLoginFactor(pool, account, user, factor) {
 function registerPrivilegedMfaRoutes(app,pool,guards) {
   const limit = createIpRateLimiter({
     windowMs:15*60_000, maxRequests:12, countOnlyFailures:true,
-    keyForRequest:req=>req.auth?.userId,
+    keyForRequest:req=>req.auth?.studentAccountId || req.auth?.userId,
     message:'Too many authenticator setup attempts. Wait before trying again.'
   });
 
   async function load(client, account, sessionId, lock = false) {
+    if (account.name === 'STUDENT') {
+      const result = await client.query(`SELECT a.password_hash, a.privileged_mfa,
+          ss.created_at > NOW() - INTERVAL '10 minutes' AS recent_session
+        FROM student_accounts a JOIN student_sessions ss
+          ON ss.school_id=a.school_id AND ss.student_account_id=a.student_account_id
+        WHERE a.student_account_id=$1 AND a.school_id=$2 AND ss.session_id=$3
+          AND a.active AND NOT a.must_change_password
+          AND ss.revoked_at IS NULL AND ss.expires_at>NOW()
+          AND ss.mfa_version::text IS NOT DISTINCT FROM (a.privileged_mfa->>'version')
+        ${lock ? 'FOR UPDATE OF a,ss' : ''}`, [account.userId,account.schoolId,sessionId]);
+      return result.rows[0];
+    }
     const result = await client.query(`SELECT a.password_hash,a.privileged_mfa,
         us.created_at>NOW()-INTERVAL '10 minutes' AS recent_session
       FROM ${account.table} a
@@ -136,7 +153,7 @@ function registerPrivilegedMfaRoutes(app,pool,guards) {
         AND us.revoked_at IS NULL AND us.expires_at>NOW()
         AND us.mfa_version::text IS NOT DISTINCT FROM (a.privileged_mfa->>'version')
       WHERE a.user_id=$1 AND a.active AND ${account.schoolId
-        ? "a.school_id=$2 AND us.school_id=a.school_id AND us.school_user_id=a.user_id AND NOT a.must_change_password AND a.role IN ('SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD')"
+        ? "a.school_id=$2 AND us.school_id=a.school_id AND us.school_user_id=a.user_id AND NOT a.must_change_password"
         : '$2::uuid IS NULL AND us.platform_user_id=a.user_id'}
       ${lock ? 'FOR UPDATE OF a,us' : ''}`,[account.userId,account.schoolId,sessionId,account.name]);
     return result.rows[0];
@@ -145,8 +162,9 @@ function registerPrivilegedMfaRoutes(app,pool,guards) {
   function endpoint(action) {
     return async (req,res)=>{
       res.set('Cache-Control','no-store, private');
-      if (!privilegedRoles.has(req.auth.role)) return res.status(403).json({error:'Privileged account required.'});
-      const account = principal(req.auth.userId,req.auth.schoolId);
+      if (req.auth.role !== 'SUPER_ADMIN' && !schoolRoles.has(req.auth.role))
+        return res.status(403).json({error:'A personal account is required.'});
+      const account = principal(req.auth.studentAccountId || req.auth.userId,req.auth.schoolId,req.auth.role);
       const sessionId = req.auth.sessionId;
       let client;
       try {
@@ -172,7 +190,11 @@ function registerPrivilegedMfaRoutes(app,pool,guards) {
             secret:secret.toString('base64url'), codes:codes.map(recoveryHash),
             sessionId, version:accountState.privileged_mfa?.version || null, expires:Date.now()+setupLifetimeMs
           });
-          return res.json({pending,manualKey:base32(secret),recoveryCodes:codes});
+          const manualKey = base32(secret);
+          const label = encodeURIComponent([req.auth.schoolCode, req.auth.username].filter(Boolean).join(' / '));
+          const uri = `otpauth://totp/Attendigo:${label}?secret=${manualKey}&issuer=Attendigo&digits=6&period=30`;
+          const qr = await QRCode.toDataURL(uri, {width:256, margin:4});
+          return res.json({pending,manualKey,qr,recoveryCodes:codes});
         }
 
         let pending;
@@ -199,9 +221,12 @@ function registerPrivilegedMfaRoutes(app,pool,guards) {
           version:randomUUID(), secret:seal(key,binding(account,'authenticator'),pending.secret),
           counter, recovery:pending.codes
         };
-        await client.query(`UPDATE ${account.table} SET privileged_mfa=$3 WHERE user_id=$1 AND ${account.scope}`,
+        const student = account.name === 'STUDENT';
+        const idColumn = student ? 'student_account_id' : 'user_id';
+        const sessions = student ? 'student_sessions' : 'user_sessions';
+        await client.query(`UPDATE ${account.table} SET privileged_mfa=$3 WHERE ${idColumn}=$1 AND ${account.scope}`,
           [account.userId,account.schoolId,JSON.stringify(state)]);
-        await client.query(`UPDATE user_sessions SET revoked_at=NOW()
+        await client.query(`UPDATE ${sessions} SET revoked_at=NOW()
           WHERE ${account.sessionScope} AND revoked_at IS NULL`,[account.userId,account.schoolId]);
         await audit(client,account,current.privileged_mfa?'MFA_REPLACED':'MFA_ENROLLED');
         await client.query('COMMIT');

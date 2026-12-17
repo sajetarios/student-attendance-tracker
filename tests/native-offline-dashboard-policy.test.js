@@ -45,7 +45,7 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
     '/offline-snapshot-store.js?v=2',
     '/offline-qr-client.js?v=1',
     '/offline-qr-render.js?v=1',
-    '/offline-attendance.js?v=8',
+    '/offline-attendance.js?v=9',
     '/offline-dashboard-runtime.js?v=8'
   ]);
   assert.doesNotMatch(html,/href="\/offline-welcome\.html"/);
@@ -176,7 +176,7 @@ test('credential query on Principal dashboard is redirected before network acces
     const html=read(name);
     assert.match(html,/offline-inline\.js\?v=5/);
     assertCachedAsset(html, read('sw.js'),'offline-lifecycle.js',{minimumVersion:11});
-    assert.match(html,/attendance-sync-center\.js\?v=6/);
+    assert.match(html,/attendance-sync-center\.js\?v=7/);
     assert.match(html,/id="connectionStatus"/);
   }
   const guard=read('session-guard.js'),inline=read('offline-inline.js');

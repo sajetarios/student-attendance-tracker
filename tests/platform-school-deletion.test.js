@@ -7,7 +7,7 @@ const schoolId = '12345678-1234-4123-8123-123456789012';
 const userId = '76543210-1234-4123-8123-123456789012';
 const backupId = 'aaaaaaaa-1234-4123-8123-123456789012';
 
-function setup({ failSnapshot = false } = {}) {
+function setup({ retained = false, failSnapshot = false } = {}) {
   const routes = {};
   const actions = [];
   const app = {
@@ -20,6 +20,7 @@ function setup({ failSnapshot = false } = {}) {
   };
   async function query(sql) {
     actions.push(sql);
+    if (sql.startsWith('SELECT 1 FROM school_service_settings')) return { rows: retained ? [{}] : [] };
     if (sql.startsWith('SELECT school_id AS')) return { rowCount: 1, rows: [{
       schoolId, schoolCode: 'TEST2026', schoolName: 'Test School', active: true
     }] };
@@ -96,4 +97,14 @@ test('failure to store recovery data rolls back without deleting the school', as
   assert.equal(result.statusCode, 500);
   assert.ok(actions.includes('ROLLBACK'));
   assert.equal(actions.some(sql => sql.startsWith('DELETE FROM schools')), false);
+});
+
+test('an active retention hold blocks deletion even with both confirmations', async () => {
+  const {call, actions} = setup({retained:true});
+  const preview = await call('GET');
+  const response = await call('DELETE', {previewToken:preview.body.previewToken,confirmationPhrase:'DELETE TEST2026'});
+  assert.equal(response.statusCode,409);
+  assert.match(response.body.error,/retention hold/);
+  assert.ok(actions.includes('ROLLBACK'));
+  assert.ok(!actions.some(sql=>sql.startsWith('DELETE FROM')));
 });

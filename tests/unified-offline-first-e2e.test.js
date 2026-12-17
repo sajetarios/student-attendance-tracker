@@ -1196,6 +1196,24 @@ test('v486 intelligent sync orders marks before finalization, auto-reevaluates i
   snap = await browser.window.AttendigoOffline.snapshotForVerifiedClaims(claims);
   assert.equal(snap.pending, 0);
   assert.equal(snap.confirmedCount, 4, 'cancelling local pending item must never delete confirmed school receipts');
+
+  // Fifty reviews must not indefinitely hide a later unrelated class.
+  const offline=browser.window.AttendigoOffline;
+  for(let i=0;i<=50;i++)await offline.enqueueForVerifiedClaims(claims,{
+    type:'MANUAL_MARKS',operationId:'page-'+i,
+    payload:{periodId:'period-'+i,date:'2026-11-25',marks:[{studentId:'s1',status:'PRESENT',note:'',expectedRevision:0}]}
+  });
+  await offline.sync({manual:true});
+  const before=await offline.listForVerifiedClaims(claims);
+  assert.equal(before.items.filter(row=>row.status==='REVIEW').length,51);
+  policyConflictActive=false;
+  await offline.enqueueForVerifiedClaims(claims,{
+    type:'MANUAL_MARKS',operationId:'other-period',
+    payload:{periodId:'clear-period',date:'2026-11-25',marks:[{studentId:'s1',status:'PRESENT',note:'',expectedRevision:0}]}
+  });
+  await offline.sync({manual:true});
+  assert.equal((await offline.snapshotForVerifiedClaims(claims)).confirmedCount,5);
+  assert.equal((await offline.listForVerifiedClaims(claims)).items.length,51);
 });
 
 test('v486 teacher-friendly labels and unified single-header + mobile bottom nav CSS are enforced', () => {

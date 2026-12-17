@@ -143,3 +143,16 @@ integration('legacy test adoption applies later schema rather than inventing its
     }
   }
 });
+
+test('staging factor history requires reviewed bytes and cannot satisfy a current migration',async()=>{
+ const files=await readMigrationSet(), entry=stagingLegacy.studentAuthenticator;
+ const rows=files.filter(f=>f.name<'129_').map(f=>({migration_name:f.name,checksum:f.hash}));
+ const factor={migration_name:entry.name,checksum:entry.checksum};
+ const strict={strictLedger:true,staging:true};
+ const applied=validateHistory(files,[...rows,factor],strict);
+ assert.ok(!applied.has(entry.revalidatedBy));
+ assert.ok(!applied.has('129_resource_usage.sql'));
+ assert.throws(()=>validateHistory(files,[...rows,factor],{...strict,staging:false}),/Unverified student/);
+ assert.throws(()=>validateHistory(files,[...rows,{...factor,checksum:'0'.repeat(64)}],strict),/Unverified student/);
+ assert.throws(()=>validateHistory(files,[...rows.filter(r=>r.migration_name!==entry.prerequisite),factor],strict),/requires recorded/);
+});

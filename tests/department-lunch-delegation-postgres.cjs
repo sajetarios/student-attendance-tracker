@@ -165,7 +165,9 @@ async function main(){
   assert.equal((await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:{latitude:9,longitude:125,accuracyMeters:12,capturedAt:Date.now()}},teacher.token)).status,403);
   assert.equal((await config(true)).status,200);
   const presenterPosition=()=>({latitude:9,longitude:125,accuracyMeters:12,capturedAt:Date.now()});
-  const permitted=await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher.token);
+  const rotations=await Promise.all([1,2].map(()=>post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher.token)));
+  assert.deepEqual(rotations.map(r=>r.status).sort(),[201,429],'Concurrent rotation is serialized per presenter');
+  const permitted=rotations.find(r=>r.status===201);
   assert.equal(permitted.status,201,'Assigned teacher may issue lunch QR');
   assert.match(permitted.body.qrImage,/^data:image\/png;base64,/,'Presenter receives real scannable PNG');
   // The compression change must preserve every pixel of the original symbol.

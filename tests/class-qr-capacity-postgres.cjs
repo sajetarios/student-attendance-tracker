@@ -78,6 +78,18 @@ async function seedSchool(pool, schoolDate) {
   return { schoolId, students };
 }
 
+// A run may straddle the UTC hour. Count every unflushed sample so the
+// before/after comparison, school attribution and persisted totals agree.
+function usageTotals(meter) {
+  const total={sent:0,db:0,schools:{}};
+  for(const sample of meter.snapshot()){
+    total.sent+=sample.sent;
+    total.db+=sample.db;
+    for(const [id,n] of Object.entries(sample.schools))total.schools[id]=(total.schools[id]||0)+n;
+  }
+  return total;
+}
+
 async function benchmark(pool, base, learnerCount, concurrency, meter) {
   const schoolDate = localDate();
   const schools = [];
@@ -88,7 +100,7 @@ async function benchmark(pool, base, learnerCount, concurrency, meter) {
   const acknowledged = new Map();
   const probeMs = [];
   let cursor = 0, accepted = 0, peakPoolWaiting = 0, peakPoolBusy = 0, peakRss = 0;
-  const prior = meter.snapshot().at(-1);
+  const prior = usageTotals(meter);
   const start = performance.now();
   const cpu = process.cpuUsage();
   const sampler = setInterval(() => {
@@ -122,18 +134,44 @@ async function benchmark(pool, base, learnerCount, concurrency, meter) {
       latencies.push(performance.now() - started);
     }
   }
+  const waveP95=[];
   try {
-    await Promise.all(Array.from({ length: concurrency }, async () => {
-      while (cursor < learners.length) {
-        const learner = learners[cursor++];
-        const result = await scan(learner);
-        statuses.set(result.status, (statuses.get(result.status) || 0) + 1);
-        if (result.status === 201 && result.body.ok === true) {
-          accepted++;
-          acknowledged.set(learner.id, result.body);
-        }
+    if(concurrency===1000 && process.env.ATTENDIGO_CLASS_HTTP_WORKER==='python'){
+      const {isolatedBurst}=require('./isolated-attendance-burst.cjs');
+      assert.equal(learnerCount,2000);
+      for(let offset=0;offset<learnerCount;offset+=concurrency){
+        const wave=learners.slice(offset,offset+concurrency);
+        const shards=Array.from({length:4},()=>[]);
+        wave.forEach(({classroom:{sessionId,secret},token,schoolId,account},i)=>{
+          const bucket=Math.floor(Date.now()/QR_ROTATION_MS);
+          shards[i%4].push({token,classCheckin:{sessionId,expectedSchoolId:schoolId,expectedStudentAccountId:account,
+            token:createHmac('sha256',secret).update(sessionId+':'+bucket).digest('hex')}});
+        });
+        const results=await isolatedBurst(base,shards,concurrency);
+        const starts=results.map(r=>r.startedAt);
+        const spread=Math.max(...starts)-Math.min(...starts);
+        waveP95.push(percentiles(results.map(r=>r.ms)).p95);
+        console.log(JSON.stringify({wave:offset/concurrency+1,simultaneous:wave.length,spreadMs:spread,latency:percentiles(results.map(r=>r.ms))}));
+        assert.ok(spread<100,'Load launch was too dispersed');
+        results.forEach(({status,body,ms},i)=>{
+          latencies.push(ms);
+          statuses.set(status,(statuses.get(status)||0)+1);
+          if(status===201&&body.ok===true){accepted++;acknowledged.set(wave[i].id,body);}
+        });
       }
-    }));
+    }else{
+      await Promise.all(Array.from({ length: concurrency }, async () => {
+        while (cursor < learners.length) {
+          const learner = learners[cursor++];
+          const result = await scan(learner);
+          statuses.set(result.status, (statuses.get(result.status) || 0) + 1);
+          if (result.status === 201 && result.body.ok === true) {
+            accepted++;
+            acknowledged.set(learner.id, result.body);
+          }
+        }
+      }));
+    }
   } finally {
     clearInterval(sampler);
     clearInterval(probe);
@@ -141,7 +179,7 @@ async function benchmark(pool, base, learnerCount, concurrency, meter) {
   }
   const elapsed = performance.now() - start;
   const usage = process.cpuUsage(cpu);
-  const current = meter.snapshot().at(-1);
+  const current = usageTotals(meter);
   const sentBytes = current.sent - prior.sent, databaseBytes = current.db - prior.db;
   assert.ok(sentBytes > 0 && databaseBytes > 0);
   assert.equal(schools.reduce((n,s) => n + (current.schools[s.schoolId] || 0), 0), sentBytes,
@@ -194,7 +232,8 @@ async function benchmark(pool, base, learnerCount, concurrency, meter) {
   assert.equal(counts.events, accepted, 'Every acknowledged check-in has one accepted attendance event');
   assert.equal(counts.duplicates, 0, 'No duplicate accepted attendance exists');
   assert.equal(accepted, learnerCount, 'Every valid synthetic learner scan must be acknowledged');
-  if (maxP95Ms) assert.ok(beforeReplay.p95 <= maxP95Ms,
+  for (const p95 of waveP95) assert.ok(p95 < maxP95Ms, `Individual wave p95 was ${p95} ms, budget is ${maxP95Ms} ms`);
+  if (maxP95Ms) assert.ok(beforeReplay.p95 < maxP95Ms,
     `Arrival p95 was ${beforeReplay.p95} ms for ${learnerCount} learners; budget is ${maxP95Ms} ms`);
 }
 
@@ -205,7 +244,7 @@ async function main() {
   const selected = process.argv[2] ? [Number(process.argv[2])] : capacities;
   assert.ok(selected.every(count => capacities.includes(count)), 'Choose 2000, 6000, 20000 or 100000 learners');
   const concurrency = Number(process.env.CAPACITY_CONCURRENCY || '64');
-  assert.ok(Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 256);
+  assert.ok(Number.isInteger(concurrency) && concurrency >= 1 && (concurrency <= 256 || (concurrency === 1000 && maxP95Ms === 500)));
   const max = Number(process.env.CAPACITY_POOL_MAX || SUPABASE_APP_POOL_MAX);
   assert.ok(Number.isInteger(max) && max >= 1 && max <= 24);
   const pool = new Pool({ connectionString: target.href, max, connectionTimeoutMillis: 10000 });
@@ -219,11 +258,11 @@ async function main() {
     app.use(express.json());
     registerClassQrRoutes(app, pool, createAuthMiddleware(pool));
     server = await new Promise(resolve => {
-      const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+      const listener = app.listen(0, '127.0.0.1', 2048, () => resolve(listener));
     });
     const base = 'http://127.0.0.1:' + server.address().port;
     for (const count of selected) await benchmark(pool, base, count, concurrency, meter);
-    const sent = meter.snapshot().at(-1).sent;
+    const sent = usageTotals(meter).sent;
     await meter.flush();
     assert.equal(meter.snapshot().length, 1);
     const { bySchool } = await readUsage(pool, true);

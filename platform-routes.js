@@ -144,6 +144,7 @@ function registerPlatformRoutes(app, pool, { authenticatePlatform, requirePlatfo
         [req.params.schoolId, req.body.active]
       );
       if (!result.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'School not found.' }); }
+      if(req.body.active)await client.query('UPDATE school_service_settings SET archived_at=NULL WHERE school_id=$1',[req.params.schoolId]);
       if (!req.body.active) {
         await client.query(`UPDATE user_sessions SET revoked_at=NOW() WHERE school_id=$1 AND revoked_at IS NULL`, [req.params.schoolId]);
         await client.query(`UPDATE student_sessions SET revoked_at=NOW() WHERE school_id=$1 AND revoked_at IS NULL`, [req.params.schoolId]);

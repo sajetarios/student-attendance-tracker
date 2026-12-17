@@ -49,7 +49,7 @@ function cached(read,ttl){
 }
 const schoolSql=`SELECT s.school_id,s.school_name AS name,coalesce(l.n,0)::int AS learners,
  CASE WHEN ss.status='ACTIVE' AND ss.starts_at<=now() AND (ss.ends_at IS NULL OR ss.ends_at>now())
- THEN p.monthly_price_php::float8 END AS price
+ THEN (coalesce(ss.agreed_price_php,p.monthly_price_php)-ss.discount_php)::float8 END AS price
  FROM schools s LEFT JOIN school_subscriptions ss USING(school_id)
  LEFT JOIN platform_plans p ON p.plan_id=ss.plan_id
  LEFT JOIN (SELECT school_id,count(*) n FROM students WHERE active GROUP BY school_id) l ON l.school_id=s.school_id

@@ -10,7 +10,7 @@
  };
  const $=id=>document.getElementById(id);
  const shortcuts={
-  SUPER_ADMIN:[['dashboardNav','Home','home'],['studentsNav','Learners','users'],['academicAdminNav','Enrollment','book']],
+  SUPER_ADMIN:[['platformReliabilityNav','Health','check'],['platformSchoolsNav','Schools','users'],['platformPlansNav','Plans','book']],
   SCHOOL_ADMIN:[['dashboardNav','Overview','home'],['studentsNav','People','users'],['classQrAdminMonitorNav','Attendance','check']],
   DEPARTMENT_HEAD:[['dashboardNav','Home','home'],['teachersNav','Teachers','users'],['schedulesNav','Schedules','timetable']],
   TEACHER:[['dashboardNav','Home','home'],['schedulesNav','Timetable','timetable'],['classAttendanceNav','Attendance','check']],
@@ -115,6 +115,24 @@
   // original node, keeping its identity, hidden state, event handlers and data.
   const card=$(config.first),intro=$('axStaffDashboardIntro');
   if(card&&intro&&card.parentElement===intro.parentElement&&intro.nextElementSibling!==card)intro.after(card);
+  const priorities={
+   TEACHER:[['classAttendanceNav','Take attendance'],['schedulesNav','My classes'],['myGateAttendanceNav','Attendance exceptions'],['sf2Nav','Reports'],['ecrNav','Grades']],
+   SCHOOL_ADMIN:[['teachersNav','Personnel'],['academicAdminNav','Enrollment'],['schedulesNav','School schedules'],['classQrAdminMonitorNav','Compliance']],
+   DEPARTMENT_HEAD:[['teachersNav','Teacher compliance'],['classQrAdminMonitorNav','Class attendance'],['schedulesNav','Department schedules'],['form48ReportsNav','Reports']]
+  };
+  const existing=$('agRolePriorities');
+  if(intro&&priorities[role]&&!existing){
+   const nav=document.createElement('nav');nav.id='agRolePriorities';nav.className='ag-priorities';nav.setAttribute('aria-label','Daily tasks');
+   for(const [id,label] of priorities[role]){
+    const source=$(id);
+    const allowed=()=>source&&!source.hidden&&!source.disabled&&!source.closest('.nav-group[hidden]');
+    if(!allowed())continue;
+    const control=document.createElement('button');control.type='button';control.textContent=label;
+    control.addEventListener('click',()=>{if(allowed())source.click();else control.hidden=true;});
+    nav.append(control);
+   }
+   if(nav.childElementCount)intro.append(nav);
+  }
   makeDock(layout,role);
   addAdvisory(role);
   if(role==='TEACHER'){addTeachingProgress();arrangeTeachingDay();}

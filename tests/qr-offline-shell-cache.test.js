@@ -54,7 +54,7 @@ test('public QR shells and their required handlers are installed atomically', as
   w.handlers.install({ waitUntil: value => { installing = value; } });
   await installing;
   for (const path of ['/class-qr-checkin.html', '/staff-lunch-checkin.html', '/staff-lunch-checkin.js?v=7',
-    '/offline-authorization-store.js?v=2', '/offline-attendance.js?v=8']) {
+    '/offline-authorization-store.js?v=2', '/offline-attendance.js?v=9']) {
     assert.ok(w.requests.includes(path), 'required scanner dependency: ' + path);
   }
   assert.ok(w.requests.filter(path => path.endsWith('.html')).every(path => !/[?#]/.test(path)));

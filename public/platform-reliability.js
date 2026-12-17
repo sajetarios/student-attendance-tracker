@@ -201,6 +201,16 @@ window.attendigoStaffIdentity.then(user=>{
   metrics(integrity,Object.entries(s?.integrity||{}).map(([k,v])=>[k.replace(/([A-Z])/g,' $1'),schoolId?(s?.integrityBySchool?.[schoolId]?.[k]??0):v]));
   const rec=card('Controlled recovery','Expired cloud claims retry with their original IDs. Ambiguous acknowledgments stay under review. Diagnostic sampling is single-flight with bounded backoff.');
   metrics(rec,[['Prior diagnostic failures before successful sample',s?.recovery?.previousDiagnosticFailures],['Current diagnostic state',data.lastError|| (data.stale?'Not verified':'Recent sample')],['Attendance data mutation','None']]);
+  if(data.security){
+   const security=card('Access and recovery',data.stale?'Last sample may be out of date.':'Latest sample. Repeated denials may also come from expired sessions.');
+   metrics(security,[['Failed logins',a?.loginFailed],['Forbidden requests',a?.forbidden],['Rate limited',a?.throttled],
+     ['Authenticator setup',data.security.enrollmentEnabled&&data.security.keyConfigured?'Configured':'Unavailable']]);
+   if(a?.loginFailed>=5||a?.throttled>0)security.append(el('p','Review repeated denials and rate limits. Check affected accounts before taking action.'));
+   const details=el('details');details.append(el('summary','Recent security and export activity'));
+   for(const event of data.security.audit)details.append(el('p',date(event.created_at)+' · '+event.action.toLowerCase().replaceAll('_',' ')));
+   if(!data.security.audit.length)details.append(el('p','No matching audit events.'));
+   security.append(details);
+  }
   const backups=card('Database backup & recovery',backup.note);
   const backupStatus={OBSERVED:'Verified restore observed',STALE:'Restore evidence is older than 36 hours',REQUIRES_ATTENTION:'Latest backup run requires attention',UNAVAILABLE:'Evidence unavailable',NOT_CONFIGURED:'Production evidence source unavailable here',NOT_VERIFIED:'Awaiting verified recovery evidence'};
   metrics(backups,[['Provider',release.provider],['Verification',backupStatus[backup.status]],['Last evidence check',date(backup.checkedAt)],['Latest workflow conclusion',backup.latestConclusion],['Last off-site backup',date(backup.lastSuccessfulBackup)],['Last isolated restore',date(backup.lastRestoreTest)],['Restore scope',backup.scope],['Drill duration',backup.drillSeconds==null?null:backup.drillSeconds+' s'],['Recovery point (RPO)',backup.rpo],['Production recovery time (RTO)',backup.rto],['Retention',backup.retention]]);

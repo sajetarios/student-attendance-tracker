@@ -140,6 +140,33 @@ async function checkTimetableSettingsLayout(page, engineName) {
   }
 }
 
+async function checkSelfService(page, role) {
+  if(role==='PRINCIPAL')await page.locator('#principalOpenHelp').click();
+  const dialog=page.locator('dialog.ag-service');
+  for(const [label,expected] of [['Signed-in devices','This session'],['Support tickets','Service history']]){
+    if (!await page.locator('#attendigoHelpPanel').isVisible()) await page.locator('#attendigoHelpLauncher').click();
+    if (await page.locator('#attendigoHelpTourBack').isVisible()) await page.locator('#attendigoHelpTourBack').click();
+    await page.getByRole('button',{name:label,exact:true}).click();
+    await dialog.getByText(expected,{exact:true}).waitFor({timeout:8000});
+    if(role==='STUDENT' && label==='Signed-in devices'){
+      await dialog.getByText('Recognize this browser',{exact:true}).click();
+      await dialog.getByRole('button',{name:'Recognize device'}).click();
+      await dialog.getByText('Recognized · Personal phone',{exact:true}).waitFor({timeout:8000});
+      await dialog.getByRole('button',{name:'Remove recognition'}).click();
+      await dialog.getByText(/Recognition removed/).waitFor({timeout:8000});
+    }
+    if(role==='STUDENT' && label==='Support tickets'){
+      await dialog.getByRole('button',{name:'Create ticket'}).click();
+      await dialog.getByText(/^Created ticket /).waitFor({timeout:8000});
+    }
+    assert.ok(await dialog.evaluate(x=>x.scrollWidth<=x.clientWidth+1),role+' '+label+' must fit');
+    await dialog.getByRole('button',{name:'Close',exact:true}).click();
+    await dialog.waitFor({state:'detached'});
+  }
+  if(role==='PRINCIPAL')await page.locator('#principalOverviewNav').click();
+  console.log(role+' session and support dialogs passed');
+}
+
 async function main() {
   const url = process.env.DATABASE_URL;
   assert.ok(url && new URL(url).pathname === '/school_attendance_test' && ['localhost', '127.0.0.1'].includes(new URL(url).hostname),
@@ -150,9 +177,9 @@ async function main() {
   const engineName = process.env.PLAYWRIGHT_BROWSER || 'chromium';
   assert.ok(['chromium', 'webkit', 'firefox'].includes(engineName), 'Choose a supported browser engine');
   const useTls = engineName !== 'chromium';
-  const port = 39100 + Math.floor(Math.random() * 500);
-  const origin = `${useTls ? 'https' : 'http'}://localhost:${port}`;
-  const appPort = port + 600;
+  // Keep the upstream below the Linux ephemeral port range. Let the OS
+  // allocate the proxy socket to avoid races with outbound test connections.
+  const appPort = 20100 + Math.floor(Math.random() * 4000);
   const pool = new Pool({ connectionString: url, max: 8 });
 
   const tag = crypto.randomBytes(4).toString('hex');
@@ -333,7 +360,8 @@ async function main() {
     req.pipe(upstream);
   };
   const proxy = useTls ? https.createServer(proxyOptions, handleProxy) : http.createServer(handleProxy);
-  await new Promise((resolve, reject) => { proxy.once('error', reject); proxy.listen(port, resolve); });
+  await new Promise((resolve, reject) => { proxy.once('error', reject); proxy.listen(0, '127.0.0.1', resolve); });
+  const origin = `${useTls ? 'https' : 'http'}://localhost:${proxy.address().port}`;
 
   let browser;
   const rolesVerified = [];
@@ -519,6 +547,8 @@ async function main() {
         assert.deepEqual(workspaceIds, [ownWorkspace.id], roleName + ' only receives its own workspace tour');
         if (roleName === 'STUDENT' || roleName === 'PARENT') assert.equal(guidePolicy.aiEnabled, false);
 
+        phase = 'own sessions and school support';
+        await checkSelfService(onlinePage,roleName);
         phase = 'authenticated layout';
         // Check each authenticated role, not just the final Gatekeeper session.
         if (process.env.ATTENDIGO_UI_LAYOUT_AUDIT === '1') {
@@ -658,6 +688,17 @@ async function main() {
       await platformPage.locator('#platformWorkspace').waitFor({state:'visible'});
       await platformPage.locator('#platformSchoolCount').waitFor({state:'visible'});
       await platformPage.locator('#attendigoHelpLauncher').waitFor({state:'attached',timeout:15000});
+      await checkSelfService(platformPage,'SUPER_ADMIN');
+      await platformPage.locator('.ag-summary summary').click();
+      await platformPage.locator('.ag-summary').getByText('Recorded this month').waitFor({timeout:8000});
+      await platformPage.locator('.ag-summary summary').click();
+      await platformPage.locator('#platformPlansNav').click();
+      await platformPage.locator('#platformPlansSchool').selectOption(schoolId,{timeout:8000});
+      await platformPage.getByRole('button',{name:'Billing & school records'}).click();
+      const ledger=platformPage.locator('dialog.ag-service');
+      await ledger.getByText('Playwright Offline High School',{exact:true}).waitFor({timeout:8000});
+      await ledger.getByRole('button',{name:'Close',exact:true}).click();
+      await platformPage.locator('#sidebar [data-view="platform"]').click();
       const guideResponse = await platformPage.request.get(origin + '/api/platform/help/config');
       assert.equal(guideResponse.status(), 200);
       const guidePolicy = await guideResponse.json();

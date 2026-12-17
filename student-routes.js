@@ -83,9 +83,13 @@ function registerStudentRoutes(app, pool, auth) {
       client = await pool.connect();
       await client.query('BEGIN');
       const result = await client.query(
-        `SELECT password_hash, locked_until FROM student_accounts
-         WHERE school_id=$1 AND student_account_id=$2 AND active=TRUE FOR UPDATE`,
-        [req.auth.schoolId, req.auth.studentAccountId]
+        `SELECT a.password_hash, a.locked_until, ss.mfa_version FROM student_accounts a
+         JOIN student_sessions ss USING(school_id,student_account_id)
+         WHERE a.school_id=$1 AND a.student_account_id=$2 AND a.active=TRUE AND ss.token_hash=$3
+           AND ss.revoked_at IS NULL AND ss.expires_at>NOW()
+           AND ss.mfa_version::text IS NOT DISTINCT FROM (a.privileged_mfa->>'version')
+         FOR UPDATE OF a,ss`,
+        [req.auth.schoolId, req.auth.studentAccountId, currentHash]
       );
       if (!result.rowCount) {
         await client.query('ROLLBACK');
@@ -123,9 +127,9 @@ function registerStudentRoutes(app, pool, auth) {
       const nextToken = createOpaqueToken();
       const nextExpiresAt = new Date(Date.now() + studentSessionDays * 86400000);
       await client.query(
-        `INSERT INTO student_sessions(token_hash, school_id, student_account_id, expires_at)
-         VALUES($1,$2,$3,$4)`,
-        [hashToken(nextToken), req.auth.schoolId, req.auth.studentAccountId, nextExpiresAt]
+        `INSERT INTO student_sessions(token_hash, school_id, student_account_id, expires_at, mfa_version)
+         VALUES($1,$2,$3,$4,$5)`,
+        [hashToken(nextToken), req.auth.schoolId, req.auth.studentAccountId, nextExpiresAt, result.rows[0].mfa_version]
       );
       await client.query(
         `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)

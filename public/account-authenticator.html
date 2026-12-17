@@ -3,41 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Two-step sign-in | AttendiGo</title>
+  <meta name="theme-color" content="#0b1740">
+  <title>Two-step sign-in | Attendigo</title>
   <link rel="icon" href="/assets/attendigo-favicon.png?v=3" type="image/png">
   <link rel="stylesheet" href="/typography.css?v=1">
-  <link rel="stylesheet" href="/account-authenticator.css?v=1">
-  <script src="/account-authenticator.js?v=1" defer></script>
-<link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
-<link rel="stylesheet" href="/attendigo-revamp.css?v=11">
+  <link rel="stylesheet" href="/account-authenticator.css?v=3">
+  <script src="/account-authenticator.js?v=4" defer></script>
 </head>
 <body>
-  <main>
-    <a id="mfaBack" href="/portal-login.html">Back to sign-in</a>
-    <h1>Two-step sign-in</h1>
-    <p id="mfaStatus" role="status" aria-live="polite">Checking account security…</p>
-    <form id="mfaBegin" method="post" hidden>
-      <p>Confirm your password before setting up a new authenticator. Finish syncing pending attendance on any shared device before continuing. Completing setup signs out existing sessions.</p>
-      <label for="mfaPassword">Current password</label>
-      <input id="mfaPassword" type="password" autocomplete="current-password" required maxlength="256">
-      <button type="submit">Continue</button>
-    </form>
-    <form id="mfaConfirm" method="post" hidden>
-      <h2>Set up your authenticator</h2>
-      <p>Add a time-based account in your authenticator app and enter this setup key.</p>
-      <p id="mfaManualKey" class="code"></p>
-      <h2>Save your recovery codes</h2>
-      <p>Keep these codes in an approved password manager or secure offline location. Each works once. Store them apart from your normal sign-in credentials.</p>
-      <ul id="mfaRecoveryCodes" class="code"></ul>
-      <label class="check"><input id="mfaCodesSaved" type="checkbox" required> I saved the recovery codes</label>
-      <label for="mfaCode">Six-digit authenticator code</label>
-      <input id="mfaCode" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
-      <label for="mfaConfirmPassword">Current password</label>
-      <input id="mfaConfirmPassword" type="password" autocomplete="current-password" required maxlength="256">
-      <button type="submit">Activate two-step sign-in</button>
-      <button id="mfaCancel" type="button">Cancel setup</button>
-    </form>
-    <a id="mfaSignIn" href="/portal-login.html" hidden>Sign in with your authenticator</a>
+  <header class="page-header">
+    <div class="page-header-inner">
+      <span class="brand"><img src="/assets/attendigo-symbol-transparent.svg?v=5" alt="" width="34" height="34">Attendigo</span>
+      <a id="mfaBack" href="/portal-login.html">Back to sign-in</a>
+    </div>
+  </header>
+  <main class="security-page">
+    <section class="page-intro" aria-labelledby="mfaTitle">
+      <h1 id="mfaTitle">Two-step sign-in</h1>
+      <p>When you sign in online, enter your password and a code from your authenticator app. Your phone can generate codes offline.</p>
+      <details><summary>Lost your authenticator?</summary><p>Sign in online with your password and one unused recovery code. Replace the authenticator within ten minutes. If no codes remain, contact your school privately. Never send anyone a password or setup key.</p></details>
+    </section>
+
+    <section class="security-card" aria-labelledby="mfaStatusTitle">
+      <h2 id="mfaStatusTitle">Authenticator</h2>
+      <p id="mfaStatus" role="status" aria-atomic="true">Checking account security…</p>
+
+      <form id="mfaBegin" method="post" hidden>
+        <label for="mfaPassword">Current password</label>
+        <input id="mfaPassword" type="password" autocomplete="current-password" required maxlength="256">
+        <p class="form-note">Sync pending attendance first. Activation signs you out. Sign back in online and check offline readiness before disconnecting.</p>
+        <button class="primary-action" id="mfaBeginButton" type="submit">Start setup</button>
+      </form>
+
+      <form id="mfaConfirm" method="post" hidden>
+        <div class="setup-section">
+          <h3 id="mfaSetupTitle" tabindex="-1">Add Attendigo to your authenticator</h3>
+          <p>Scan the QR code with Microsoft Authenticator or Google Authenticator. On the same device, choose a time-based account and enter the key below.</p>
+          <img id="mfaQr" width="224" height="224" alt="Authenticator setup QR code">
+          <p id="mfaManualKey" class="code setup-key"></p>
+        </div>
+
+        <div class="setup-section">
+          <h3>Save your recovery codes</h3>
+          <p>Keep these somewhere secure. Each code works once and can help you sign in if you lose your authenticator.</p>
+          <ul id="mfaRecoveryCodes" class="code recovery-codes" aria-label="Recovery codes"></ul>
+          <label class="check"><input id="mfaCodesSaved" type="checkbox" required> I saved my recovery codes</label>
+        </div>
+
+        <div class="setup-section fields">
+          <h3>Verify and activate</h3>
+          <label for="mfaCode">Six-digit authenticator code</label>
+          <input id="mfaCode" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+          <label for="mfaConfirmPassword">Current password</label>
+          <input id="mfaConfirmPassword" type="password" autocomplete="current-password" required maxlength="256">
+        </div>
+
+        <div class="form-actions">
+          <button class="primary-action" type="submit">Activate two-step sign-in</button>
+          <button class="secondary-action" id="mfaCancel" type="button">Cancel</button>
+        </div>
+      </form>
+      <a class="primary-action" id="mfaSignIn" href="/portal-login.html" hidden>Sign in with your authenticator</a>
+    </section>
   </main>
 </body>
 </html>

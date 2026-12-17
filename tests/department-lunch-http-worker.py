@@ -14,14 +14,19 @@ def prepare(origin, scans):
         raise ValueError("Expected local disposable service")
     requests = []
     for scan in scans:
-        payload = json.dumps(dict(challengeId=scan["challengeId"], token=scan["challengeToken"],
-                                  location=dict(latitude=scan["latitude"], longitude=scan["longitude"],
-                                                accuracyMeters=10, capturedAt=time.time_ns() // 1000000)),
-                             separators=(",", ":")).encode()
+        if "classCheckin" in scan:
+            path = "/api/class-qr/check-in"
+            payload = json.dumps(scan["classCheckin"], separators=(",", ":")).encode()
+        else:
+            path = "/api/staff-attendance/lunch/redeem"
+            payload = json.dumps(dict(challengeId=scan["challengeId"], token=scan["challengeToken"],
+                                      location=dict(latitude=scan["latitude"], longitude=scan["longitude"],
+                                                    accuracyMeters=10, capturedAt=time.time_ns() // 1000000)),
+                                 separators=(",", ":")).encode()
         token = scan["token"]
         if not token.isascii() or not token.replace("-", "").replace("_", "").isalnum():
             raise ValueError("Invalid fixture identity")
-        headers = ("POST /api/staff-attendance/lunch/redeem HTTP/1.1\r\n"
+        headers = (f"POST {path} HTTP/1.1\r\n"
                    f"Host: 127.0.0.1:{url.port}\r\nConnection: close\r\n"
                    f"Authorization: Bearer {token}\r\nContent-Type: application/json\r\n"
                    f"Content-Length: {len(payload)}\r\n\r\n")

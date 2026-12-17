@@ -113,7 +113,7 @@ async function main(){
   assert.equal((await request(dashboard+'?departmentId='+b.dep,principal)).status,404);
   assert.equal((await request(dashboard+'?date=wrong',principal)).status,400);
   const initial=await (await request(setup,admin)).json();
-  assert.equal(initial.steps.length,8);
+  assert.equal(initial.steps.length,12);
   assert.equal(initial.ready,false);
   assert.equal(initial.departments.length,1);
   const shift=n=>new Date(Date.parse(today+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
@@ -147,7 +147,10 @@ async function main(){
   assert.equal(confirmed.risk.items.length,0,'Conflicting presence is excluded from absence alerts');
   assert.equal(confirmed.daily.at(-1).present,1);
   assert.equal(confirmed.daily.at(-2).present,null,'Unfinalized records do not enter trends');
-  assert.equal((await (await request(setup,admin)).json()).steps[5].complete,true);
+  await query("INSERT INTO school_subjects(school_id,department_id,subject_name) VALUES($1,$2,'English')",a.dep);
+  const assignments=(await (await request(setup,admin)).json()).steps[6];
+  assert.equal(assignments.title,'Subjects and teaching assignments');
+  assert.equal(assignments.complete,true);
   const {publishWeekly}=require('../principal-insights');
   await Promise.all([publishWeekly(pool),publishWeekly(pool)]);
   const notices=await query("SELECT recipient_id,body FROM user_notifications WHERE school_id=$1 AND event_key LIKE 'principal-week:%'");

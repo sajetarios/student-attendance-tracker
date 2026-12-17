@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-17. Reviewed the unchanged role, form and navigation targets after integrating school setup, Principal reports, queue fencing and reliability alerts. Verified that guide anchors and authorized workflows remain available.",
+  "review": "2026-12-17. Rechecked role and workspace anchors, session identity, scoped queue behavior, platform pricing, and account controls against the v648 candidate. Runtime validation remains required.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -59,7 +59,7 @@
     "sf1-import": {
       "review": "2026-12-10: rechecked the merged Students navigation, workspace access policy and Class Adviser checks. SF2 submission collection moved to Department Heads. SF1 preview and explicit commit rules are unchanged. Current leave routing and independently reviewed module plans updated without changing SF1 controls. 2026-12-12: Reviewed the Students navigation graduation icon and decorative aria annotation. The navigation ID, Students label, management header, full import modal, preview/commit controls and role/authorization sources are unchanged; refreshed only the scoped portal HTML digest. 2026-12-13: Reviewed Phase 1-5 remediation changes (cookie-only auth, tenant-scoped SF1 job polling, Excel Date/4-part suffix/PDF sex fixes, and portal WCAG labels). SF1 preview/commit controls, anchors and Class Adviser boundaries are unchanged.",
       "files": {
-        "auth-middleware.js": "21b692423dec7c5766fa445e0e3187ed72a58273",
+        "auth-middleware.js": "24a2e98585c6f985901522115e493ed50093fca5",
         "help-feature-contracts.js": "cc91cbcce41c7ca07d58c390d3e5fa488fe847d9",
         "public/attendigo-help-topics.js": "ff2620a929ec687daaaf350d2fd550223586d4d0",
         "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
@@ -72,14 +72,14 @@
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "56a6970685b69baee2566a3fa86125d197dc2b70337d494019635683b7c80323",
-    "workspace-school-admin": "5660fef7a1f92dcfe6186916b58b1ef8d24bc3970a728a4c1f33754b802b64f5",
-    "workspace-principal": "a95ab30772c2be9227547627b147767299f7c217c4dd2faa29526e3707c640a2",
-    "workspace-department-head": "903a15962d60e7238df55267a6b8f4992f4f26787fbea59b69002a088e95be43",
-    "workspace-teacher": "cacc6375ca1552fdf2aa15f1ff7f234dffcf7172bd099590bb34374b0e9a7f6f",
-    "workspace-gatekeeper": "82adea98bd53b604ef76ff6b05dfeedcddb021806f52e43c8982ac02ec8d0838",
-    "workspace-student": "846e7435dac0ba365a1181b75d62950ef4c2a5d5b74003f4564e6a2f3d3b444d",
-    "workspace-parent": "59899f1dd3a26f0f2ed0f04614071913b99c93785f719b863f9f0c98c067a505"
+    "workspace-platform": "ca7518ff48c41493fc7b59cab034440507373f980a8adf14950779776ed486e0",
+    "workspace-school-admin": "55600d9500c1c186dd1f8e10e1385e3fbd89f82511531c07a5ca9de6fe9ead0b",
+    "workspace-principal": "7b968203aace6b10ae5a43f19dbc5c5ff2b942b6e7748030645789cdc8eca5d9",
+    "workspace-department-head": "291e90446e87aca2719b9f08644af952066230a223a499e5b9096ba23f789c2d",
+    "workspace-teacher": "639c8e1c68b20ffdf36c03c1e5e478d6ab3a078084d671dff31d1faa61b38dda",
+    "workspace-gatekeeper": "165eec004063718d7e21771b101b3afea0ae4d65738828b085ffb8d1a8dcfb78",
+    "workspace-student": "6f9a8a67627763062d2dd8504ccf88896af8c0a109a3a01e56c249feee9790cb",
+    "workspace-parent": "c2fb31af4576cce27cdbf62ca3c5ae522e9ad76ea71b9b778920c936bc3c7513"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -237,7 +237,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -245,7 +245,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -358,7 +358,7 @@
         ],
         [
           "public/offline-attendance.js",
-          "aaee21aae91ca34ea5c04f9f28243a513710cb8c"
+          "42b349551d0ab2c3db66a177846be293d77c60b9"
         ],
         [
           "public/offline-authorization-store.js",
@@ -366,7 +366,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/workspace-policy.js",
@@ -380,7 +380,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -388,7 +388,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -484,7 +484,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -492,7 +492,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -601,7 +601,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -609,7 +609,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -740,7 +740,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -748,7 +748,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -936,7 +936,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -944,7 +944,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -1071,7 +1071,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -1079,7 +1079,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -1215,7 +1215,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -1223,7 +1223,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -1375,7 +1375,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/workspace-policy.js",
@@ -1389,7 +1389,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -1397,7 +1397,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -1554,7 +1554,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/workspace-policy.js",
@@ -1568,7 +1568,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -1576,7 +1576,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -1717,7 +1717,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/workspace-policy.js",
@@ -1731,7 +1731,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -1739,7 +1739,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -1833,7 +1833,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/workspace-policy.js",
@@ -1847,7 +1847,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -1855,7 +1855,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -1952,13 +1952,13 @@
         ],
         [
           "staff-lunch-routes.js",
-          "e42674aab168c194cc314fb86338309416d48ae3"
+          "4da1beb71b7c1a38d89c99eec37fb8c8eda6cec9"
         ]
       ],
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -1966,7 +1966,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -2066,13 +2066,13 @@
         ],
         [
           "staff-lunch-routes.js",
-          "e42674aab168c194cc314fb86338309416d48ae3"
+          "4da1beb71b7c1a38d89c99eec37fb8c8eda6cec9"
         ]
       ],
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -2080,7 +2080,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -2202,7 +2202,7 @@
         ],
         [
           "public/offline-attendance.js",
-          "aaee21aae91ca34ea5c04f9f28243a513710cb8c"
+          "42b349551d0ab2c3db66a177846be293d77c60b9"
         ],
         [
           "public/offline-authorization-store.js",
@@ -2236,7 +2236,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -2244,7 +2244,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -2363,7 +2363,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -2371,7 +2371,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -2522,7 +2522,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -2530,7 +2530,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -2644,7 +2644,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -2652,7 +2652,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -2767,7 +2767,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -2775,7 +2775,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -2890,7 +2890,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -2902,13 +2902,13 @@
         ],
         [
           "server.js",
-          "687ee50480f06696b5a65e0021d63521a1a48373"
+          "dd843b92f66ecba198663deccb95150625d4dc75"
         ]
       ],
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -2916,7 +2916,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -3045,7 +3045,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3059,7 +3059,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -3067,7 +3067,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -3174,7 +3174,7 @@
         ],
         [
           "public/platform-reliability.js",
-          "bf95c22a963a4c25456c0316b78fbde2f90a8360"
+          "1b95c9fbd876d9e8c5d1ad675350779a36ff7e86"
         ],
         [
           "public/platform-resources.js",
@@ -3182,7 +3182,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/workspace-policy.js",
@@ -3190,7 +3190,7 @@
         ],
         [
           "resource-management.js",
-          "8d3fe29e2b365c7f0a010194c1cfd4aebca189f8"
+          "533b254a5111b25c3120bdb1d34ff0ae96973d46"
         ],
         [
           "resource-providers.js",
@@ -3202,13 +3202,13 @@
         ],
         [
           "system-reliability.js",
-          "fd0da2c6bcc25b4be37ada6691a5078c8f944205"
+          "a129ee360f7fcd2b620fd852ba3d70935dd195a1"
         ]
       ],
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -3216,7 +3216,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -3292,7 +3292,7 @@
       [
         [
           "platform-routes.js",
-          "348c7cb2d546a0fa599345eae4807bce7a763a48"
+          "74b20a62167b1f344316f50a34d1833690b7f953"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -3300,7 +3300,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/workspace-policy.js",
@@ -3310,7 +3310,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -3318,7 +3318,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -3456,7 +3456,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -3464,7 +3464,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -3595,7 +3595,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3613,7 +3613,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -3621,7 +3621,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -3777,7 +3777,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3795,7 +3795,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -3803,7 +3803,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -3898,7 +3898,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3916,7 +3916,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -3924,7 +3924,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -4014,7 +4014,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -4026,13 +4026,13 @@
         ],
         [
           "server.js",
-          "687ee50480f06696b5a65e0021d63521a1a48373"
+          "dd843b92f66ecba198663deccb95150625d4dc75"
         ]
       ],
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -4040,7 +4040,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -4177,7 +4177,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -4185,7 +4185,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -4398,7 +4398,7 @@
         ],
         [
           "public/portal.js",
-          "321fd3f2bdaea9fadd3a3498c52f0f51f2e5c76b"
+          "d5e475237da478844848e2cd426d8e29e82b7905"
         ],
         [
           "public/workspace-policy.js",
@@ -4412,7 +4412,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -4420,7 +4420,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -4580,7 +4580,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -4588,7 +4588,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -4725,7 +4725,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -4733,7 +4733,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -4907,7 +4907,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -4915,7 +4915,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -5160,7 +5160,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -5168,7 +5168,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -5395,7 +5395,7 @@
         ],
         [
           "public/attendance-sync-center.js",
-          "9065f2195926b9862c3a3948cc584ba165e05454"
+          "dfcf2d3c815cdb63a9cddbca7c01b886e04502c8"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -5403,7 +5403,7 @@
         ],
         [
           "public/offline-attendance.js",
-          "aaee21aae91ca34ea5c04f9f28243a513710cb8c"
+          "42b349551d0ab2c3db66a177846be293d77c60b9"
         ],
         [
           "public/offline-authorization-store.js",
@@ -5411,7 +5411,7 @@
         ],
         [
           "public/offline-lifecycle.js",
-          "c32f630dfd27c42f073a14bd6fad3a4010748aa8"
+          "4837d479d86dac70848b43073550878737d385f0"
         ],
         [
           "public/workspace-policy.js",
@@ -5421,7 +5421,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -5429,7 +5429,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -5523,7 +5523,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -5531,7 +5531,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -5636,7 +5636,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -5644,7 +5644,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -5771,7 +5771,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -5779,7 +5779,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -5905,7 +5905,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -5913,7 +5913,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",
@@ -6065,7 +6065,7 @@
         ],
         [
           "public/offline-attendance.js",
-          "aaee21aae91ca34ea5c04f9f28243a513710cb8c"
+          "42b349551d0ab2c3db66a177846be293d77c60b9"
         ],
         [
           "public/offline-authorization-store.js",
@@ -6073,7 +6073,7 @@
         ],
         [
           "public/staff-lunch-checkin.html",
-          "23532f3f289b0cdc9fbb703c302dff15ad45d3d9"
+          "4594b25c9a0273fe5c9a742c58746f5d7611dfa8"
         ],
         [
           "public/staff-lunch-checkin.js",
@@ -6101,13 +6101,13 @@
         ],
         [
           "staff-lunch-routes.js",
-          "e42674aab168c194cc314fb86338309416d48ae3"
+          "4da1beb71b7c1a38d89c99eec37fb8c8eda6cec9"
         ]
       ],
       [
         [
           "public/attendigo-help-guide.js",
-          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+          "cce0cb0c94490b7fbd1ccffd79b241040e290e7a"
         ],
         [
           "help-ai-routes.js",
@@ -6115,7 +6115,7 @@
         ],
         [
           "auth-middleware.js",
-          "e27c8b589ee379f598171841fa126ae8ff487d65"
+          "502aaddf1c262c94ca632504a5b741f15f0f9f34"
         ],
         [
           "role-permissions.js",

@@ -8,7 +8,8 @@ const path = require('node:path');
 const viewports = [
   ['small-phone', 320, 568], ['iphone', 375, 812], ['android', 390, 844],
   ['phone-landscape', 844, 390], ['tablet', 768, 1024],
-  ['ipad', 820, 1180], ['tablet-landscape', 1180, 820], ['desktop', 1440, 900]
+  ['ipad', 820, 1180], ['tablet-landscape', 1180, 820], ['desktop', 1440, 900],
+  ['large-phone',430,932], ['small-laptop',1024,768], ['laptop',1280,800], ['wide',1920,1080]
 ];
 
 async function settle(page) {
