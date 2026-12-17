@@ -147,7 +147,41 @@
     if(String(item.requestType||'').toUpperCase()==='COVERAGE_ACK')return ({PENDING:'Awaiting teacher response',PROVISIONAL_ACCEPTED:'Accepted — awaiting official approval',ACCEPTED:'Confirmed coverage',DECLINED:'Declined — replacement needed',UNAVAILABLE:'Unavailable — replacement needed',EXPIRED:'Expired',CANCELLED:'Cancelled'}[status]||status.replace(/_/g,' '));
     return status.replace(/_/g,' ');
   }
+  // The principal dashboard uses sections, not the portal's data-view tabs.
+  function weeklyTarget(item) {
+    if (user.role !== 'PRINCIPAL' || navigator.onLine === false) return null;
+    const nav = document.getElementById('principalOverviewNav');
+    const panel = document.getElementById('overviewPanel');
+    const host = document.getElementById('schoolInsights');
+    const date = document.getElementById('reportDate');
+    const department = document.getElementById('departmentFilter');
+    if (!nav || nav.disabled || nav.hidden || !host || !panel?.contains(host) || host.hidden ||
+        !date?.max || !department) return null;
+    // Existing notifications store the covered period in their title. The API
+    // summarizes the completed Monday–Sunday week BEFORE the selected date.
+    const match = /^Weekly summary · (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})$/.exec(item.title);
+    if (!match) return null;
+    const start = new Date(match[1] + 'T00:00:00Z');
+    const day = n => new Date(start.getTime() + n * 86400000).toISOString().slice(0,10);
+    if (start.getUTCDay() !== 1 || day(0) !== match[1] || day(6) !== match[2]) return null;
+    const selected = date.max < day(14) ? date.max : day(7);
+    if (selected < day(7) || selected < date.min) return null;
+    return {kind:'weeklyInsights', nav, panel, host, date, department, selected};
+  }
+  function openWeekly(target) {
+    const {nav, panel, host, date, department, selected} = target;
+    nav.click();
+    if (panel.hidden) return false;
+    date.value = selected;
+    department.value = '';
+    date.dispatchEvent(new Event('change', {bubbles:true}));
+    host.tabIndex = -1;
+    host.focus({preventScroll:true});
+    host.scrollIntoView({block:'center'});
+    return true;
+  }
   function destination(item){
+    if (item.actionUrl === '/principal.html#schoolInsights') return weeklyTarget(item);
     if(item.requestType==='CLASS_COVERAGE'&&item.status==='AWAITING_ACCEPTANCE')return null;
     if(item.requestType==='COVERAGE' && user.role==='DEPARTMENT_HEAD' && ['ACCEPTED','DECLINED','NEEDS_COVERAGE'].includes(item.status))return 'coverageMonitor';
     if(isSchoolMemo(item))return 'memo';
@@ -182,6 +216,7 @@
   }
   function navigate(item) {
     const dest=destination(item);if(!dest)return false;
+    if (dest.kind === 'weeklyInsights') return openWeekly(dest);
     const click=id=>{const el=document.getElementById(id);if(!el||el.hidden)return false;el.click();return true;};
     const go=view=>{const nav=document.querySelector('.nav-item[data-view="'+view+'"]');if(nav&&!nav.hidden){nav.click();return true;}return false;};
     if(dest?.hash==='#leaveApprovals'&&user.role==='PRINCIPAL'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;window.AttendigoLeaveInbox?.focusRequest?.(item.requestId);tab.click();document.getElementById('principalLeaveQueueButton')?.click();document.getElementById('leaveApprovals')?.scrollIntoView({block:'start'});return true;}
@@ -329,15 +364,18 @@
     closePanel();
     if (modal && !inbox) modal.hidden = true;
     try {
-      if (!item.readAt) {
-        try { await api('/' + encodeURIComponent(item.notificationId) + '/read', {method: 'PATCH'}); }
-        catch { /* Preserve notification content during a temporary outage. */ }
-      }
+      const receipt = item.readAt ? null : api('/' + encodeURIComponent(item.notificationId) + '/read', {method: 'PATCH'}).catch(() => {});
+      const weekly = item.actionUrl === '/principal.html#schoolInsights';
+      if (!weekly) await receipt;
       // Direct navigation for recognized, role-scoped destinations. Keep informational
       // messages and unavailable or removed destinations readable as a safe fallback.
       let opened=false;
       try { opened=Boolean(await navigate(item)); } catch {}
       if(!opened)showDetails(item);
+      if (weekly) {
+        void Promise.resolve(receipt).then(() => refresh(false)).catch(() => {});
+        return;
+      }
       await refresh(false).catch(() => {});
     }finally{openingItem=false;}
   }

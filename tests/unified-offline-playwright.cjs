@@ -678,10 +678,15 @@ async function main() {
     const platformContext = await browser.newContext({ ignoreHTTPSErrors: useTls });
     try {
       const platformPage = await platformContext.newPage();
-      await platformPage.goto(origin + '/portal-login.html?mode=platform');
+      // Exercise immediate sign-in while optional landing media loads. Keep the
+      // full load event and its original 30-second deadline as a separate gate.
+      await Promise.all([
+        platformPage.goto(origin + '/portal-login.html?mode=platform', { waitUntil: 'load', timeout: 30000 }),
+        platformPage.locator('#attendigoCinemaOpen').waitFor({ state: 'visible', timeout: 15000 })
+          .then(() => exposeSignInForm(platformPage))
+      ]);
       const loginHeaders=(await platformPage.request.get(origin + '/portal-login.html?mode=platform')).headers();
       assert.match(loginHeaders['content-security-policy'], /(?:^|; )form-action 'self'(?:;|$)/);
-      await exposeSignInForm(platformPage);
       await platformPage.fill('#username', platformUsername);
       await platformPage.fill('#password', password);
       await platformPage.click('#signInButton');
