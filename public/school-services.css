@@ -112,3 +112,29 @@
     #attendigoHelpPanel .ag-service-links button {flex:1 1 7rem;min-width:0}
   }
 }
+
+@media screen {
+  .ag-school-tools {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));
+    gap:12px;
+    margin-block:12px 20px;
+  }
+  .ag-school-tools>div {
+    min-width:0;
+    padding:14px;
+    border:1px solid var(--portal-line,currentColor);
+    border-radius:16px;
+    background:color-mix(in srgb,var(--ag-ring,#087792) 6%,transparent);
+  }
+  .ag-school-tools button.outline-button {
+    width:100%;
+    min-height:46px;
+    height:auto;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    line-height:1.4;
+    padding:10px;
+  }
+  .ag-school-tools small {display:block;margin-top:8px;text-align:center;line-height:1.5}
+}
