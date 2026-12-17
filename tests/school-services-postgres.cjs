@@ -71,7 +71,8 @@ async function main(){
   const terms={planId:plan.plan_id,status:'TRIAL',overrides:{},agreedPrice:'53.20',discount:'3.19',endsAt:null};
   assert.equal((await call(prefix+'/subscription',token,{...terms,discount:'53.21'},'PUT')).status,400);
   assert.equal((await call(prefix+'/subscription',token,terms,'PUT')).status,200);
-  const invoice={id:randomUUID(),months:2,due:'2099-06-01',rate:'50.01'};
+  const invoice={id:randomUUID(),months:2,billingStart:'2026-12',due:'2099-06-01',rate:'50.01'};
+  assert.equal((await call(ledger+'/invoice',token,{...invoice,billingStart:'2026-13'})).status,400);
   assert.equal((await call(ledger+'/invoice',token,invoice)).status,200);
   assert.equal((await call(ledger+'/invoice',token,invoice)).status,409);
   const pay=amount=>({id:randomUUID(),reference:randomUUID(),invoice:invoice.id,amount});
@@ -86,6 +87,25 @@ async function main(){
   assert.equal(read.data.invoices[0].balance,'0.00');
   assert.equal(read.data.profile.rate,'50.01');
   assert.equal(read.data.payments.length,2);
+  assert.ok(Number.isFinite(Date.parse(read.data.profile.as_of)));
+  const saved=read.data.invoices[0];
+  assert.equal(saved.billing_start,'2026-12-01');
+  assert.equal(saved.monthly_php,'50.01');
+  assert.match(saved.invoice_no,/^[1-9][0-9]*$/);
+  assert.equal(new Set(read.data.payments.map(p=>p.payment_no)).size,2);
+  for(const p of read.data.payments)assert.match(p.payment_no,/^[1-9][0-9]*$/);
+  const legacy={...invoice,id:randomUUID()};delete legacy.billingStart;
+  assert.equal((await call(ledger+'/invoice',token,legacy)).status,200);
+  const again=(await call(ledger,token)).data;
+  const legacyRow=again.invoices.find(i=>i.invoice_id===legacy.id);
+  assert.equal(legacyRow.billing_start,null);
+  assert.notEqual(legacyRow.invoice_no,saved.invoice_no);
+  assert.equal(again.invoices.find(i=>i.invoice_id===invoice.id).invoice_no,saved.invoice_no);
+  assert.equal((await call('platform/schools/'+b+'/ledger',token)).data.invoices.length,0);
+  const permissions=await one(`SELECT bool_or(has_sequence_privilege(client,seq,'USAGE,SELECT,UPDATE')) AS exposed
+   FROM unnest(ARRAY[pg_get_serial_sequence('school_invoices','invoice_no'),
+    pg_get_serial_sequence('school_payments','payment_no')]) seq CROSS JOIN unnest(ARRAY['anon','authenticated']) client`);
+  assert.equal(permissions.exposed,false);
   assert.equal((await call('platform/financial-summary',token)).status,200);
   const proof={code:code+'A',currentPassword:password};
   assert.equal((await call(ledger+'/export',token,{...proof,kind:'configuration',code:code+'B'})).status,409);

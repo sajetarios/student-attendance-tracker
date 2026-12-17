@@ -142,7 +142,8 @@ const REQUIRED_MIGRATIONS = [
   '130_resource_module_usage.sql',
   '131_school_services.sql',
   '132_recognized_browser_sessions.sql',
-  '133_student_authenticator.sql'
+  '133_student_authenticator.sql',
+  '134_billing_document_numbers.sql'
 ];
 
 function checksum(content) {

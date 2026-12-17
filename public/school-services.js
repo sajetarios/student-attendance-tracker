@@ -51,23 +51,204 @@
   const a=node('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
  }
+ // Numeric amounts come from PostgreSQL as exact decimal strings. Keep sums in centavos.
+ const centavos=value=>{
+  const [whole,fraction='']=String(value).split('.');
+  return BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
+ };
+ const money=value=>peso((value/100n).toString()+'.'+String(value%100n).padStart(2,'0'));
+ const calendar=(value,fields={day:'numeric',month:'short',year:'numeric'})=>
+  new Date(value).toLocaleDateString('en-GB',{timeZone:'Asia/Manila',...fields});
+ const clock=value=>new Date(value).toLocaleTimeString('en-US',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'})+' PHT';
+ const documentNo=(prefix,at,id)=>prefix+'-'+calendar(at,{year:'numeric'})+'-'+id.padStart(6,'0');
+ const invoiceNo=i=>documentNo('INV',i.issued_at,i.invoice_no);
+ const paymentNo=r=>documentNo('ACK',r.recorded_at,r.payment_no);
+ function coverage(i){
+  if(!i.billing_start)return i.months+(i.months===1?' month':' months')+' · Dates not recorded';
+  const start=new Date(i.billing_start+'T00:00:00Z'),end=new Date(start);
+  end.setUTCMonth(start.getUTCMonth()+i.months-1);
+  const month=d=>calendar(d,{month:'short',year:'numeric'});
+  return month(start)+(i.months===1?'':' – '+month(end));
+ }
+ const paymentState=(billed,outstanding)=>outstanding===0n?'Paid':billed===outstanding?'Unpaid':'Partially paid';
+ function billingDocument(profile,invoices,payments,invoice,payment){
+  const title=payment?'Payment acknowledgment':invoice?'Invoice':'School ledger';
+  const issued=payment?payment.recorded_at:invoice?invoice.issued_at:profile.as_of;
+  const number=payment?paymentNo(payment):invoice?invoiceNo(invoice):'All transactions';
+  const selected=invoice?[invoice]:invoices;
+  const billed=selected.reduce((sum,i)=>sum+centavos(i.amount_php),0n);
+  const balance=selected.reduce((sum,i)=>sum+centavos(i.balance),0n);
+  const state=selected.length?paymentState(billed,balance):'No activity';
+  const box=(cls,...items)=>{
+   const div=node('div',null,cls);div.append(...items);return div;
+  };
+  const field=(label,value)=>box('bd-field',node('span',label,'bd-label'),node('strong',value));
+  const row=(label,value)=>box('bd-pair',node('span',label),node('strong',value));
+  const sheet=node('article',null,'ag-print');
+  const logo=node('img');logo.alt='Attendigo';logo.width=172;logo.height=37;
+  const identity=box('bd-brand',logo);
+  const mast=box('bd-top',identity,field(payment?'Acknowledgment number':invoice?'Invoice number':'Statement scope',number));
+  const heading=box('bd-title',node('h1',title),node('span',payment?'Payment recorded':state,'bd-status'));
+  const account=box('bd-account',field(invoice&&!payment?'Billed to':'School',profile.school_name),
+   field(payment?'Recorded on':invoice?'Issued on':'Statement date',calendar(issued)+(invoice?' · '+clock(issued):'')));
+  sheet.append(mast,heading,account);
+  function table(columns,label){
+   const grid=node('table'),head=grid.createTHead().insertRow();
+   grid.setAttribute('aria-label',label);
+   for(const [name,width] of columns){
+    const th=node('th',name);th.scope='col';th.style.width=width+'%';head.append(th);
+   }
+   const body=grid.createTBody();sheet.append(grid);
+   return (...values)=>{
+    const tr=body.insertRow();
+    values.forEach((value,index)=>{
+     const td=tr.insertCell();td.dataset.label=columns[index][0];td.append(value);
+    });
+   };
+  }
+  if(payment){
+   sheet.append(box('bd-received',field('Payment received',money(centavos(payment.paid_php))),
+    field('Payment reference',payment.reference)));
+   const add=table([['Applied to',36],['Billing period',38],['Applied amount',26]],'Payment allocation');
+   add(box('bd-description',node('strong',invoiceNo(invoice)),node('span',state)),coverage(invoice),money(centavos(payment.paid_php)));
+  }else if(invoice){
+   sheet.append(box('bd-period',field('Billing period',coverage(invoice)),field('Due date',calendar(invoice.due_on))));
+   const add=table([['Description',40],['Months',14],['Monthly rate',23],['Amount',23]],'Subscription charge');
+   add(box('bd-description',node('strong','Attendigo'),node('span','School subscription')),
+    String(invoice.months),money(centavos(invoice.monthly_php)),money(billed));
+  }else{
+   const byId=new Map(invoices.map(i=>[i.invoice_id,i]));
+   const events=[
+    ...invoices.map(i=>({at:i.issued_at,number:invoiceNo(i),note:coverage(i),amount:centavos(i.amount_php)})),
+    ...payments.map(r=>({at:r.recorded_at,number:paymentNo(r),note:invoiceNo(byId.get(r.invoice_id))+' · Ref '+r.reference,amount:-centavos(r.paid_php)}))
+   ];
+   // Entries recorded in the same millisecond show charges first.
+   events.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||Number(a.amount<0n)-Number(b.amount<0n)||a.number.localeCompare(b.number));
+   sheet.append(box('bd-period',field('Activity',invoices.length+' invoice'+(invoices.length===1?'':'s')+' · '+payments.length+' payment'+(payments.length===1?'':'s')),
+    field('Outstanding',money(balance))));
+   if(events.length){
+    const add=table([['Date',17],['Transaction',29],['Charge',18],['Payment',18],['Balance',18]],'School account activity in Philippine pesos');
+    let running=0n;
+    for(const event of events){
+     running+=event.amount;
+     add(box('bd-description',node('div',calendar(event.at)),node('span',clock(event.at))),
+      box('bd-description',node('strong',event.number),node('span',event.note)),
+      event.amount>0n?money(event.amount):'—',event.amount<0n?money(-event.amount):'—',money(running));
+    }
+   }else sheet.append(node('p','No invoices or payments recorded for this school.'));
+  }
+  const totals=box('bd-totals',row(invoice?'Invoice total':'Total billed',money(billed)),
+   row(invoice?'Payments to date':'Total payments',money(billed-balance)),row('Outstanding',money(balance)));
+  const foot=box('bd-footer',node('strong','Attendigo'),node('span','Internal record only. This document is not an official tax receipt.'));
+  const stamp=box('bd-stamp',node('strong',invoice?'Invoice balance':'Account balance'),
+   node('span','As of '+calendar(profile.as_of)+' · '+clock(profile.as_of)),node('span','Philippine pesos (PHP)'));
+  sheet.append(box('bd-ending',box('bd-summary',stamp,totals),foot));
+  return {sheet,title,logo};
+ }
  let closePrintCopy;
- function printRecord(title,lines){
+ function printRecord({title,sheet,logo}){
   closePrintCopy?.();
   const dialog=document.querySelector('dialog.ag-service[open]');
   if(!dialog)return;
-  const sheet=node('article',null,'ag-print');sheet.append(node('h1','Attendigo'),node('h2',title));
-  for(const text of lines)sheet.append(node('p',text));
-  sheet.append(node('small','Internal record only. This document is not an official tax receipt.'));
+  const styles=node('style',`
+   @page{margin:15mm 14mm}
+   article.ag-print{box-sizing:border-box;color-scheme:light;background:#fff;color:#172f50;
+    font:14px/1.46 "Inter","Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;
+    text-align:left;letter-spacing:normal;overflow-wrap:anywhere;padding:0;margin:0;
+    print-color-adjust:exact;-webkit-print-color-adjust:exact}
+   .ag-print *{box-sizing:border-box;min-width:0}
+   .ag-print strong{font-weight:700}
+   .ag-print .bd-top,.ag-print .bd-title,.ag-print .bd-account,.ag-print .bd-period,
+   .ag-print .bd-received,.ag-print .bd-summary,.ag-print .bd-footer,.ag-print .bd-pair{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;break-inside:avoid}
+   .ag-print .bd-top{border-top:5px solid #041e56;padding:23px 0 24px;position:relative}
+   .ag-print .bd-top:before{content:"";position:absolute;right:0;top:-5px;width:24%;border-top:5px solid #00a896}
+   .ag-print .bd-brand{font-size:24px;font-weight:700;color:#041e56}
+   .ag-print .bd-brand img{display:block;max-width:100%;height:auto}
+   .ag-print .bd-title{border-bottom:1px solid #c9d6df;padding:12px 0 18px}
+   article.ag-print h1{font:700 30px/1.16 "Inter","Segoe UI",Arial,sans-serif;letter-spacing:-.8px;color:#041e56;margin:0}
+   .ag-print .bd-status{font-weight:bold;font-size:12px;border:1px solid #98d8ce;border-radius:24px;
+    color:#006258;background:#e7faf6;padding:5px 13px;text-align:center}
+   .ag-print .bd-field{display:grid;gap:4px}
+   .ag-print .bd-field:last-child{text-align:right;flex-shrink:0;max-width:48%}
+   .ag-print .bd-label{display:block;text-transform:uppercase;font-size:10.5px;font-weight:bold;letter-spacing:1.2px;color:#50657c}
+   .ag-print .bd-top strong{font-size:16px;color:#041e56}
+   .ag-print .bd-account{align-items:start;padding:23px 0}
+   .ag-print .bd-account .bd-field:first-child strong{font-size:18px;line-height:1.32}
+   .ag-print .bd-received,.ag-print .bd-period{border-left:4px solid #00a896;background:#eff7f9;padding:15px 18px}
+   .ag-print .bd-received .bd-field:first-child strong{font-size:26px;color:#006258}
+   .ag-print table{table-layout:fixed;width:100%;border-collapse:collapse;margin:28px 0 0;font:inherit;color:inherit}
+   .ag-print thead{display:table-header-group}
+   .ag-print tr,.ag-print .bd-ending{break-inside:avoid}
+   .ag-print tbody tr:last-child,.ag-print table{break-after:avoid}
+   .ag-print th,.ag-print td{padding:12px 7px;font-size:12.5px;text-align:right;vertical-align:top;border:0;border-bottom:1px solid #d6e0ea}
+   .ag-print th{background:#edf1f7;color:#041e56;font-size:12px;font-weight:700;border-top:2px solid #041e56}
+   .ag-print tr>:first-child,.ag-print tr>:nth-child(2):nth-last-child(4){text-align:left}
+   .ag-print td:last-child{font-weight:700}
+   .ag-print .bd-description,.ag-print .bd-stamp{display:grid;gap:3px}
+   .ag-print .bd-description span,.ag-print .bd-stamp span,.ag-print .bd-footer{color:#4e6078;font-size:11.5px}
+   .ag-print .bd-summary{align-items:start;padding:24px 0 34px}
+   .ag-print .bd-stamp{padding-top:5px}
+   .ag-print .bd-totals{width:48%}
+   .ag-print .bd-pair{padding:5px 10px;font-size:13px}
+   .ag-print .bd-pair strong{text-align:right}
+   .ag-print .bd-pair:last-child{margin-top:7px;padding:11px 10px;border-top:2px solid #00a896;
+    background:#e7faf6;color:#005c54;font-size:16px;font-weight:700}
+   .ag-print .bd-footer{padding-top:15px;border-top:1px solid #bccad9;align-items:baseline}
+   .ag-print .bd-footer strong{color:#041e56;font-size:14px}
+   @media screen{
+    article.ag-print{max-width:820px;margin:auto;padding:32px 42px}
+   }
+   @media screen and (max-width:630px){
+    article.ag-print{padding:16px}
+    article.ag-print h1{font-size:24px}
+    .ag-print .bd-brand img{width:134px}
+    .ag-print .bd-top,.ag-print .bd-title,.ag-print .bd-account,.ag-print .bd-period,
+    .ag-print .bd-received,.ag-print .bd-summary,.ag-print .bd-footer{flex-direction:column;align-items:start;gap:12px}
+    .ag-print .bd-field:last-child{max-width:100%;text-align:left}
+    .ag-print .bd-totals{width:100%}
+    .ag-print table,.ag-print tbody,.ag-print tr{display:block}
+    .ag-print thead{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
+    .ag-print tr{padding:8px 0;border-top:2px solid #041e56}
+    .ag-print tbody tr>td{display:flex;justify-content:space-between;gap:10px;text-align:right;padding:6px 0}
+    .ag-print td:before{content:attr(data-label);font-weight:700;text-align:left}
+   }
+  `);
   // The system print sheet can capture content after print() returns on mobile.
   // Keep one private copy alive, never the surrounding account or payment forms.
   const copy=window.open('','_blank');
   const status=dialog.querySelector('[role="status"]');
+  function whenReady(target,print){
+   // Fetch the public logo from the portal. An isolated about:blank window
+   // cannot reliably make its own asset requests on every browser.
+   async function loadLogo(){
+    const res=await fetch('/assets/attendigo-login-4k.svg',{signal:AbortSignal.timeout(2300)});
+    if(!res.ok)throw Error();
+    const blob=await res.blob();
+    logo.src=await new Promise((resolve,reject)=>{
+     const reader=new FileReader();
+     reader.onload=()=>resolve(reader.result);
+     reader.onerror=reject;
+     reader.readAsDataURL(blob);
+    });
+    await logo.decode();
+   }
+   // Keep the print controls available even when the logo is unreachable.
+   let timer;
+   Promise.race([loadLogo(),new Promise((_,reject)=>{timer=setTimeout(reject,2400);})])
+    .catch(()=>logo.replaceWith(node('strong','Attendigo')))
+    .finally(()=>{
+     clearTimeout(timer);
+     if(!target.closed&&sheet.isConnected)target.requestAnimationFrame(()=>target.requestAnimationFrame(()=>{
+      if(!target.closed&&sheet.isConnected)print();
+     }));
+    });
+  }
   function clear(){
    dialog.removeEventListener('close',clear);
    window.removeEventListener('pagehide',clear);
    window.removeEventListener('afterprint',clear);
-   sheet.remove();
+   sheet.remove();styles.remove();
    if(copy&&!copy.closed)copy.close();
    if(closePrintCopy===clear)closePrintCopy=null;
   }
@@ -76,10 +257,12 @@
   window.addEventListener('pagehide',clear,{once:true});
   if(!copy){
    // Pop-up blocking must not prevent printing from the current page.
-   document.body.append(sheet);
+   document.head.append(styles);document.body.append(sheet);
    window.addEventListener('afterprint',clear,{once:true});
-   try{window.print();}
-   catch{clear();status.textContent='Allow pop-ups for Attendigo and try printing again.';}
+   whenReady(window,()=>{
+    try{window.print();}
+    catch{clear();status.textContent='Allow pop-ups for Attendigo and try printing again.';}
+   });
    return;
   }
   copy.opener=null;
@@ -90,20 +273,17 @@
   doc.head.append(viewport,node('style',`
    :root{color-scheme:light}
    body{margin:0;color:#142539;background:#f0f5f8;font:16px/1.45 system-ui,sans-serif}
-   article,nav{max-width:45rem;margin:auto;padding:1.25rem;background:white;overflow-wrap:anywhere}
-   nav{display:flex;gap:.65rem;flex-wrap:wrap;border-bottom:1px solid #ddd}
-   button{font:inherit;background:#105c70;color:white;border:0;border-radius:10px;min-height:44px;padding:.5rem 1rem;cursor:pointer}
-   h1{color:#105c70;font-size:1.25rem;margin:0}h2{margin:.3rem 0 1rem}
-   p{margin:.55rem 0;font-variant-numeric:tabular-nums;break-inside:avoid}
-   small{display:block;margin-top:1.5rem;border-top:1px solid #cad5da;padding-top:.6rem}
-   @page{margin:14mm}
-   @media print{nav{display:none}body{background:white;font-size:11pt}article{max-width:none;padding:0}}
-  `));
+   nav{display:flex;gap:10px;flex-wrap:wrap;max-width:820px;margin:auto;box-sizing:border-box;padding:16px 0}
+   button{font:inherit;font-weight:600;background:#041e56;color:white;border:0;border-radius:10px;min-height:44px;padding:8px 16px;cursor:pointer}
+   button:last-child{background:white;color:#041e56}
+   @media(max-width:850px){nav{padding:12px}}
+   @media print{nav{display:none}body{background:white}}
+  `),styles);
   const bar=node('nav'),print=()=>{if(!copy.closed){copy.focus();copy.print();}};
   bar.append(button('Print / Save PDF',print),button('Close',clear));
   doc.body.append(bar,sheet);
   status.textContent='Print preview opened. Use Print / Save PDF in the preview to try again.';
-  copy.requestAnimationFrame(()=>copy.requestAnimationFrame(print));
+  whenReady(copy,print);
  }
  function showDialog(title,render){
   const d=node('dialog',null,'ag-service'),head=node('header'),body=node('div'),note=node('p');
@@ -228,27 +408,33 @@
     root.append(node('h3',p.school_name),node('p',(p.archived_at?'Archived':p.active?'Active':'Inactive')+' · '+p.students+' active learners · '+p.staff+' active staff'),
      node('p','Setup '+(readyPercent==null?'unavailable':readyPercent+'%')+' · Accepted attendance events in the past 7 days '+p.latest+' · Previous week '+p.previous),
      node('p','Saved monthly rate '+peso(p.rate)+' · Internal records only. No payment is collected and no notice is sent.'));
+    const print=(invoice,payment)=>printRecord(billingDocument(p,invoices,payments,invoice,payment));
     if(+p.rate>0){
      const group=section(root,'Create internal invoice'),invoice=key();
-     const f=form(group,'Create invoice',[input('months','Months','number',null,{min:1,max:12,value:1}),
+     const f=form(group,'Create invoice',[
+      input('billingStart','First billing month','month',null,{min:'2000-01',max:'2099-12',placeholder:'YYYY-MM',pattern:'20[0-9]{2}-(0[1-9]|1[0-2])'}),
+      input('months','Months','number',null,{min:1,max:12,value:1}),
       input('due','Due date','date')],async v=>{
-       await request(path+'/invoice',{id:invoice,rate:p.rate,due:v.due,months:Number(v.months)});
+       await request(path+'/invoice',{id:invoice,rate:p.rate,billingStart:v.billingStart,due:v.due,months:Number(v.months)});
        await load('Invoice saved.');
       });
      const total=node('output');
      const preview=()=>{const n=f.elements.months.valueAsNumber;
-      total.textContent=Number.isInteger(n)&&n>=1&&n<=12?'Total '+peso((BigInt(p.rate.replace('.',''))*BigInt(n)).toString().padStart(3,'0').replace(/(..)$/,'.$1')):'';};
+      const first=f.elements.billingStart;
+      const period=first.validity.valid&&first.value?coverage({billing_start:first.value+'-01',months:n})+' · ':'';
+      total.textContent=Number.isInteger(n)&&n>=1&&n<=12?period+'Total '+money(centavos(p.rate)*BigInt(n)):'';};
      f.append(total);f.addEventListener('input',preview);preview();
     }else root.append(node('p','Save a positive monthly price on the school plan to generate invoices.'));
     root.append(node('h3','Invoices & payments'));
     if(!invoices.length)root.append(node('p','No invoices recorded.'));
     for(const i of invoices){
-     const group=section(root,'Due '+i.due_on+' · '+peso(i.amount_php)+' · Balance '+peso(i.balance));
-     const lines=[p.school_name,'Invoice '+i.invoice_id,'Issued '+date(i.issued_at),'Due '+i.due_on,'Months '+i.months,'Total '+peso(i.amount_php),'Outstanding '+peso(i.balance)];
-     group.append(node('p',lines.slice(1,3).join(' · ')),button('Print invoice / PDF',()=>printRecord('Internal invoice',lines)));
+     const state=paymentState(centavos(i.amount_php),centavos(i.balance));
+     const group=section(root,invoiceNo(i)+' · '+state+' · Due '+calendar(i.due_on)+' · Balance '+peso(i.balance));
+     group.append(node('p','Issued '+date(i.issued_at)+' · '+coverage(i)+' · Total '+peso(i.amount_php)),
+      button('Print invoice / PDF',()=>print(i)));
      for(const r of payments.filter(r=>r.invoice_id===i.invoice_id)){
-      const details=[p.school_name,'Invoice '+i.invoice_id,'Payment '+r.payment_id,'Reference '+r.reference,'Recorded '+date(r.recorded_at),'Paid '+peso(r.paid_php)];
-      group.append(node('p',details.slice(3).join(' · ')),button('Print acknowledgment / PDF',()=>printRecord('Payment acknowledgment',details)));
+      group.append(node('p',paymentNo(r)+' · Reference '+r.reference+' · Recorded '+date(r.recorded_at)+' · Paid '+peso(r.paid_php)),
+       button('Print acknowledgment / PDF',()=>print(i,r)));
      }
      if(+i.balance>0){
       const pay=section(group,'Record received payment'),payment=key();
@@ -260,14 +446,13 @@
      }
     }
     function csv(){
-     const rows=[['Type','Invoice','Date','PHP','Balance PHP','Reference'],
-      ...invoices.map(i=>['Invoice',i.invoice_id,i.issued_at,i.amount_php,i.balance,'']),
-      ...payments.map(r=>['Payment',r.invoice_id,r.recorded_at,r.paid_php,'',r.reference])];
+     const byId=new Map(invoices.map(i=>[i.invoice_id,i]));
+     const rows=[['Type','Invoice','Date','PHP','Balance PHP','Reference','Invoice number','Acknowledgment number','Billing start','Months','Due date'],
+      ...invoices.map(i=>['Invoice',i.invoice_id,i.issued_at,i.amount_php,i.balance,'',invoiceNo(i),'',i.billing_start||'',i.months,i.due_on]),
+      ...payments.map(r=>['Payment',r.invoice_id,r.recorded_at,r.paid_php,'',r.reference,invoiceNo(byId.get(r.invoice_id)),paymentNo(r),'','',''])];
      download('Attendigo-ledger.csv',rows.map(row=>row.map(cell=>'"'+String(cell).replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv');
     }
-    root.append(button('Download ledger CSV',csv),button('Print ledger / PDF',()=>printRecord('School ledger',[p.school_name,
-     ...invoices.map(i=>'Invoice '+i.invoice_id+' · '+peso(i.amount_php)+' · Balance '+peso(i.balance)),
-     ...payments.map(r=>date(r.recorded_at)+' · '+r.reference+' · Paid '+peso(r.paid_php))])));
+    root.append(button('Download ledger CSV',csv),button('Print ledger / PDF',()=>print()));
     const verify=()=>[input('code','Confirm school code','text'),input('currentPassword','Current Super Admin password','password',null,{autocomplete:'current-password'})];
     const exportGroup=section(root,'Export school data');
     exportGroup.append(node('p','Store exports securely. Enrollment includes names. Academic records include E-Class grades. Attendance includes events and manual marks for one school day.'));
