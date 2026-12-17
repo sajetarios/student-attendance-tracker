@@ -35,6 +35,8 @@ async function main() {
   app.use(express.json());
   const guards = createAuthMiddleware(pool);
   registerAuthRoutes(app,pool);
+  require('../class-qr-routes').registerClassQrRoutes(app,pool,guards);
+  const classCheck = token=>call('/api/class-qr/check-in',{token,body:{}});
   registerPrivilegedMfaRoutes(app,pool,guards);
   const server = await new Promise(resolve=>{
     const listener = app.listen(0,'127.0.0.1',()=>resolve(listener));
@@ -88,6 +90,15 @@ async function main() {
       const initial = await login();
       assert.equal(initial.status,200);
       const token = initial.body.accessToken;
+      if(role==='STUDENT'){
+        await pool.query('UPDATE student_sessions SET last_seen_at=NULL WHERE token_hash=$1',[hashToken(token)]);
+        const responses=await Promise.all([classCheck(token),classCheck(token),classCheck('invalid')]);
+        assert.deepEqual(responses.map(r=>r.status),[400,400,401],'Only a current learner reaches QR validation');
+        const touched=await pool.query('SELECT last_seen_at FROM student_sessions WHERE token_hash=$1',[hashToken(token)]);
+        assert.ok(touched.rows[0].last_seen_at);
+      }else if(role==='TEACHER'){
+        assert.equal((await classCheck(token)).status,403,'A staff bearer cannot check in as a learner');
+      }
       const setup = await call(path+'/mfa/begin',{token,body:{currentPassword:password}});
       assert.equal(setup.status,200,JSON.stringify(setup.body.error));
       assert.match(setup.body.qr,/^data:image\/png;base64,/);
@@ -98,6 +109,7 @@ async function main() {
       const confirmed = await call(path+'/mfa/confirm',{token,body:{pending:setup.body.pending,currentPassword:password,factor,codesSaved:true}});
       assert.equal(confirmed.status,200,JSON.stringify(confirmed.body.error));
       assert.equal((await call('/api/auth/me',{token})).status,401,'Enrollment revokes the prior session');
+      if(role==='STUDENT')assert.equal((await classCheck(token)).status,401,'A new dispatch rejects the revoked pre-enrollment session');
       const prompt = await login();
       assert.equal(prompt.status,202);
       assert.equal(prompt.cookie,null);
@@ -109,6 +121,11 @@ async function main() {
       assert.equal((await call('/api/auth/me',{token:verified.body.accessToken})).status,200);
       assert.equal((await login(clockCode)).status,401,'A used clock code cannot sign in again');
 
+      if(role==='STUDENT'){
+        assert.equal((await classCheck(verified.body.accessToken)).status,400);
+        await pool.query('UPDATE student_sessions SET mfa_version=NULL WHERE token_hash=$1',[hashToken(verified.body.accessToken)]);
+        assert.equal((await classCheck(verified.body.accessToken)).status,401,'A stale session version cannot enter the classroom');
+      }
       const recoveryCode = setup.body.recoveryCodes[0];
       const recoveries = await Promise.all([login(recoveryCode),login(recoveryCode)]);
       assert.deepEqual(recoveries.map(result=>result.status).sort(),[200,401]);
