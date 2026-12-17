@@ -51,12 +51,59 @@
   const a=node('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
  }
+ let closePrintCopy;
  function printRecord(title,lines){
+  closePrintCopy?.();
+  const dialog=document.querySelector('dialog.ag-service[open]');
+  if(!dialog)return;
   const sheet=node('article',null,'ag-print');sheet.append(node('h1','Attendigo'),node('h2',title));
   for(const text of lines)sheet.append(node('p',text));
   sheet.append(node('small','Internal record only. This document is not an official tax receipt.'));
-  document.body.append(sheet);
-  try{window.print();}finally{sheet.remove();}
+  // The system print sheet can capture content after print() returns on mobile.
+  // Keep one private copy alive, never the surrounding account or payment forms.
+  const copy=window.open('','_blank');
+  const status=dialog.querySelector('[role="status"]');
+  function clear(){
+   dialog.removeEventListener('close',clear);
+   window.removeEventListener('pagehide',clear);
+   window.removeEventListener('afterprint',clear);
+   sheet.remove();
+   if(copy&&!copy.closed)copy.close();
+   if(closePrintCopy===clear)closePrintCopy=null;
+  }
+  closePrintCopy=clear;
+  dialog.addEventListener('close',clear,{once:true});
+  window.addEventListener('pagehide',clear,{once:true});
+  if(!copy){
+   // Pop-up blocking must not prevent printing from the current page.
+   document.body.append(sheet);
+   window.addEventListener('afterprint',clear,{once:true});
+   try{window.print();}
+   catch{clear();status.textContent='Allow pop-ups for Attendigo and try printing again.';}
+   return;
+  }
+  copy.opener=null;
+  const doc=copy.document;
+  doc.documentElement.lang='en';
+  doc.title='Attendigo — '+title;
+  const viewport=node('meta');viewport.name='viewport';viewport.content='width=device-width,initial-scale=1';
+  doc.head.append(viewport,node('style',`
+   :root{color-scheme:light}
+   body{margin:0;color:#142539;background:#f0f5f8;font:16px/1.45 system-ui,sans-serif}
+   article,nav{max-width:45rem;margin:auto;padding:1.25rem;background:white;overflow-wrap:anywhere}
+   nav{display:flex;gap:.65rem;flex-wrap:wrap;border-bottom:1px solid #ddd}
+   button{font:inherit;background:#105c70;color:white;border:0;border-radius:10px;min-height:44px;padding:.5rem 1rem;cursor:pointer}
+   h1{color:#105c70;font-size:1.25rem;margin:0}h2{margin:.3rem 0 1rem}
+   p{margin:.55rem 0;font-variant-numeric:tabular-nums;break-inside:avoid}
+   small{display:block;margin-top:1.5rem;border-top:1px solid #cad5da;padding-top:.6rem}
+   @page{margin:14mm}
+   @media print{nav{display:none}body{background:white;font-size:11pt}article{max-width:none;padding:0}}
+  `));
+  const bar=node('nav'),print=()=>{if(!copy.closed){copy.focus();copy.print();}};
+  bar.append(button('Print / Save PDF',print),button('Close',clear));
+  doc.body.append(bar,sheet);
+  status.textContent='Print preview opened. Use Print / Save PDF in the preview to try again.';
+  copy.requestAnimationFrame(()=>copy.requestAnimationFrame(print));
  }
  function showDialog(title,render){
   const d=node('dialog',null,'ag-service'),head=node('header'),body=node('div'),note=node('p');
