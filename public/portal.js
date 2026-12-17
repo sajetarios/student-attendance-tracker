@@ -3298,7 +3298,6 @@ function coverageStatusLabel(status) {
           '<div><strong id="nativeGateOfflineTitle">Checking offline access…</strong>' +
           '<p id="nativeGateOfflineStatus"></p></div>' +
         '</div>' +
-        '<p id="nativeGateOfflineQueue" class="native-gate-offline-queue" role="status" hidden></p>' +
         '<details class="native-gate-offline-details"><summary>Saved data details</summary>' +
           '<p id="nativeGateOfflineDetails"></p>' +
           '<p>Saved scans are checked when you reconnect. Some may need review before they count as attendance.</p>' +
@@ -3311,7 +3310,9 @@ function coverageStatusLabel(status) {
             '<button type="button" id="nativeGateOfflineSubmit" class="primary-button">Check badge</button>' +
           '</div>' +
           '<p id="nativeGateOfflinePreview" class="native-gate-manual-preview" role="status" aria-live="polite"></p>' +
-        '</div>';
+        '</div>' +
+        // Pending counts arrive asynchronously. Keep the next scan target stationary.
+        '<p id="nativeGateOfflineQueue" class="native-gate-offline-queue" role="status" hidden></p>';
       panel.append(box);
       const input = box.querySelector('#nativeGateOfflineBadge');
       const submit = box.querySelector('#nativeGateOfflineSubmit');

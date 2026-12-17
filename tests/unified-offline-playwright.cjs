@@ -1418,11 +1418,19 @@ async function main() {
         await verifyGatePhoto('JHS:' + studentQr, 'Learner');
         await page.waitForFunction(() => /VERIFIED IN SAVED OFFLINE/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
 
+        // A count inserted above the form can move Check badge during the next click.
+        // Preserve the immediate second scan, then check the actual visible count below.
         await verifyGatePhoto('TCH:' + teacher.qrToken, 'Staff');
         await waitForAsyncBrowserValue(page, async () => {
           const s = await window.AttendigoOffline?.snapshot?.();
           return Number(s?.pending || 0) >= 2;
         }, null, { timeout: 10000, message: 'Durable learner and teacher gate captures' });
+        await page.waitForFunction(() => {
+          const queue = document.getElementById('nativeGateOfflineQueue');
+          const submit = document.getElementById('nativeGateOfflineSubmit');
+          return queue && !queue.hidden && /^2 saved scans/.test(queue.textContent) &&
+            queue.getBoundingClientRect().top >= submit.getBoundingClientRect().bottom;
+        }, null, { timeout: 10000 });
       }
     });
     await waitForOutboxSynced(gateRun.page, 2, 'GATE_KEEPER');
