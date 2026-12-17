@@ -132,6 +132,20 @@ function registerSchoolServices(app,pool,guards){
   return {ok:true};
  });
 
+ route('get','platform/schools/:schoolId/records',superGuard,async({params,rows,one})=>{
+  const id=params.schoolId;
+  check(uuid(id));
+  await rows('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+  const profile=await one(`SELECT s.school_name,s.school_code,s.active,x.retain_until::text,x.archived_at
+    FROM schools s LEFT JOIN school_service_settings x USING(school_id) WHERE s.school_id=$1`,[id]);
+  check(profile,'School unavailable.',404);
+  const history=await rows(`SELECT action,created_at,details->>'kind' AS kind FROM audit_logs
+    WHERE school_id=$1 AND action IN ('SCHOOL_EXPORT','RETAIN_SCHOOL','ARCHIVE_SCHOOL','PLATFORM_UPDATE_SCHOOL_STATUS')
+    ORDER BY created_at DESC LIMIT 50`,[id]);
+  const archived=await rows(`SELECT s.school_name,s.school_code,x.archived_at FROM school_service_settings x
+    JOIN schools s USING(school_id) WHERE x.archived_at IS NOT NULL ORDER BY x.archived_at DESC`);
+  return {profile,history,archived};
+ });
  const ledger='platform/schools/:schoolId/ledger';
  const price='coalesce(ss.agreed_price_php,p.monthly_price_php)-ss.discount_php';
  route('get',ledger,superGuard,async({params,rows,one})=>{

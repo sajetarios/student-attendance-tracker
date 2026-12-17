@@ -400,14 +400,28 @@
  function plans(user){
   if(user?.role!=='SUPER_ADMIN'||!$('platformPlansSchool'))return;
   const school=$('platformPlansSchool');
-  const open=button('Billing & school records',()=>{
+  const billingTitle='Billing & Subscriptions',dataTitle='School Data Management';
+  const billing=button(billingTitle,()=>{
    const id=school.value;if(!id)return;
    const path='platform/schools/'+encodeURIComponent(id)+'/ledger';
-   showDialog('Billing & school records',async(root,load)=>{
+   showDialog(billingTitle,async(root,load)=>{
     const {profile:p,invoices,payments,history,readyPercent}=await request(path);
     root.append(node('h3',p.school_name),node('p',(p.archived_at?'Archived':p.active?'Active':'Inactive')+' · '+p.students+' active learners · '+p.staff+' active staff'),
      node('p','Setup '+(readyPercent==null?'unavailable':readyPercent+'%')+' · Accepted attendance events in the past 7 days '+p.latest+' · Previous week '+p.previous),
      node('p','Saved monthly rate '+peso(p.rate)+' · Internal records only. No payment is collected and no notice is sent.'));
+    const renew=section(root,'Subscription renewals');
+    renew.append(node('p',(p.status||'No subscription status')+' · '+(p.ends_at?'Ends '+calendar(p.ends_at):'No end date set')),
+     button('Edit subscription',()=>{
+      const end=$('platformPlansEnd');
+      if(!end||end.disabled||school.value!==id||school.disabled){
+       renew.append(node('p','Close this window and refresh the school selection.'));
+       return;
+      }
+      root.closest('dialog').close();
+      end.focus();end.scrollIntoView({block:'center'});
+     }));
+    for(const h of history.filter(h=>h.action==='PLATFORM_UPDATE_SUBSCRIPTION'))
+     renew.append(node('p','Subscription updated · '+date(h.created_at)));
     const print=(invoice,payment)=>printRecord(billingDocument(p,invoices,payments,invoice,payment));
     if(+p.rate>0){
      const group=section(root,'Create internal invoice'),invoice=key();
@@ -452,7 +466,19 @@
       ...payments.map(r=>['Payment',r.invoice_id,r.recorded_at,r.paid_php,'',r.reference,invoiceNo(byId.get(r.invoice_id)),paymentNo(r),'','',''])];
      download('Attendigo-ledger.csv',rows.map(row=>row.map(cell=>'"'+String(cell).replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv');
     }
-    root.append(button('Download ledger CSV',csv),button('Print ledger / PDF',()=>print()));
+    const ledger=section(root,'School ledger');
+    ledger.open=true;
+    ledger.append(button('Download ledger CSV',csv),button('Print ledger / PDF',()=>print()));
+   });
+  });
+  const records=button(dataTitle,()=>{
+   const id=school.value;if(!id)return;
+   const base='platform/schools/'+encodeURIComponent(id),path=base+'/ledger';
+   showDialog(dataTitle,async(root,load)=>{
+    const {profile:p,history,archived}=await request(base+'/records');
+    root.append(node('h3',p.school_name+' · '+p.school_code),
+     node('p',(p.active?'Active':'Inactive')+(p.archived_at?' · Archived '+date(p.archived_at):'')+
+      ' · '+(p.retain_until?'Protected through '+calendar(p.retain_until):'No retention date set')));
     const verify=()=>[input('code','Confirm school code','text'),input('currentPassword','Current Super Admin password','password',null,{autocomplete:'current-password'})];
     const exportGroup=section(root,'Export school data');
     exportGroup.append(node('p','Store exports securely. Enrollment includes names. Academic records include E-Class grades. Attendance includes events and manual marks for one school day.'));
@@ -464,19 +490,32 @@
      });
     const toggle=()=>{ex.elements.day.disabled=ex.elements.day.parentElement.hidden=ex.elements.kind.value!=='attendance';};
     ex.elements.kind.addEventListener('change',toggle);toggle();
-    const retention=section(root,'Retention & archive');
+    const retention=section(root,'Data retention');
     retention.append(node('p','Protected through '+(p.retain_until||'no configured date')+'. Holds can only be extended. Expiry never deletes records. Deactivate in Schools before archiving.'));
     form(retention,'Apply retention',[input('until','Protect through','date'),
-     input('action','Action',null,p.active?['Protect records']:['Protect records','Archive and protect']),...verify()],async v=>{
+     input('action','Action',null,p.active||p.archived_at?['Protect records']:['Protect records','Archive and protect']),...verify()],async v=>{
       await request(path+'/retain',{...v,archive:v.action==='Archive and protect'});await load('Retention updated.');
      });
-    const log=section(root,'Recent export, renewal and account history');
-    if(!history.length)log.append(node('p','No matching audit entries.'));
-    for(const h of history)log.append(node('p',date(h.created_at)+' · '+h.action.toLowerCase().replaceAll('_',' ')+' '+(h.kind||'')));
+    const archive=section(root,'Archived schools · '+archived.length);
+    archive.append(node('p',archived.length?'All schools · Select a school in the plan editor to manage its records.':'No archived schools.'));
+    for(const item of archived)archive.append(node('p',item.school_name+' · '+item.school_code+' · '+date(item.archived_at)));
+    const exports=section(root,'Export history'),changes=section(root,'Retention & account history');
+    const labels={RETAIN_SCHOOL:'Retention updated',ARCHIVE_SCHOOL:'School archived',PLATFORM_UPDATE_SCHOOL_STATUS:'School status changed'};
+    for(const h of history){
+     const exported=h.action==='SCHOOL_EXPORT';
+     (exported?exports:changes).append(node('p',date(h.created_at)+' · '+(exported?h.kind||'School export':labels[h.action]||h.action)));
+    }
+    for(const group of [exports,changes])group.append(node('small',(group.childElementCount===1?'No matching entries in the latest 50 school data actions.':'Based on the latest 50 school data actions.')));
    });
   });
-  $('platformPlansSchool').parentElement.append(open);
-  function sync(){open.disabled=school.disabled||!school.value;}
+  const choices=node('div',null,'ag-school-tools');
+  for(const [control,hint] of [[billing,'Invoices, payments, ledger and renewals'],[records,'Exports, retention, archives and history']]){
+   const card=node('div');
+   control.setAttribute('aria-haspopup','dialog');
+   card.append(control,node('small',hint));choices.append(card);
+  }
+  school.parentElement.after(choices);
+  function sync(){billing.disabled=records.disabled=school.disabled||!school.value;}
   school.addEventListener('change',sync);
   new MutationObserver(sync).observe(school,{childList:true,attributes:true});sync();
   const overview=section($('platformOverviewHeading').closest('.platform-welcome').parentElement,'Revenue & outstanding balances');

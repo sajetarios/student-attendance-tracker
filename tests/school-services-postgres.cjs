@@ -117,6 +117,14 @@ async function main(){
   }
   assert.equal((await call(ledger+'/retain',token,{...proof,until:'2099-01-01',archive:false})).status,200);
   assert.equal((await call(ledger+'/retain',token,{...proof,until:'2098-01-01',archive:false})).status,409);
+  assert.equal((await call(prefix+'/records',admin.token)).status,401);
+  const records=await call(prefix+'/records',token);
+  assert.equal(records.status,200);
+  assert.equal(records.data.profile.school_code,proof.code);
+  assert.equal(records.data.profile.retain_until,'2099-01-01');
+  assert.equal(records.data.history.filter(row=>row.action==='SCHOOL_EXPORT').length,4);
+  assert.ok(Array.isArray(records.data.archived));
+  assert.ok(!('invoices' in records.data||'payments' in records.data));
   const controls=await one(`SELECT count(*)::int n,bool_and(relrowsecurity AND NOT has_table_privilege('anon',oid,'SELECT,UPDATE,INSERT,DELETE')
     AND NOT has_table_privilege('authenticated',oid,'SELECT,UPDATE,INSERT,DELETE')) AS safe FROM pg_class
     WHERE relnamespace='public'::regnamespace AND relname IN ('school_invoices','school_payments','support_requests','school_service_settings','service_windows')`);

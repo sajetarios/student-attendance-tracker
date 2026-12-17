@@ -23,6 +23,9 @@ async function checkBillingPrint(browser) {
    const request=window.fetch.bind(window);
    window.fetch=async path=>{
     if(path==='/assets/attendigo-login-4k.svg')return request(path);
+    if(path==='/api/platform/schools/synthetic/records')return new Response(JSON.stringify({
+     profile:{school_name:'Test',school_code:'TEST',active:true},archived:[],
+     history:[{action:'SCHOOL_EXPORT',kind:'configuration',created_at:'2026-12-17T00:00:00Z'}]}));
     if(path!=='/api/platform/schools/synthetic/ledger')throw Error('Unexpected request');
     return new Response(JSON.stringify({profile:{as_of:'2027-01-04T10:00:00Z',school_name:'Test <School>',rate:'100.02',active:true},
      invoices:[{invoice_id:'INV-TEST',invoice_no:'81',issued_at:'2026-12-18T01:00:00Z',due_on:'2027-01-15',
@@ -39,7 +42,16 @@ async function checkBillingPrint(browser) {
   });
   await page.addStyleTag({content:read('school-services.css')});
   await page.addScriptTag({content:read('school-services.js')});
-  await page.getByText('Billing & school records').click();
+  await page.getByText('School Data Management').click();
+  await page.getByText('Export history').click();
+  assert.match(await page.locator('dialog').innerText(),/configuration/);
+  assert.equal(await page.locator('dialog [name=billingStart],dialog [name=amount]').count(),0);
+  assert.equal(await page.locator('dialog [name=action] option').count(),1);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!document.querySelector('dialog'));
+  await page.getByText('Billing & Subscriptions').click();
+  await page.locator('dialog [name=billingStart]').waitFor({state:'attached'});
+  assert.equal(await page.locator('dialog [name=currentPassword]').count(),0);
   await page.locator('summary').filter({hasText:'Due '}).click();
   await page.getByText('Create internal invoice').click();
   await page.locator('[name=billingStart]').fill('2026-12');
@@ -88,7 +100,7 @@ async function checkBillingPrint(browser) {
    };
    window.open=()=>null;window.print=()=>{document.body.dataset.printed='true';};
   });
-  await page.getByText('Billing & school records').click();
+  await page.getByText('Billing & Subscriptions').click();
   await page.getByText('Print ledger / PDF').click();
   await page.waitForFunction(()=>document.body.dataset.printed==='true',null,{timeout:5000});
   await page.emulateMedia({media:'print'});
