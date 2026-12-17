@@ -137,7 +137,9 @@ function registerSchoolServices(app,pool,guards){
  route('get',ledger,superGuard,async({params,rows,one})=>{
   const id=params.schoolId;
   check(uuid(id));
-  const profile=await one(`SELECT s.school_name,s.active,ss.status,ss.ends_at,${price} AS rate,
+  // Keep the invoice balances and payments on the same snapshot during simultaneous entries.
+  await rows('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+  const profile=await one(`SELECT now() as as_of,s.school_name,s.active,ss.status,ss.ends_at,${price} AS rate,
     x.retain_until::text,x.archived_at,
     (SELECT count(*)::int FROM students WHERE school_id=$1 AND active) students,
     (SELECT count(*)::int FROM school_users WHERE school_id=$1 AND active AND role<>'PARENT') staff,
@@ -147,10 +149,10 @@ function registerSchoolServices(app,pool,guards){
     LEFT JOIN platform_plans p USING(plan_id) LEFT JOIN school_service_settings x USING(school_id)
     WHERE s.school_id=$1`,[id]);
   check(profile,'School unavailable.',404);
-  const invoices=await rows(`SELECT i.invoice_id,i.issued_at,i.months,i.due_on::text,i.amount_php,
+  const invoices=await rows(`SELECT i.invoice_id,i.invoice_no::text,i.issued_at,i.months,i.billing_start::text,i.monthly_php,i.due_on::text,i.amount_php,
     i.amount_php-coalesce(sum(p.paid_php),0) balance FROM school_invoices i
     LEFT JOIN school_payments p USING(school_id,invoice_id) WHERE i.school_id=$1 GROUP BY i.invoice_id ORDER BY issued_at DESC`,[id]);
-  const payments=await rows('SELECT payment_id,invoice_id,recorded_at,reference,paid_php FROM school_payments WHERE school_id=$1 ORDER BY recorded_at DESC',[id]);
+  const payments=await rows('SELECT payment_id,payment_no::text,invoice_id,recorded_at,reference,paid_php FROM school_payments WHERE school_id=$1 ORDER BY recorded_at DESC',[id]);
   const history=await rows(`SELECT action,created_at,details->>'kind' AS kind FROM audit_logs WHERE school_id=$1
     AND action IN ('SCHOOL_EXPORT','RETAIN_SCHOOL','PLATFORM_UPDATE_SCHOOL_STATUS','PLATFORM_UPDATE_SUBSCRIPTION','ARCHIVE_SCHOOL')
     ORDER BY created_at DESC LIMIT 50`,[id]);
@@ -161,9 +163,11 @@ function registerSchoolServices(app,pool,guards){
  route('post',ledger+'/invoice',[...superGuard,rate],async({params,body:b,one,audit})=>{
   const id=params.schoolId;
   check(uuid(id)&&uuid(b.id)&&validDate(b.due)&&Number.isInteger(b.months)&&b.months>0&&b.months<=12&&cents(b.rate)>0n,'Check the monthly rate, billing months and due date.');
-  const invoice=await one(`INSERT INTO school_invoices(school_id,invoice_id,due_on,months,monthly_php,amount_php)
-   SELECT $1,$2,$3,$4,${price},(${price})*$4::int FROM school_subscriptions ss JOIN platform_plans p USING(plan_id)
-   WHERE ss.school_id=$1 AND (${price})=$5::numeric AND $3::date>=${today} RETURNING invoice_id`,[id,b.id,b.due,b.months,b.rate]);
+  // Older clients only supplied the number of months.
+  check(b.billingStart===undefined||(typeof b.billingStart==='string'&&/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(b.billingStart)),'Choose a valid first billing month.');
+  const invoice=await one(`INSERT INTO school_invoices(school_id,invoice_id,due_on,months,monthly_php,amount_php,billing_start)
+   SELECT $1,$2,$3,$4,${price},(${price})*$4::int,$6::date FROM school_subscriptions ss JOIN platform_plans p USING(plan_id)
+   WHERE ss.school_id=$1 AND (${price})=$5::numeric AND $3::date>=${today} RETURNING invoice_id`,[id,b.id,b.due,b.months,b.rate,b.billingStart?b.billingStart+'-01':null]);
   check(invoice,'Check the saved rate and due date. Refresh and try again.',409);
   await audit('INTERNAL_INVOICE','invoice',b.id,{},id);
   return invoice;

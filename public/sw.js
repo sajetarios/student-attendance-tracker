@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v650-billing-print";
+const CACHE = "attendigo-v651-billing-documents";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -174,6 +174,7 @@ const SHELL = [
   "/attendigo-help-guide.js?v=18",
   "/attendigo-help-guide.js?v=19",
   "/school-services.js?v=2",
+  "/school-services.js?v=3",
   "/school-services.css?v=1",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=9",
