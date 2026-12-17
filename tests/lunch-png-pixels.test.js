@@ -17,3 +17,15 @@ test('Lunch QR retains every pixel and the full quiet zone at different symbol s
     assert.ok(actual.data.equals(baseline.data));
   }
 });
+
+test('Overlapping presenter rotations each receive their own complete symbol',async()=>{
+  const opts={width:360,margin:2,errorCorrectionLevel:'M'};
+  const urls=Array.from({length:12},(_,i)=>'https://example.invalid/staff-lunch-checkin.html#id='+i+'&token=synthetic-'+i+'&slot=PM_IN');
+  const encoded=await Promise.all(urls.map(url=>sender.toDataURL(url,opts)));
+  assert.equal(new Set(encoded).size,urls.length);
+  for(const [i,url] of urls.entries()){
+    const bytes=Buffer.from(encoded[i].split(',')[1],'base64');
+    const original=await reference.toBuffer(url,opts);
+    assert.ok(PNG.sync.read(bytes).data.equals(PNG.sync.read(original).data));
+  }
+});

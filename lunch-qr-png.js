@@ -13,7 +13,7 @@ function chunk(type, bytes) {
   return part;
 }
 
-async function toDataURL(text, opts) {
+async function encode(text, opts) {
   if (typeof crc32 !== 'function' || opts.width !== 360 || opts.margin !== 2 || opts.color) {
     return QRCode.toDataURL(text, opts);
   }
@@ -48,4 +48,60 @@ async function toDataURL(text, opts) {
     chunk('IDAT',deflateSync(pixels,{level:3})), chunk('IEND',Buffer.alloc(0))]);
   return 'data:image/png;base64,' + png.toString('base64');
 }
-module.exports = {toDataURL};
+const {availableParallelism}=require('node:os');
+const {performance}=require('node:perf_hooks');
+const { Worker, parentPort, workerData, isMainThread } = require('node:worker_threads');
+if(!isMainThread&&workerData==='lunch-qr'){
+  parentPort.on('message',async({text,opts})=>{
+    try{parentPort.postMessage(await encode(text,opts));}
+    catch{parentPort.postMessage(null);}
+  });
+}
+// Keep one background encoder for overlapping QR rotations. No token cache.
+// Only one request can occupy it. Requests never wait in a worker queue.
+let encoder, pending, idle, lastRequest=-Infinity;
+function retireAfterIdle(worker){
+  worker.unref();
+  idle=setTimeout(()=>{if(!pending)release(worker,null);},30000);
+  idle.unref();
+}
+function release(worker,value){
+  if(encoder!==worker)return;
+  const complete=pending;
+  pending=null;
+  if(!value){
+    clearTimeout(idle);
+    encoder=null;
+    void worker.terminate();
+  }else{
+    retireAfterIdle(worker);
+  }
+  complete?.(value);
+}
+async function toDataURL(text,opts){
+  if(!isMainThread || pending || !availableParallelism || availableParallelism()<2)return encode(text,opts);
+  const now=performance.now(),recent=now-lastRequest<2000;
+  lastRequest=now;
+  // A lone presenter does not pay startup or memory costs for a worker.
+  if(!encoder&&!recent)return encode(text,opts);
+  if(!encoder){
+    try{
+      const worker=new Worker(__filename,{workerData:'lunch-qr',env:{},execArgv:[],resourceLimits:{maxOldGenerationSizeMb:24}});
+      encoder=worker;
+      worker.on('message',value=>release(worker,value));
+      worker.on('error',()=>release(worker,null));
+      worker.on('exit',()=>release(worker,null));
+      retireAfterIdle(worker);
+    }catch{}
+    return encode(text,opts);
+  }
+  clearTimeout(idle);
+  const worker=encoder;
+  const result=await new Promise(resolve=>{
+    const timeout=setTimeout(()=>release(worker,null),120);
+    pending=value=>{clearTimeout(timeout);resolve(value);};
+    try{worker.ref();worker.postMessage({text,opts});}catch{release(worker,null);}
+  });
+  return result||encode(text,opts);
+}
+module.exports={toDataURL};
