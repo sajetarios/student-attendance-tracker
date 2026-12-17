@@ -362,7 +362,11 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     if(saved.rowCount)return res.status(409).json({error:'Attendance already recorded for this class.',alreadyRecorded:true,status:saved.rows[0].attendance_status,checkedInAt:saved.rows[0].checked_in_at});
     return res.status(409).json({error:'Ask your teacher to check this attendance entry before trying again.',code:'ATTENDANCE_CONFLICT'});
    }
-   res.status(201).json({ok:true,status:result.status,checkedInAt:result.checkedInAt});
+   // A private POST acknowledgment never needs an entity tag or a freshness check.
+   res.statusCode=201;
+   res.setHeader('Content-Type','application/json; charset=utf-8');
+   res.setHeader('Cache-Control','private, no-store');
+   res.end(JSON.stringify({ok:true,status:result.status,checkedInAt:result.checkedInAt}));
   }catch(e){console.error('QR check-in:',e.message);res.status(500).json({error:'Unable to record attendance. Please retry.'});}
  });
 

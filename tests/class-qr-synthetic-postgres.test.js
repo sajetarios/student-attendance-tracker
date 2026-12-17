@@ -51,8 +51,9 @@ function mountRoutes(database) {
    set(name,value){this.headers[name]=value;return this;},
    status(code){this.statusCode=code;return this;},
    sendStatus(code){this.statusCode=code;return this;},
-   json(body){this.body=body;return this;},
-   end(){return this;}
+   json(body){this.body=JSON.parse(JSON.stringify(body));return this;},
+   setHeader(name,value){this.headers[name]=value;},
+   end(body){if(body)this.body=JSON.parse(body);return this;}
   };
   for(const middleware of group){
    let called=false;
@@ -222,6 +223,10 @@ test('online class QR preserves the original check-in and rolls back when an att
   assert.equal((await scan('ALREADY_ACCEPTED')).statusCode,409);
   const saved=await scan('NEW');
   assert.equal(saved.statusCode,201);
+  assert.equal(saved.headers['Cache-Control'],'private, no-store');
+  assert.deepEqual(Object.keys(saved.body).sort(),['checkedInAt','ok','status']);
+  assert.equal(saved.body.ok,true);
+  assert.ok(Number.isFinite(Date.parse(saved.body.checkedInAt)));
   const replay=await scan('NEW');
   assert.equal(replay.statusCode,409);
   assert.equal(replay.body.alreadyRecorded,true);

@@ -11,7 +11,13 @@ function scanner(query, connect) {
   }};
   registerClassQrRoutes(app, { query, connect }, { authenticateSchoolClient() {}, requireSchoolRoles: () => () => {} });
   return async (schoolId, studentId, sessionId, token = 'a'.repeat(64)) => {
-    const response = { status(code) { this.code = code; return this; }, json(data) { this.data = data; } };
+    const response = {
+      headers: {}, status(code) { this.statusCode = code; return this; },
+      get code() { return this.statusCode; },
+      setHeader(key, value) { this.headers[key] = value; },
+      end(body) { this.data = JSON.parse(body); },
+      json(data) { this.data = data; }
+    };
     await checkin({ auth: { type: 'STUDENT', schoolId, studentId }, body: { sessionId, token } }, response);
     return response;
   };
@@ -86,6 +92,12 @@ test('online QR acknowledgements follow event identity even when database rows a
   assert.equal(connections, 1);
   assert.deepEqual(commands.map(c => c[1]), ['BEGIN', 'SELECT', 'WITH', 'COMMIT', 'release']);
   assert.deepEqual(responses.map(r => [r.code,r.data.checkedInAt]), [[201,'one'],[201,'two']]);
+  for (const response of responses) {
+    assert.equal(response.headers['Content-Type'], 'application/json; charset=utf-8');
+    assert.equal(response.headers['Cache-Control'], 'private, no-store');
+    assert.equal(response.data.ok, true);
+    assert.equal(response.data.status, 'PRESENT');
+  }
 });
 
 test('a partial batch rolls back before retrying individually and respecting finalization', async () => {
@@ -99,4 +111,45 @@ test('ambiguous commit outcomes never trigger a second write or a positive ackno
   const { responses, connections } = await concurrentWrites('disconnected');
   assert.equal(connections, 1);
   assert.deepEqual(responses.map(r => r.code), [503,503]);
+});
+
+test('HTTP confirmation returns only the committed scan, with no cache validator', async t => {
+  const express = require('express');
+  const app = express();
+  app.use(express.json());
+  const schoolId = randomUUID(), sessionId = randomUUID(), secret = randomUUID();
+  const now = Date.now(), checkedInAt = new Date(now);
+  const pool = {
+    query: async () => ({ rows: [{
+      ordinal: 1, school_id: schoolId, session_id: sessionId, period_id: randomUUID(),
+      school_date: '2026-12-17', starts_at: now - 1000, closes_at: now + 60000, eligible: true, secret
+    }] }),
+    connect: async () => ({
+      query: async (sql, params) => sql.startsWith('WITH policy')
+        ? { rows: [{ event_id: params[7], checked_in_at: checkedInAt }] } : {},
+      release() {}
+    })
+  };
+  registerClassQrRoutes(app, pool, {
+    authenticateSchoolClient(req, res, next) {
+      req.auth = { type: 'STUDENT', schoolId, studentId: 'synthetic' };
+      next();
+    },
+    requireSchoolRoles: () => (req, res) => res.sendStatus(403)
+  });
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  t.after(() => server.close());
+  const { sign } = require('../class-qr-routes');
+  const { QR_ROTATION_MS } = require('../class-qr-pin-checkin');
+  const token = sign(secret, sessionId, Math.floor(now / QR_ROTATION_MS));
+  const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/class-qr/check-in', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId, token })
+  });
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(response.headers.get('etag'), null);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.deepEqual(await response.json(), { ok: true, status: 'PRESENT', checkedInAt: checkedInAt.toISOString() });
 });
