@@ -196,7 +196,10 @@ async function main(){
   assert.equal(originalQr.rows[0].revoked_at,null,"Adding a second presenter preserves the first presenter's QR");
   const firstPresenterAgain=permitted;
   assert.equal(firstPresenterAgain.status,201,'First presenter retains a still-valid QR during short rotation overlap');
-  const newPresenter=await post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},teacher2.token);
+  const [newPresenter,limited]=await Promise.all([teacher2,teacher].map(person=>
+   post('/api/staff-attendance/lunch/challenges',{slot:'PM_IN',location:presenterPosition()},person.token)));
+  assert.equal(limited.status,429,'The existing presenter must remain rate limited in a mixed batch');
+  assert.equal(limited.body.token,undefined,'No challenge can leak between presenters');
   assert.equal(newPresenter.status,201,'Second teacher can issue an independent lunch QR');
   const firstStillLive=await pool.query('SELECT revoked_at FROM staff_attendance_challenges WHERE challenge_id=$1',
    [firstPresenterAgain.body.challengeId]);
