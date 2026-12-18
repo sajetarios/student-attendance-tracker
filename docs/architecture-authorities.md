@@ -26,6 +26,8 @@ Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (
 | Interactive help | `help-governance.js`, `help-reviewed-manifest.json`, `help-ai-routes.js`, and the shared `attendigo-help-topics.js` and `attendigo-help-guide.js` |
 | Release and recovery | docs/jhs-release-readiness.md, docs/PRODUCTION-READINESS-AND-RECOVERY.md, scripts/migrate.js, existing CI and Render |
 
+The web process calculates Help guide fingerprints from the shipped source files on first use and reuses that inventory for the lifetime of the process. The current policy, staff role, approval fingerprints and audit records still govern the existing online Help APIs. The SF1 parser loads the legacy BIFF8 reader only for a validated `.xls` input. The existing import routes retain their role and school checks, preview and commit boundaries, and online-only record writes. Verify the reviewed Help inventory, role filtering, approval checks and both SF1 workbook formats alongside a cold process startup.
+
 ## Super Admin overview and plans
 
 The Super Admin overview uses the existing platform-authenticated overview and school directory APIs. Their counts come from schools, active school staff records and the cloud delivery queue. Storage and help settings retain their own authorized endpoints. The overview links to the existing Schools, Onboard school, Plans and System Health views.

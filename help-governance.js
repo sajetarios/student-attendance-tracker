@@ -104,15 +104,8 @@ const DEPENDENCIES={
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
 function readSource(file){try{return fs.readFileSync(path.join(__dirname,file));}catch{return null;}}
 function blobHash(data){return data?crypto.createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex'):null;}
-const sources=new Map([...new Set([...COMMON,...Object.values(DEPENDENCIES).flat()])].map(file=>[file,readSource(file)]));
-const html=String(sources.get('public/portal.html')||'');
-const leave=String(sources.get('public/staff-leave-ui.js')||'');
-const toolkit=String(sources.get('public/classroom-toolkit.js')||'');
 const workspacePages={PRINCIPAL:'principal.html',PARENT:'parent-portal.html',STUDENT:'student-portal.html'};
-const workspaceSources=new Map(['portal.html',...Object.values(workspacePages)].map(file=>[file,String(readSource('public/'+file)||'')]));
-const workspaceEngine=['public/attendigo-help-guide.js','help-ai-routes.js','auth-middleware.js','role-permissions.js']
- .map(file=>[file,blobHash(readSource(file))]);
-function describeWorkspace(topic){
+function describeWorkspace(topic,{workspaceSources,workspaceEngine}){
  const role=topic.roles[0];
  const page=workspaceSources.get(workspacePages[role]||'portal.html');
  const steps=catalog.tourPlan(topic.id,role);
@@ -127,7 +120,7 @@ function describeWorkspace(topic){
  const reviewed=valid&&baseline.workspaceReviews?.[topic.id]===fingerprint;
  return {...topic,fingerprint,valid,reviewed,changed:reviewed?[]:['workspace-contract']};
 }
-function anchorsValid(topic){
+function anchorsValid(topic,{html,leave,toolkit}){
  if(topic.nav&&!html.includes('id="'+topic.nav+'"')&&!leave.includes("id='"+topic.nav+"'"))return false;
  for(const role of topic.roles)for(const step of catalog.tourPlan(topic.id,role)){
   if(!step.selector)continue;
@@ -514,7 +507,7 @@ function workflowAnchor(page,id,contract){
  const dynamic=[...tags(source),...source.split('\n').filter(line=>new RegExp('\\.id\\s*=\\s*[\'"]'+id+'[\'"]').test(line)).map(line=>line.trim())];
  return dynamic.length===1?[file,dynamic[0]]:null;
 }
-function describeWorkflow(topic){
+function describeWorkflow(topic,{workspaceSources,workspaceEngine}){
  const contract=WORKFLOW_CONTRACTS[topic.id]||{files:[],dynamic:{}};
  const files=[...new Set([...workflowCommon,...contract.files])].sort();
  const digests=files.map(file=>{
@@ -534,22 +527,39 @@ function describeWorkflow(topic){
  return {...topic,fingerprint,valid,reviewed,changed:reviewed?[]:['workflow-contract']};
 }
 
-function describeTopic(topic){
- if(topic.workflow)return describeWorkflow(topic);
- if(topic.workspace)return describeWorkspace(topic);
+function describeTopic(topic,context){
+ if(topic.workflow)return describeWorkflow(topic,context);
+ if(topic.workspace)return describeWorkspace(topic,context);
  const deps=DEPENDENCIES[topic.id];
  const files=[...new Set([...COMMON,...(deps||[])])].sort();
  const reviewFiles=baseline.scopedTopics?.[topic.id]?.files||baseline.files;
- const digests=files.map(file=>{const source=sources.get(file);const scoped=scopedSource(topic.id,file,source?.toString('utf8'));return [file,scoped==null?null:blobHash(Buffer.from(scoped,'utf8'))];});
- const valid=Boolean(deps&&digests.every(([,sha])=>sha)&&anchorsValid(topic));
+ const digests=files.map(file=>{const source=context.sources.get(file);const scoped=scopedSource(topic.id,file,source?.toString('utf8'));return [file,scoped==null?null:blobHash(Buffer.from(scoped,'utf8'))];});
+ const valid=Boolean(deps&&digests.every(([,sha])=>sha)&&anchorsValid(topic,context));
  const fingerprint=hash(JSON.stringify([topic,digests]));
  const changed=digests.filter(([file,sha])=>!sha||reviewFiles[file]!==sha).map(([file])=>file);
  return {id:topic.id,title:topic.title,roles:topic.roles,nav:topic.nav,steps:topic.steps,note:topic.note,fingerprint,valid,changed,reviewed:valid&&baseline.topics.includes(topic.id)&&changed.length===0};
 }
-const inventory=catalog.topics.map(describeTopic);
-const knownNav=new Set(inventory.map(t=>t.nav).filter(Boolean));
-const candidateMenus=[...html.matchAll(/<a\b[^>]*\bid="([a-zA-Z0-9_-]+Nav)"[^>]*\bdata-view="([^"]+)"[^>]*>/g)]
- .filter(m=>!knownNav.has(m[1])).map(m=>({id:m[1],view:m[2]}));
+let helpInventory;
+function getHelpInventory(){
+ if(helpInventory)return helpInventory;
+ // Verify shipped guide sources on first use and reuse the result for this release process.
+ const sources=new Map([...new Set([...COMMON,...Object.values(DEPENDENCIES).flat()])].map(file=>[file,readSource(file)]));
+ const html=String(sources.get('public/portal.html')||'');
+ const context={
+  sources,html,
+  leave:String(sources.get('public/staff-leave-ui.js')||''),
+  toolkit:String(sources.get('public/classroom-toolkit.js')||''),
+  workspaceSources:new Map(['portal.html',...Object.values(workspacePages)].map(file=>[file,String(readSource('public/'+file)||'')])),
+  workspaceEngine:['public/attendigo-help-guide.js','help-ai-routes.js','auth-middleware.js','role-permissions.js']
+   .map(file=>[file,blobHash(readSource(file))])
+ };
+ const inventory=catalog.topics.map(topic=>describeTopic(topic,context));
+ const knownNav=new Set(inventory.map(t=>t.nav).filter(Boolean));
+ const candidateMenus=[...html.matchAll(/<a\b[^>]*\bid="([a-zA-Z0-9_-]+Nav)"[^>]*\bdata-view="([^"]+)"[^>]*>/g)]
+  .filter(m=>!knownNav.has(m[1])).map(m=>({id:m[1],view:m[2]}));
+ helpInventory={inventory,candidateMenus};
+ return helpInventory;
+}
 const defaultPolicy=()=>({mode:'hybrid',aiEnabled:true,provider:'cloudflare',model:'',dailyLimit:100,retired:{},approved:{}});
 function statusFor(topic,policy){
  if(policy.retired[topic.id])return 'retired';
@@ -559,6 +569,7 @@ function statusFor(topic,policy){
  return topic.reviewed?'active':'review';
 }
 function snapshot(policy){
+ const {inventory,candidateMenus}=getHelpInventory();
  const topics=inventory.map(t=>({...t,status:statusFor(t,policy)}));
  return {revision:catalog.revision,topics,candidateMenus,archived:baseline.topics.filter(id=>!inventory.some(t=>t.id===id))};
 }
@@ -572,7 +583,7 @@ function validateSettings(body){
 }
 function applyChange(policy,body){
  if(body?.action==='settings'){const settings=validateSettings(body);return settings?{...policy,...settings}:null;}
- const topic=inventory.find(t=>t.id===body?.topicId);
+ const topic=getHelpInventory().inventory.find(t=>t.id===body?.topicId);
  if(!topic||body.fingerprint!==topic.fingerprint)return null;
  const next={...policy,retired:{...policy.retired},approved:{...policy.approved}};
  if(body.action==='retire'){next.retired[topic.id]=true;delete next.approved[topic.id];}
@@ -597,6 +608,7 @@ function createHelpGovernance(pool){
  }
  async function staff(role){
   const {version,policy}=await read();
+  const {inventory}=getHelpInventory();
   return {version,policy,revision:catalog.revision,activeIds:inventory.filter(t=>t.roles.includes(role)&&statusFor(t,policy)==='active').map(t=>t.id)};
  }
  function register(app,{authenticatePlatform,requirePlatformAdmin},providerConfig){
@@ -631,4 +643,4 @@ function createHelpGovernance(pool){
  }
  return {read,reserve,staff,register};
 }
-module.exports={createHelpGovernance,defaultPolicy,statusFor,snapshot,applyChange,inventory,validateSettings};
+module.exports={createHelpGovernance,defaultPolicy,statusFor,snapshot,applyChange,get inventory(){return getHelpInventory().inventory;},validateSettings};

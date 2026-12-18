@@ -1,7 +1,6 @@
 const {normalizeSf1FamilyName}=require('./sf1-family-name');
 'use strict';
 const ExcelJS = require('exceljs');
-const XLSX = require('@stackline/xlsx'); // Supports the native BIFF8 .xls exported by DepEd LIS.
 const MAX_BYTES = 5 * 1024 * 1024;
 const digits = value => String(value ?? '').replace(/\s/g, '');
 const asText = value => {
@@ -182,6 +181,7 @@ function parseSf1Matrix(rows) {
 // DepEd LIS still exports genuine Excel 97-2003 BIFF8 workbooks (.xls).
 // Keep the existing ExcelJS .xlsx path, but read BIFF8 with a maintained parser.
 function parseLegacySf1Xls(data) {
+ const XLSX = require('@stackline/xlsx');
  let workbook;
  try {
   workbook = XLSX.read(data, {type:'buffer',bookVBA:false,cellFormula:false,cellStyles:false,sheetRows:4501});
