@@ -105,6 +105,7 @@ Treat these as release gates, not as a claim that all are implemented or tested.
 - The existing school and platform login endpoints issue sessions only after the enrolled factor is accepted. Migration 125 adds encrypted authenticator state to the existing user records and a version marker to existing sessions. Both account guards and `/api/auth/me` require the active version. Student and Parent permission boundaries remain their existing account types.
 - School Admin, Principal and Department Head use `/api/auth/school/mfa`. Super Admin uses `/api/auth/platform/mfa`. Setup requires the current password and a code from the new authenticator. Replacement requires a recent sign-in with the existing factor or a recovery code. The transaction revokes older sessions and records the enrollment or replacement in the audit log. Recovery codes are one-time and appear only during setup.
 - Setup, replacement and second-factor verification require the server. Existing encrypted queues and record reconciliation stay in the offline subsystem. Regression coverage must exercise ordinary sign-in, cross-role denial, replay, successful recovery, factor replacement and pre-enrollment session revocation.
+- The Principal's inline authenticator uses the existing account security flow. Browser regression coverage opens and closes it with the desktop sidebar and mobile menu, checks focus returns to the visible navigation control, and verifies the current dashboard filter is retained.
 
 ### Pending architecture reconciliation
 

@@ -16,7 +16,9 @@
       menu.hidden = true;
       trigger?.setAttribute('aria-expanded','false');
     }
-    button.closest('details')?.removeAttribute('open');
+    const disclosure = button.closest('details');
+    const summary = disclosure?.querySelector(':scope > summary');
+    if (summary?.getClientRects().length) disclosure.open = false;
     const host = panel = document.createElement('section');
     host.setAttribute('aria-label','Two-step verification');
     host.tabIndex = -1;
@@ -29,7 +31,11 @@
     back.id = 'mfaBack';
     back.className = 'secondary-action';
     back.textContent = 'Close settings';
-    back.onclick = () => { close(); (trigger || button).focus(); };
+    back.onclick = () => {
+      close();
+      const returnFocus = summary && !disclosure.open ? summary : trigger || button;
+      returnFocus.focus();
+    };
     const message = document.createElement('p');
     message.setAttribute('role','status');
     message.textContent = 'Opening two-step verification…';

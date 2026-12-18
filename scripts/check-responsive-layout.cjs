@@ -24,6 +24,30 @@ async function setup(page,name,body,attrs='',classes='portal-page'){
  await page.setContent('<!doctype html><html '+attrs+'><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="'+classes+'"><main class="content-wrap" style="width:100%;max-width:100%;margin:0;box-sizing:border-box;padding:12px">'+body+'</main></body></html>');
  for(const css of styles(name)) await page.addStyleTag({content:css});
 }
+async function checkPrincipalAuthenticator(page,nav,toggle,mobile){
+ const link=nav.getByRole('link',{name:'Two-step sign-in'});
+ const panel=page.getByRole('region',{name:'Two-step verification'});
+ await page.evaluate(template=>{
+  window.fetch=async url=>{
+   if(url==='/account-authenticator.html')return new Response(template);
+   if(url==='/api/auth/me')return Response.json({user:{role:'PRINCIPAL'}});
+   if(url==='/api/auth/school/mfa')return Response.json({available:true,enrolled:false});
+   throw new Error('Unexpected request: '+url);
+  };
+ },read('account-authenticator.html'));
+ await page.addScriptTag({content:read('account-authenticator.js')});
+ await link.click();
+ await panel.getByLabel('Current password',{exact:true}).first().waitFor({state:'visible'});
+ assert.equal(await nav.isVisible(),!mobile,'Two-step sign-in must keep desktop navigation visible');
+ await panel.getByRole('button',{name:'Close settings'}).click();
+ assert.equal(await panel.count(),0,'Close settings must remove the authenticator');
+ assert.equal(await nav.isVisible(),!mobile,'Closing Two-step sign-in must leave the navigation usable');
+ const returnFocus=mobile?toggle:link;
+ assert.ok(await returnFocus.evaluate(el=>el===document.activeElement),'Focus returns to a visible menu control');
+ assert.equal(await page.locator('#departmentFilter').inputValue(),'long');
+ if(mobile)await toggle.press('Enter');
+ await nav.waitFor({state:'visible'});
+}
 async function checkPrincipalHeaderGeometry(engine,engineName){
  const browser=await engine.launch({headless:true});
  try{
@@ -99,6 +123,7 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
      }
      assert.ok(result.navFits,detail);
      assert.ok(!result.overflow,detail);
+     if(theme==='light'&&(width===390||width===1440))await checkPrincipalAuthenticator(page,nav,toggle,width<=860);
     }finally{await page.close();}
    }
   }
