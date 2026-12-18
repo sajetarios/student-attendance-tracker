@@ -27,6 +27,7 @@ async function setup(page,name,body,attrs='',classes='portal-page'){
 async function checkPrincipalAuthenticator(page,nav,toggle,mobile){
  const link=nav.getByRole('link',{name:'Two-step sign-in'});
  const panel=page.getByRole('region',{name:'Two-step verification'});
+ const filters=page.locator('.controls');
  await page.evaluate(template=>{
   window.fetch=async url=>{
    if(url==='/account-authenticator.html')return new Response(template);
@@ -39,11 +40,13 @@ async function checkPrincipalAuthenticator(page,nav,toggle,mobile){
  await link.click();
  await panel.getByLabel('Current password',{exact:true}).first().waitFor({state:'visible'});
  assert.equal(await nav.isVisible(),!mobile,'Two-step sign-in must keep desktop navigation visible');
+ assert.equal(await filters.isVisible(),false,'Two-step sign-in must hide the dashboard');
  await panel.getByRole('button',{name:'Close settings'}).click();
  assert.equal(await panel.count(),0,'Close settings must remove the authenticator');
  assert.equal(await nav.isVisible(),!mobile,'Closing Two-step sign-in must leave the navigation usable');
  const returnFocus=mobile?toggle:link;
  assert.ok(await returnFocus.evaluate(el=>el===document.activeElement),'Focus returns to a visible menu control');
+ assert.ok(await filters.isVisible(),'Closing Two-step sign-in must bring the dashboard back');
  assert.equal(await page.locator('#departmentFilter').inputValue(),'long');
  if(mobile)await toggle.press('Enter');
  await nav.waitFor({state:'visible'});
@@ -65,7 +68,7 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
   assert.ok(helpStart>controlsEnd&&helpPosition>helpStart&&helpPosition<helpEnd,
    'The Help dock belongs inside the Principal Help & Support panel');
   assert.equal((source.match(/data-help-dock/g)||[]).length,1);
-  const markup=source.slice(navStart,navEnd)+'<div class="principal-content">'+source.slice(start,controlsEnd+10)+'</div>';
+  const markup=source.slice(navStart,navEnd)+'<div class="principal-content" id="principalContent">'+source.slice(start,controlsEnd+10)+'</div>';
   for(const theme of ['light','dark']){
    for(const width of [320,390,768,820,1024,1194,1366,1440]){
     const touch=width<=1366;

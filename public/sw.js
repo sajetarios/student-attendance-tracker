@@ -326,6 +326,7 @@ const SHELL = [
   "/principal-dashboard.css?v=25",
   "/principal-dashboard.css?v=26",
   "/principal-dashboard.css?v=27",
+  "/principal-dashboard.css?v=28",
   "/principal-operations.css?v=1",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=14",
