@@ -21,6 +21,7 @@
     if (summary?.getClientRects().length) disclosure.open = false;
     const host = panel = document.createElement('section');
     host.setAttribute('aria-label','Two-step verification');
+    host.dataset.mfaPanel = '';
     host.tabIndex = -1;
     const header = document.querySelector('header.parent-head, header.student-header');
     if (header) header.after(host);
@@ -77,7 +78,7 @@
   }));
   window.addEventListener('pagehide',close);
   document.addEventListener('click', event => {
-    if (panel && event.target.closest('[data-section], [data-page], [data-view], #logoutButton, #studentLogout')) close();
+    if (panel && event.target.closest('[data-section], [data-page], [data-view], #principalOpenHelp, #logoutButton, #studentLogout')) close();
   },true);
 
   function initialize(root) {

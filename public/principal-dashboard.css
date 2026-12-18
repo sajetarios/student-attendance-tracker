@@ -928,6 +928,7 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
  #main {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:16px;width:min(1560px,100%);padding-top:16px}
  #main > :not(.principal-sidebar):not(.principal-content){grid-column:1/-1;min-width:0}
  .principal-content{min-width:0;max-width:100%;display:block}
+ #principalContent:has(> [data-mfa-panel]) > :not([data-mfa-panel]){display:none}
  .principal-sidebar{
   align-self:start;min-width:0;border-radius:16px;color:var(--module-on-nav);
   background:var(--module-nav);
