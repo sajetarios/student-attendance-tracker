@@ -40,6 +40,7 @@ async function checkProduction({
   fetcher = fetch,
   sleep = delay,
   log = console.log,
+  releaseTime = 0,
   attempts = 7,
   retryDelayMs = 30000
 }) {
@@ -58,16 +59,44 @@ async function checkProduction({
       probes.push({ ...probe, httpStatus: response.status, responseHeadersMs: Date.now() - started });
       log(JSON.stringify(probes.at(-1)));
       return response;
-    } catch {
+    } catch (cause) {
       const failure = { ...probe, outcome: 'REQUEST_FAILED', elapsedMs: Date.now() - started };
       probes.push(failure);log(JSON.stringify(failure));
-      throw new Error('Production probe failed: ' + probe.method + ' ' + probe.path);
+      const error = new Error('Production probe failed: ' + probe.method + ' ' + probe.path);
+      error.transient = cause?.name === 'TimeoutError' ||
+        ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'].includes(cause?.cause?.code);
+      throw error;
+    }
+  }
+
+  // Share a retry budget across the run. Never replay authorization requests.
+  let retries = 0;
+  async function getHealth() {
+    for (;;) {
+      let waitMs = 10000 * (2 ** retries);
+      try {
+        const response = await request('/health');
+        if (![429, 502, 503, 504].includes(response.status) || retries >= 3) return response;
+        const hint = response.headers.get('retry-after')?.trim();
+        if (hint) {
+          const ms = /^\d+$/.test(hint) ? Number(hint) * 1000 : Date.parse(hint) - Date.now();
+          if (ms > 120000) return response;
+          if (Number.isFinite(ms)) waitMs = Math.max(waitMs, ms);
+        } else if (response.status === 429) {
+          waitMs = Math.max(60000, waitMs);
+        }
+        await response.body?.cancel();
+      } catch (error) {
+        if (!error.transient || retries >= 3) throw error;
+      }
+      log(JSON.stringify({ kind: 'health_retry', retry: ++retries, waitMs }));
+      await sleep(waitMs);
     }
   }
 
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const started = Date.now();
-    const healthResponse = await request('/health');
+    const healthResponse = await getHealth();
     assert.equal(healthResponse.status, 200, '/health HTTP status');
     const health = await healthResponse.json();
     const healthMs = Date.now() - started;
@@ -110,7 +139,12 @@ async function checkProduction({
       : deployStatus === 'live' ? 'LIVE_ASSET_MISMATCH' : 'RELEASE_CONVERGENCE_UNCONFIRMED';
     log(JSON.stringify({ status, attempt, attempts, commit, expectedCache, observedCache }));
     if (attempt < attempts && deployStatus !== 'live') {
-      await sleep(retryDelayMs);
+      // Render waits for release CI. Space observations only during a fresh release.
+      const age = Date.now() - releaseTime;
+      const remaining = 20 * 60000 - age;
+      const interval = age >= 0 && !deployStatus
+        ? Math.min(180000, Math.ceil(remaining / (attempts - attempt))) : 0;
+      await sleep(Math.max(retryDelayMs, interval));
       continue;
     }
     if (rollout) return { status, commit, expectedCache, observedCache, probes };
@@ -124,6 +158,7 @@ async function main() {
   const result = await checkProduction({
     expectedWorker: await readFile(workerPath),
     commit,
+    releaseTime: Number(process.env.RELEASE_COMMIT_SECONDS || 0) * 1000,
     token: process.env.ATTENDIGO_RENDER_READ_TOKEN
   });
   if (process.env.GITHUB_OUTPUT) {

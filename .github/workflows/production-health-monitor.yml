@@ -8,6 +8,12 @@ on:
       - .github/workflows/production-health-monitor.yml
       - scripts/check-production-health.js
       - tests/production-health-monitor.test.js
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/production-health-monitor.yml
+      - scripts/check-production-health.js
+      - tests/production-health-monitor.test.js
   schedule:
     # Avoid the top-of-hour scheduling surge; this is still one probe job per hour.
     - cron: '17 * * * *'
@@ -18,14 +24,30 @@ permissions:
   issues: write
 
 concurrency:
-  group: production-health-monitor
+  group: production-health-monitor-${{ github.event.pull_request.number || 'live' }}
   cancel-in-progress: false
 
 jobs:
+  monitor-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/production-health-monitor.test.js
+
   production-health-and-boundary-check:
+    if: github.event_name != 'pull_request'
     name: Verify https://attendigo.tech health, DB reachability, SW parity & 401 boundaries
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,6 +66,7 @@ jobs:
           ATTENDIGO_RENDER_READ_TOKEN: ${{ secrets.ATTENDIGO_RENDER_READ_TOKEN }}
         run: |
           release_commit=$(git -C production-release rev-parse HEAD)
+          export RELEASE_COMMIT_SECONDS=$(git -C production-release log -1 --format=%ct)
           node scripts/check-production-health.js production-release/public/sw.js "$release_commit"
 
       - name: Record verified rollout still in progress

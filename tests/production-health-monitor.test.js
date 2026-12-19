@@ -100,3 +100,51 @@ test('a verified rollout can outlast the monitoring window without earning a hea
   assert.deepEqual(fixture.phases, Array(2).fill('DEPLOYMENT_IN_PROGRESS'));
   assert.equal(fixture.sleeps(), 1);
 });
+
+test('cold start and throttling preserve probe evidence and honor Retry-After', async () => {
+  const { check } = monitorFixture({ workers: [expectedWorker] });
+  const original = check.fetcher;
+  const delays = [];
+  check.sleep = async ms => delays.push(ms);
+  let calls = 0;
+  check.fetcher = async uri => {
+    if (++calls === 1) throw new DOMException('late', 'TimeoutError');
+    if (calls === 2) return new Response(null, { status: 429, headers: { 'retry-after': '75' } });
+    if (calls === 3) return new Response(null, { status: 503 });
+    return original(uri);
+  };
+  const result = await checkProduction(check);
+  assert.equal(result.status, 'HEALTHY');
+  assert.deepEqual(delays, [10000, 75000, 40000]);
+  assert.equal(result.probes[0].outcome, 'REQUEST_FAILED');
+  assert.equal(result.probes[1].httpStatus, 429);
+  assert.equal(result.authBoundariesVerified, 5);
+});
+
+test('persistent throttling fails and long Retry-After is never shortened', async () => {
+  for (const hint of [null, '300']) {
+    const fixture = monitorFixture();
+    fixture.check.fetcher = async () => new Response(null, {
+      status: 429, headers: hint ? { 'retry-after': hint } : {}
+    });
+    await assert.rejects(checkProduction(fixture.check), /health HTTP status/);
+    assert.equal(fixture.sleeps(), hint ? 0 : 3);
+  }
+});
+
+test('fresh release without Render metadata waits for CI and still checks exact bytes', async () => {
+  const { check } = monitorFixture({ workers: [expectedWorker + '// old', expectedWorker] });
+  check.token = undefined;
+  check.releaseTime = Date.now() - 600000;
+  check.sleep = async ms => assert.equal(ms, 180000);
+  const result = await checkProduction(check);
+  assert.equal(result.probes.length, 16);
+  assert.equal(result.status, 'HEALTHY');
+});
+
+test('unreachable database fails immediately', async () => {
+  const fixture = monitorFixture();
+  fixture.check.fetcher = async () => Response.json({ ok: true, database: 'unreachable' });
+  await assert.rejects(checkProduction(fixture.check), /database reachable/);
+  assert.equal(fixture.sleeps(), 0);
+});
