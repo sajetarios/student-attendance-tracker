@@ -21,3 +21,5 @@ jobs:
       - run: node --test cloudflare-free/*.test.mjs
       - run: node cloudflare-free/check-api-runtime.cjs
         if: always()
+      - run: node cloudflare-free/check-production-health.cjs
+      - run: node cloudflare-free/auth-runtime.cjs
