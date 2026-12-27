@@ -23,3 +23,13 @@ jobs:
           FILES
           node --test cloudflare-free/enable-supabase-ca.test.mjs
           node cloudflare-free/enable-supabase-ca.mjs
+      - name: Enable pinned Supabase CA for Hyperdrive
+        env:
+          ONE_TIME: ${{ secrets.ATTENDIGO_CA_TEMP_1227 }}
+        run: |
+          set -eu
+          export CLOUDFLARE_ACCOUNT_ID="${ONE_TIME%%:*}"
+          export CLOUDFLARE_API_TOKEN="${ONE_TIME#*:}"
+          unset ONE_TIME
+          echo "::add-mask::$CLOUDFLARE_API_TOKEN"
+          node cloudflare-free/enable-supabase-ca.mjs --apply
