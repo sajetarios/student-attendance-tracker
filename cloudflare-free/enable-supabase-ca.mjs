@@ -15,6 +15,10 @@ export function root(){
     Date.now()>=Date.parse(cert.validTo))throw Error('Invalid or expired CA');
   return cert.toString();
 }
+function pinned(item){
+  const blocks=item.certificates?.match(/-----BEGIN CERTIFICATE-----/g);
+  return item.ca===true&&blocks?.length===1&&new X509Certificate(item.certificates).fingerprint256===pin;
+}
 export async function enable(env,send=fetch){
   const account=env.CLOUDFLARE_ACCOUNT_ID,token=env.CLOUDFLARE_API_TOKEN;
   if(!/^[0-9a-f]{32}$/.test(account||'')||!token)throw Error('Missing account ID or token');
@@ -37,7 +41,7 @@ export async function enable(env,send=fetch){
       if(!item.ca&&item.name!==name)continue;
       if(!/^[a-f0-9-]{32,36}$/i.test(item.id))throw Error('Invalid ID');
       const details=item.certificates?item:(await call('/mtls_certificates/'+item.id)).result;
-      if(details.ca&&new X509Certificate(details.certificates).fingerprint256===pin)match=item;
+      if(pinned(details))match=details;
       else if(item.name===name)throw Error('Certificate name collision');
     }
     if(page>=(list.result_info?.total_pages??1))break;
@@ -45,6 +49,8 @@ export async function enable(env,send=fetch){
   }
   if(!match)match=(await call('/mtls_certificates',{name,ca:true,certificates:pem})).result;
   if(!match.ca||!/^[a-f0-9-]{32,36}$/i.test(match.id))throw Error('Unexpected CA response');
+  const uploaded=match.certificates?match:(await call('/mtls_certificates/'+match.id)).result;
+  if(uploaded.id!==match.id||!pinned(uploaded))throw Error('Uploaded certificate differs from expected root');
   const result=await call('/hyperdrive/mtls/bind',{mtls_certificate_id:match.id,enabled:true});
   return result.result.binding_status;
 }
