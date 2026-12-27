@@ -28,3 +28,18 @@ test('private entry fails closed for missing credentials and never accepts a wri
     assert.match(response.headers.get('cache-control'),/no-store/);
   }
 });
+test('ignore only the verified socket-close event during explicit shutdown',async t=>{
+  const log=t.mock.method(console,'error',()=>{});
+  for(const phase of ['connect','query','shutdown','other']){
+    class Driver {
+      on(_,fn){this.fail=()=>fn(Error(phase==='other'?'unknown':'This socket has been closed.'))}
+      async connect(){if(phase==='connect')this.fail()}
+      async query(){if(phase==='query')this.fail();return {rows:[[1]]}}
+      async end(){if(['shutdown','other'].includes(phase))this.fail()}
+    }
+    const check=checkDatabase({connectionString:'mock'},Driver);
+    if(phase==='shutdown')await check;else await assert.rejects(check,/interrupted/);
+  }
+  assert.deepEqual(log.mock.calls.map(c=>c.arguments[0]),[
+    'Database connection interrupted','Database connection interrupted','Database shutdown interrupted']);
+});
