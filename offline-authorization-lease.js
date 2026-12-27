@@ -56,7 +56,7 @@ function issueOfflineLease({user,sessionId,expiresAt,devicePublicKey,privateKey,
     issuedAt:context.serverTime,expiresAt:context.expiresAt,kid:context.kid
   };
   const payload=Buffer.from(JSON.stringify(claims)).toString('base64url');
-  const signature=sign('sha256',Buffer.from(payload),{key:issuer,dsaEncoding:'ieee-p1363'}).toString('base64url');
+  const signature=sign('sha256',Buffer.from(payload),{key:issuer.export({format:'der',type:'pkcs8'}),format:'der',type:'pkcs8',dsaEncoding:'ieee-p1363'}).toString('base64url');
   return {payload,signature,issuerPublicKey:context.trustedIssuer};
 }
 // Testable verification primitive. Callers must supply a previously trusted issuer,
