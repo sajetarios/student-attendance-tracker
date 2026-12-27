@@ -1,0 +1,33 @@
+name: Attendigo private Worker
+on:
+  push:
+    branches: ['ops/attendigo-private-bind-1228']
+    paths: ['.github/workflows/attendigo-private-bind.yml']
+permissions: {}
+concurrency: attendigo-private-bind-1228
+jobs:
+  private:
+    if: github.repository == 'sajetarios/student-attendance-tracker' && github.actor == 'sajetarios' && github.run_attempt == 1
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Build reviewed health module without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet
+          git fetch --quiet --depth 1 https://github.com/sajetarios/student-attendance-tracker.git 1ef3accaddffb5137bb31d0ba25c8471e123173f
+          git checkout --quiet --detach 1ef3accaddffb5137bb31d0ba25c8471e123173f
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
+          node --test cloudflare-free/production-health.test.mjs
+          cd cloudflare-free
+          node <<'NODE'
+          require('./bundle.cjs').bundle({
+            entryPoints:['production-health.mjs'],minify:true,
+            conditions:['workerd','worker'],external:['cloudflare:sockets']
+          }).then(r=>require('node:fs').writeFileSync('../health.mjs',r.outputFiles[0].text))
+          NODE
+          cd ..
+          sha256sum health.mjs
+          echo '92e76da5b254c388982163209cd44456258d8020e3ec0a9fd7bb2c0138dacd1c  health.mjs' | sha256sum -c -
