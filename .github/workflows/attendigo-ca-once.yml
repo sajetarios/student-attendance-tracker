@@ -1,0 +1,23 @@
+name: Attendigo certificate preflight
+on:
+  push:
+    branches: [cloudflare/free-backend-readiness]
+    paths: [.github/workflows/attendigo-ca-once.yml]
+permissions: {}
+jobs:
+  check:
+    if: github.repository == 'sajetarios/student-attendance-tracker' && github.actor == 'sajetarios'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify reviewed script and certificate without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://raw.githubusercontent.com/sajetarios/student-attendance-tracker/7fc1774365f6eb9a101f2b14be293ec0d14686ee
+          mkdir -p cloudflare-free certs
+          for file in cloudflare-free/enable-supabase-ca.mjs certs/supabase-prod-ca-2021.crt; do
+            curl --fail --silent --show-error --max-time 30 --proto '=https' "$base/$file" -o "$file"
+          done
+          echo 'a323ebf2906f445431c06838b1ab4ca17f969a1b99410e611165c0165061f3b5  cloudflare-free/enable-supabase-ca.mjs' | sha256sum --check
+          node cloudflare-free/enable-supabase-ca.mjs
