@@ -1,19 +1,32 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 const requests = new AsyncLocalStorage();
+// Register application-level metrics hooks once, never retaining a request pool.
+const connectHooks = new Set();
 function current() {
   const state = requests.getStore();
   if (!state?.active) throw new Error('No active Attendigo database request');
+  for(const fn of connectHooks){
+    if(!state.attached.has(fn)){
+      state.pool.on('connect',fn);
+      state.attached.add(fn);
+    }
+  }
   return state.pool;
 }
 // Route modules capture this object at registration. Resolve its client per call.
 export const pool = Object.freeze({
+  on(event, fn) {
+    if(event!=='connect'||typeof fn!=='function') throw Error('Unsupported database hook');
+    connectHooks.add(fn);
+    return this;
+  },
   query(...args) { return current().query(...args); },
   connect(...args) { return current().connect(...args); }
 });
 
 export async function withPool(db, run) {
-  const state = {pool: db, active:true};
+  const state = {pool: db, active:true, attached:new Set()};
   try { return await requests.run(state,run); }
   finally { state.active=false; await db.end(); }
 }

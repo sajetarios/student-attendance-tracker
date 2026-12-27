@@ -138,11 +138,13 @@ function latencyPercentile(counts,p){
  for(let i=0;i<counts.length;i++){seen+=counts[i];if(seen>=Math.ceil(total*p))return LATENCY_BUCKETS[i]??null;}
  return null;
 }
+// Workers do not expose process counters. Report absent values as unknown.
+function optionalMetric(read){try{return read()??null}catch{return null}}
 function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Date.now(),interval=INTERVAL,fetchBackupEvidence=fetch}={}) {
  let stats={requests:0,errors:0,slow:0,authDenied:0,loginFailed:0,forbidden:0,throttled:0,latencySum:0};
  const latencyCounts=Array(LATENCY_BUCKETS.length+1).fill(0);
  let capturedSince=now();
- let cpuSince=process.cpuUsage(), cpuWindowStart=performance.now();
+ let cpuSince=optionalMetric(()=>process.cpuUsage()), cpuWindowStart=performance.now();
  let flight=null,timer=null,lastAttempt=null,lastError=null,failures=0,ciCache=null;
  const reportLimit=new Map();
  const consecutive=new Map();
@@ -174,10 +176,10 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
   lastAttempt=new Date(now()).toISOString();
   const captured={...stats};
   const capturedLatency=latencyCounts.slice(),capturedAt=now();
-  const cpuAt=performance.now(), cpu=process.cpuUsage();
+  const cpuAt=performance.now(), cpu=optionalMetric(()=>process.cpuUsage());
   const cpuWindowMs=cpuAt-cpuWindowStart;
-  const cpuMicros=cpu.user-cpuSince.user+cpu.system-cpuSince.system;
-  const processCpuCores=cpuWindowMs>=1000 ? Math.round(cpuMicros/cpuWindowMs/10)/100 : null;
+  const cpuMicros=cpu&&cpuSince ? cpu.user-cpuSince.user+cpu.system-cpuSince.system : null;
+  const processCpuCores=cpuMicros!==null&&cpuWindowMs>=1000 ? Math.round(cpuMicros/cpuWindowMs/10)/100 : null;
   let db;
   try {
    const backup=await backupEvidence();
@@ -211,7 +213,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    }
    const findings=Object.values(integrity).reduce((a,b)=>a+b,0);
    const readinessFailures=readiness.filter(x=>x.status!=='READY').reduce((a,b)=>a+Number(b.reports),0);
-   const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,loginFailed:captured.loginFailed,forbidden:captured.forbidden,throttled:captured.throttled,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:process.memoryUsage().rss,processCpuCores,poolTotal,poolWaiting,poolLimit,poolBusy,poolUtilizationPercent,windowMs:Math.max(0,capturedAt-capturedSince),apiP50UpperMs:latencyPercentile(capturedLatency,0.50),apiP95UpperMs:latencyPercentile(capturedLatency,0.95),apiP99UpperMs:latencyPercentile(capturedLatency,0.99),apiLatencyOverflow:capturedLatency.at(-1),latencySamples:captured.requests},
+   const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,loginFailed:captured.loginFailed,forbidden:captured.forbidden,throttled:captured.throttled,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:optionalMetric(()=>process.memoryUsage().rss),processCpuCores,poolTotal,poolWaiting,poolLimit,poolBusy,poolUtilizationPercent,windowMs:Math.max(0,capturedAt-capturedSince),apiP50UpperMs:latencyPercentile(capturedLatency,0.50),apiP95UpperMs:latencyPercentile(capturedLatency,0.95),apiP99UpperMs:latencyPercentile(capturedLatency,0.99),apiLatencyOverflow:capturedLatency.at(-1),latencySamples:captured.requests},
     sync:{receipts,cloud,readiness,deviceQueue:'UNOBSERVABLE_WHILE_DISCONNECTED'},integrity,integrityBySchool,scope:'Recent records only; invariant checks are not a full historical DTR/SF2 recomputation.',
     recovery:{mechanism:'Existing offline lifecycle and synchronization retries are preserved. This worker only retries non-destructive diagnostics; CONDITION_CLEARED is not proof that a repair action occurred.',previousDiagnosticFailures:failures}};
    const items=classify({requests:captured.requests,errors:captured.errors,slow:captured.slow,queuedOld:Number(cloud.old_retry),integrity:findings,readinessFailures,poolWaiting});

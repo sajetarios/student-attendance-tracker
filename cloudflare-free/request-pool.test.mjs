@@ -36,3 +36,21 @@ test('missing binding and maintenance fail before client creation',async()=>{
   for(const env of [{},{AUTH_DB:enabled('x').AUTH_DB},{...enabled('x'),MAINTENANCE:'true'},{MAINTENANCE:'false'}])
     await assert.rejects(withAuthDb(env,null,null),/unavailable/);
 });
+test('usage metering attaches exactly once per request database',async()=>{
+  const hook=()=>{};
+  assert.throws(()=>pool.on('end',hook),/Unsupported/);
+  pool.on('connect',hook);
+  class Metered extends Client {
+    on(event,fn){
+      if(event==='error')return;
+      assert.equal(event,'connect');
+      assert.equal(fn,hook);
+      this.hits=(this.hits||0)+1;
+    }
+  }
+  await Promise.all(['first','second'].map(id=>withAuthDb(enabled(id),Metered,async()=>{
+    const db=await pool.connect();
+    assert.equal(await pool.query(),id);
+    assert.equal(db.hits,1);
+  })));
+});
