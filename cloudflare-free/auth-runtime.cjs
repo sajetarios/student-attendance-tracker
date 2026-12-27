@@ -21,8 +21,8 @@ async function run(){
   const password='local synthetic passphrase';
   const stored=await security.hashPassword(password);
   const src=`
-    export {PasswordEngine,LoginBudget} from './auth-entry.mjs';
-    import entry from './auth-entry.mjs';
+    export {PasswordEngine,LoginBudget} from './private-api.mjs';
+    import entry from './private-api.mjs';
     const factors=new Map();
     export default {async fetch(request,env,ctx){
       const scenario=request.headers.get('scenario');
@@ -52,7 +52,7 @@ async function run(){
           return {rows:[],rowCount:0};
         }
       };
-      const response=await entry.fetch(request,scenario==='unbound'?{}:{...env,APP_ORIGIN:'https://local.invalid',MAINTENANCE:'false',AUTH_DB:{connectionString:pool}},ctx);
+      const response=await entry.fetch(request,scenario==='unbound'?{AUTH_ENABLED:'true'}:{...env,AUTH_ENABLED:scenario==='disabled'?'false':'true',APP_ORIGIN:'https://local.invalid',MAINTENANCE:'false',AUTH_DB:{connectionString:pool}},ctx);
       response.headers.set('issued',String(issued));
       if(committed&&changed)response.headers.set('fixture-result',changed);
       return response;
@@ -60,7 +60,7 @@ async function run(){
   const built=await bundle({stdin:{contents:src,resolveDir:__dirname},external:['qrcode','cloudflare:workers'],plugins:[{
     name:'synthetic-postgres',setup(build){
       build.onResolve({filter:/^pg$/},()=>({path:'pg',namespace:'fixture'}));
-      build.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export class Pool { constructor(opts){return opts.connectionString} }'}));
+      build.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export class Client { constructor(){throw Error("No live database")} } export class Pool { constructor(opts){return opts.connectionString} }'}));
     }
   }]});
   const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:'local',modules:true,
@@ -98,7 +98,11 @@ async function run(){
       assert.equal((await send('locked',role)).status,423);
       assert.equal((await send('missing',role)).status,401);
     }
+    assert.equal((await send('disabled')).status,404);
     assert.equal((await send('unbound')).status,503);
+    const health=await mf.dispatchFetch('https://local.invalid/api/health');
+    assert.equal(health.status,503);
+    assert.equal((await health.json()).database,'unavailable');
     assert.equal((await send('ok','school',{},{origin:'https://other.invalid'})).status,403);
     const newPassword='replacement synthetic passphrase';
     const changed=await send('change','school',{currentPassword:password,newPassword},{authorization:'Bearer synthetic'});
