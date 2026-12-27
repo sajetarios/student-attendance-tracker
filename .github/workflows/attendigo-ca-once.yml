@@ -1,0 +1,25 @@
+name: Attendigo certificate check
+on:
+  push:
+    branches: ['ops/attendigo-ca-20261227']
+    paths: ['.github/workflows/attendigo-ca-once.yml']
+permissions:
+  contents: read
+jobs:
+  certificate:
+    if: github.repository == 'sajetarios/student-attendance-tracker' && github.actor == 'sajetarios'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check reviewed files and run offline tests
+        run: |
+          sha256sum -c <<'FILES'
+          a323ebf2906f445431c06838b1ab4ca17f969a1b99410e611165c0165061f3b5  cloudflare-free/enable-supabase-ca.mjs
+          e9983781556e59ce09d14355c093a276220ea78ad79e7c6918562480f957cd76  cloudflare-free/enable-supabase-ca.test.mjs
+          700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7  certs/supabase-prod-ca-2021.crt
+          FILES
+          node --test cloudflare-free/enable-supabase-ca.test.mjs
+          node cloudflare-free/enable-supabase-ca.mjs
