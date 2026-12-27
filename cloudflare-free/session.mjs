@@ -2,6 +2,8 @@
 import auth from '../auth-routes.js';
 const allowed=new Set(['GET /api/auth/me','GET /api/auth/offline-context',
   'POST /api/auth/offline-lease','POST /api/auth/logout']);
+const credentials=new Set(['POST /api/auth/school/login','POST /api/auth/student/login',
+  'POST /api/auth/platform/login','POST /api/auth/school/change-password']);
 const restricted={
   'Cache-Control':'no-store, private','Cloudflare-CDN-Cache-Control':'no-store',
   'Content-Type':'application/json; charset=utf-8','Referrer-Policy':'no-referrer',
@@ -11,20 +13,29 @@ const restricted={
 };
 function error(status,message){return Response.json({error:message},{status,headers:restricted})}
 
-export async function session(request,pool,{origin,maintenance=false}={}){
+export async function session(request,pool,{origin,maintenance=false,credentialServices}={}){
   const url=new URL(request.url), key=request.method+' '+url.pathname;
-  if(!allowed.has(key))return error(404,'Not found');
+  const login=credentials.has(key);
+  if(login&&credentialServices===undefined)return error(404,'Not found');
+  if(login&&!credentialServices)return error(503,'Sign-in unavailable.');
+  if(!login&&!allowed.has(key))return error(404,'Not found');
   if(!origin||url.origin!==origin||url.protocol!=='https:')return error(403,'Invalid origin');
   if(maintenance||!pool)return error(503,'Session service unavailable.');
   const headers=Object.fromEntries(request.headers);
   const req={method:request.method,path:url.pathname,headers,body:{}};
+  if(login){
+    req.ip=headers['cf-connecting-ip'];
+    if(!req.ip||!credentialServices.passwords||!credentialServices.limiter)return error(503,'Sign-in unavailable.');
+    if((headers.origin&&headers.origin!==origin)||(headers['sec-fetch-site']&&headers['sec-fetch-site']!=='same-origin'))
+      return error(403,'Invalid origin');
+  }
   if(req.method==='POST'){
     if(/(?:^|;\s*)__Host-attendigo-(?:staff|student)=/.test(headers.cookie||'')){
       const site=headers['sec-fetch-site'];
       if((site&&site!=='same-origin')||(headers.origin?headers.origin!==origin:site!=='same-origin'))
         return error(403,'Cross-origin session action blocked.');
     }
-    if(url.pathname==='/api/auth/offline-lease'){
+    if(login||url.pathname==='/api/auth/offline-lease'){
       if(!/^application\/json(?:;|$)/i.test(headers['content-type']||''))return error(415,'JSON required.');
       const reader=request.body?.getReader();
       if(!reader)return error(400,'Invalid request.');
@@ -43,12 +54,12 @@ export async function session(request,pool,{origin,maintenance=false}={}){
       }catch{return error(400,'Invalid request.')}
     }
   }
-  let handler;
+  let chain;
   const register=method=>(path,...handlers)=>{
-    if(typeof path==='string'&&method+' '+path===key&&handlers.length===1)handler=handlers[0];
+    if(typeof path==='string'&&method+' '+path===key)chain=handlers;
   };
-  auth.registerAuthRoutes({get:register('GET'),post:register('POST')},pool);
-  if(!handler)return error(503,'Session service unavailable.');
+  auth.registerAuthRoutes({get:register('GET'),post:register('POST')},pool,login?credentialServices:undefined);
+  if(!chain)return error(503,'Session service unavailable.');
   const responseHeaders=new Headers(restricted);
   let status=200;
   const res={
@@ -61,5 +72,7 @@ export async function session(request,pool,{origin,maintenance=false}={}){
     json(data){return this.end(JSON.stringify(data))},
     end(body=null){return new Response(body,{status,headers:responseHeaders})}
   };
-  try{return await handler(req,res)}catch{return error(503,'Session service unavailable.')}
+  let index=0;
+  const next=()=>chain[index++](req,res,next);
+  try{return await next()}catch{return error(503,'Session service unavailable.')}
 }
