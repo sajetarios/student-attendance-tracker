@@ -22,3 +22,12 @@ test('no write after failed certificate lookup',async()=>{
   await assert.rejects(enable(env,async()=>{calls++;return new Response(null,{status:403})}));
   assert.equal(calls,1);
 });
+test('refuse activation if a response adds another certificate',async()=>{
+  let bound=false;
+  await assert.rejects(enable(env,async(url,options)=>{
+    if(options.method==='GET')return Response.json({success:true,result:[]});
+    if(url.endsWith('/bind'))bound=true;
+    return Response.json({success:true,result:{...ca,certificates:root()+root()}});
+  }),/Uploaded certificate differs/);
+  assert.equal(bound,false);
+});
