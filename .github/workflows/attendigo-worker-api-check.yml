@@ -1,0 +1,23 @@
+name: Attendigo API runtime compatibility
+on:
+  push:
+    branches: ['migration/attendigo-worker-api-20261227']
+    paths: ['cloudflare-free/**','.github/workflows/attendigo-worker-api-check.yml']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2 miniflare@5.20261216.0
+      - run: node --test cloudflare-free/*.test.mjs
+      - run: node cloudflare-free/check-api-runtime.cjs
+        if: always()
