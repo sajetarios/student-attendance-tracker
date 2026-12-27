@@ -1,65 +1,25 @@
-name: Attendigo Hyperdrive setup
+name: Attendigo certificate check
 on:
   push:
     branches: ['ops/attendigo-ca-20261227']
     paths: ['.github/workflows/attendigo-ca-once.yml']
-permissions: {}
+permissions:
+  contents: read
 jobs:
-  connect:
-    if: github.repository == 'sajetarios/student-attendance-tracker' && github.actor == 'sajetarios' && github.run_attempt == '1'
+  certificate:
+    if: github.repository == 'sajetarios/student-attendance-tracker' && github.actor == 'sajetarios'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
-      - name: Create and verify the uncached Attendigo origin
-        env:
-          DB: ${{ secrets.SUPABASE_DATABASE_URL }}
-          AUTH: ${{ secrets.ATTENDIGO_HD_TEMP_1227 }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check reviewed files and run offline tests
         run: |
-          node --input-type=module <<'NODE'
-          const name='attendigo-supabase-uncached', ca='7b8b226b-c476-415e-b543-59018fe8996c';
-          function origin(raw){
-            const u=new URL(raw);
-            const database=decodeURIComponent(u.pathname.slice(1)),password=decodeURIComponent(u.password);
-            let user=decodeURIComponent(u.username),host=u.hostname;
-            if(!['postgres:','postgresql:'].includes(u.protocol)||!password||!user||u.hash||!/^[-\w]+$/.test(database))throw Error();
-            if(/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(host)&&['','5432','6543'].includes(u.port)){
-              const m=/^([a-zA-Z0-9_-]+)\.([a-z0-9]{20})$/.exec(user);
-              if(!m)throw Error();
-              user=m[1];host='db.'+m[2]+'.supabase.co';
-            }else if(!/^db\.[a-z0-9]{20}\.supabase\.co$/.test(host)||!['','5432'].includes(u.port))throw Error();
-            return {scheme:'postgres',database,user,host,password,port:5432};
-          }
-          async function setup(env,send){
-            let phase='URL validation';
-            try{
-              const db=origin(env.DB);
-              const [account,token]=env.AUTH.split(':');
-              if(!/^[a-f0-9]{32}$/.test(account)||!token)throw Error();
-              const api=async(path,body)=>{
-                const res=await send('https://api.cloudflare.com/client/v4/accounts/'+account+'/hyperdrive/configs'+path,{
-                  method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(45000),
-                  headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined
-                });
-                const data=await res.json();
-                if(!res.ok||!data.success){
-                  console.log('HTTP',Number(res.status),'Cloudflare code',Number(data.errors?.[0]?.code));
-                  const msg=String(data.errors?.[0]?.message||'').toLowerCase();
-                  for(const reason of ['permission','unauthorized','authenticat','certificate','tls','invalid','origin','connection limit','postgres','hostname','resolve','timeout','password','database','network','refused','forbidden','access denied','ssl','unsupported'])if(msg.includes(reason))console.log('Category',reason);
-                  throw Error();
-                }
-                return data.result;
-              };
-              phase='check existing configurations';
-              const list=await api('');
-              if(!Array.isArray(list)||list.length>1||(list.length&&list[0].name!==name))throw Error();
-              phase='create verified connection';
-              const item=list[0]||await api('',{name,origin:db,caching:{disabled:true},mtls:{ca_certificate_id:ca,sslmode:'verify-full'},origin_connection_limit:5});
-              phase='read back configuration';
-              if(!/^[0-9a-f]{32}$/.test(item.id))throw Error();
-              const saved=await api('/'+item.id);
-              if(saved.name!==name||saved.mtls?.sslmode!=='verify-full'||saved.mtls.ca_certificate_id!==ca||saved.caching?.disabled!==true||saved.origin_connection_limit!==5||['host','user','database','port'].some(k=>saved.origin[k]!==db[k]))throw Error();
-              console.log('Attendigo origin, CA, verify-full, disabled cache and five-connection limit verified.');
-            }catch{console.error('Stopped during '+phase);process.exitCode=1}
-          }
-          await setup(process.env,fetch);
-          NODE
+          sha256sum -c <<'FILES'
+          a323ebf2906f445431c06838b1ab4ca17f969a1b99410e611165c0165061f3b5  cloudflare-free/enable-supabase-ca.mjs
+          e9983781556e59ce09d14355c093a276220ea78ad79e7c6918562480f957cd76  cloudflare-free/enable-supabase-ca.test.mjs
+          700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7  certs/supabase-prod-ca-2021.crt
+          FILES
+          node --test cloudflare-free/enable-supabase-ca.test.mjs
+          node cloudflare-free/enable-supabase-ca.mjs
