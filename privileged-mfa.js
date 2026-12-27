@@ -6,7 +6,7 @@ const {
 const {hashToken, logSecurityError, verifyPassword} = require('./auth-security');
 const {createIpRateLimiter} = require('./request-limiter');
 
-const QRCode = require('qrcode');
+// Load the enrollment dependency only when generating a QR.
 const schoolRoles = new Set(['SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','TEACHER','PARENT','GATE_KEEPER','STUDENT']);
 const base32Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const setupLifetimeMs = 10 * 60_000;
@@ -193,7 +193,7 @@ function registerPrivilegedMfaRoutes(app,pool,guards) {
           const manualKey = base32(secret);
           const label = encodeURIComponent([req.auth.schoolCode, req.auth.username].filter(Boolean).join(' / '));
           const uri = `otpauth://totp/Attendigo:${label}?secret=${manualKey}&issuer=Attendigo&digits=6&period=30`;
-          const qr = await QRCode.toDataURL(uri, {width:256, margin:4});
+          const qr = await require('qrcode').toDataURL(uri, {width:256, margin:4});
           return res.json({pending,manualKey,qr,recoveryCodes:codes});
         }
 
