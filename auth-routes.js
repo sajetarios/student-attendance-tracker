@@ -14,7 +14,10 @@ function bearerToken(req) {
   return match ? match[1].trim() : '';
 }
 
-function registerAuthRoutes(app, pool) {
+function registerAuthRoutes(app, pool, {
+  passwords = {hashPassword, verifyPassword},
+  limiter = createIpRateLimiter
+} = {}) {
   const sessionHours = Math.min(24, Math.max(1, Number(process.env.AUTH_SESSION_HOURS || 12)));
   const studentSessionDays = Math.min(30,Math.max(1,Number(process.env.STUDENT_SESSION_DAYS||7)));
   const studentCookie='__Host-attendigo-student';
@@ -70,14 +73,14 @@ function registerAuthRoutes(app, pool) {
   // Do not trust arbitrary forwarded IP headers.
   const loginWindowMs = 15 * 60 * 1000;
   const message = 'Too many sign-in attempts. Please wait before trying again.';
-  const limitSchoolNetwork = createIpRateLimiter({
+  const limitSchoolNetwork = limiter({
     windowMs: loginWindowMs, maxRequests: 300, countOnlyFailures: true, message
   });
-  const limitPlatformNetwork = createIpRateLimiter({
+  const limitPlatformNetwork = limiter({
     windowMs: loginWindowMs, maxRequests: 60, countOnlyFailures: true, message
   });
   const normalize = value => validString(value, 256) ? value.trim().toLowerCase() : '';
-  const limitAccount = createIpRateLimiter({
+  const limitAccount = limiter({
     windowMs: loginWindowMs, maxRequests: 10, countOnlyFailures: true, message,
     keyForRequest: req => JSON.stringify([
       req.path, req.path === '/api/auth/platform/login' ? '' : normalize(req.body?.schoolCode),
@@ -95,8 +98,8 @@ function registerAuthRoutes(app, pool) {
     ? { cookieAuthenticated: true, tokenType: 'Cookie', expiresAt: session.expiresAt }
     : session;
   // Valid scrypt format hash used to equalize response timing on missing principals.
-  const DUMMY_PASSWORD_HASH = 'scrypt$00112233445566778899aabbccddeeff$' + '00'.repeat(64);
-  const timingEqualize = () => verifyPassword('timing-equalization-probe', DUMMY_PASSWORD_HASH).catch(() => false);
+  const DUMMY_PASSWORD_HASH = ['scrypt',16384,8,1,Buffer.alloc(16).toString('base64url'),Buffer.alloc(64).toString('base64url')].join('$');
+  const timingEqualize = () => passwords.verifyPassword('timing-equalization-probe', DUMMY_PASSWORD_HASH).catch(() => false);
   async function recordAuthAudit({ schoolId = null, actorType = 'SCHOOL', actorUserId = null, action, entityType = 'auth_session', entityId = null, details = {} }) {
     try {
       await pool.query(
@@ -189,7 +192,7 @@ function registerAuthRoutes(app, pool) {
         await recordAuthAudit({ schoolId: school.school_id, actorType: 'SCHOOL', actorUserId: user.user_id, action: 'AUTH_LOGIN_LOCKED', entityId: user.user_id, details: { role: user.role } });
         return accountLockResponse(res, user.locked_until);
       }
-      const correct = await verifyPassword(password, user.password_hash);
+      const correct = await passwords.verifyPassword(password, user.password_hash);
       if (!correct) {
         await recordFailedLogin('school_users', user.user_id);
         await recordAuthAudit({ schoolId: school.school_id, actorType: 'SCHOOL', actorUserId: user.user_id, action: 'AUTH_LOGIN_FAILED', entityId: user.user_id, details: { role: user.role } });
@@ -239,7 +242,7 @@ function registerAuthRoutes(app, pool) {
         }
       });
     } catch (err) {
-      console.error('School login failed:', err.message);
+      logSecurityError('School login failed:', err);
       return res.status(500).json({ error: 'Login service unavailable.' });
     }
   });
@@ -286,7 +289,7 @@ function registerAuthRoutes(app, pool) {
         await recordAuthAudit({ schoolId: school.school_id, actorType: 'SYSTEM', actorUserId: null, action: 'AUTH_STUDENT_LOGIN_LOCKED', entityType: 'student_account', entityId: account.student_account_id });
         return accountLockResponse(res, account.locked_until);
       }
-      const correct = await verifyPassword(password, account.password_hash);
+      const correct = await passwords.verifyPassword(password, account.password_hash);
       if (!correct) {
         await recordFailedLogin('student_accounts', account.student_account_id);
         await recordAuthAudit({ schoolId: school.school_id, actorType: 'SYSTEM', actorUserId: null, action: 'AUTH_STUDENT_LOGIN_FAILED', entityType: 'student_account', entityId: account.student_account_id });
@@ -348,7 +351,7 @@ function registerAuthRoutes(app, pool) {
         }
       });
     } catch (err) {
-      console.error('Student login failed:', err.message);
+      logSecurityError('Student login failed:', err);
       return res.status(500).json({ error: 'Student login service unavailable.' });
     }
   });
@@ -377,7 +380,7 @@ function registerAuthRoutes(app, pool) {
         await recordAuthAudit({ schoolId: null, actorType: 'PLATFORM', actorUserId: user.user_id, action: 'AUTH_PLATFORM_LOGIN_LOCKED', entityId: user.user_id });
         return accountLockResponse(res, user.locked_until);
       }
-      const correct = await verifyPassword(password, user.password_hash);
+      const correct = await passwords.verifyPassword(password, user.password_hash);
       if (!correct) {
         await recordFailedLogin('platform_users', user.user_id);
         await recordAuthAudit({ schoolId: null, actorType: 'PLATFORM', actorUserId: user.user_id, action: 'AUTH_PLATFORM_LOGIN_FAILED', entityId: user.user_id });
@@ -420,7 +423,7 @@ function registerAuthRoutes(app, pool) {
         }
       });
     } catch (err) {
-      console.error('Platform login failed:', err.message);
+      logSecurityError('Platform login failed:', err);
       return res.status(500).json({ error: 'Login service unavailable.' });
     }
   });
@@ -470,16 +473,16 @@ function registerAuthRoutes(app, pool) {
         await client.query('ROLLBACK');
         return res.status(409).json({ error: 'A forced password change is not pending for this account.' });
       }
-      if (!await verifyPassword(currentPassword, account.password_hash)) {
+      if (!await passwords.verifyPassword(currentPassword, account.password_hash)) {
         await client.query('ROLLBACK');
         await recordFailedLogin('school_users', account.user_id);
         return res.status(401).json({ error: 'The temporary password is incorrect.' });
       }
-      if (await verifyPassword(newPassword, account.password_hash)) {
+      if (await passwords.verifyPassword(newPassword, account.password_hash)) {
         await client.query('ROLLBACK');
         return res.status(400).json({ error: 'Choose a new password different from the temporary password.' });
       }
-      const newHash = await hashPassword(newPassword);
+      const newHash = await passwords.hashPassword(newPassword);
       const updatedUser = await client.query(
         `UPDATE school_users SET password_hash=$3, must_change_password=FALSE,
            failed_login_attempts=0, locked_until=NULL, session_version=session_version+1,
@@ -635,7 +638,7 @@ function registerAuthRoutes(app, pool) {
         mustChangePassword: Boolean(row.school_must_change_password)
       },new Date(row.expires_at).toISOString(),row.session_id);
     } catch (err) {
-      console.error('Session lookup failed:', err.message);
+      logSecurityError('Session lookup failed:', err);
       return res.status(500).json({ error: 'Session service unavailable.' });
     }
   }
@@ -669,7 +672,7 @@ function registerAuthRoutes(app, pool) {
       return res.status(204).end();
     }
     let client=await pool.connect().catch(error=>{
-      console.error('Logout connection failed:',error.message);
+      logSecurityError('Logout connection failed:', error);
       return null;
     });
     if(!client)return res.status(503).json({error:'Logout service unavailable. Please retry.'});
@@ -696,7 +699,7 @@ function registerAuthRoutes(app, pool) {
       return res.status(204).end();
     } catch(err) {
       client = await rollbackTransaction(client);
-      console.error('Logout failed:',err.message);
+      logSecurityError('Logout failed:', err);
       return res.status(503).json({error:'Could not sign out. Please retry.'});
     } finally {
       client?.release();
