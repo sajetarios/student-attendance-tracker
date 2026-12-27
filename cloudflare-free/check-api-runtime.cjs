@@ -1,0 +1,71 @@
+'use strict';
+// Local-only Workers runtime check. No route, deployment, credentials or external database.
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
+const {gzipSync}=require('node:zlib');
+const assert=require('node:assert/strict');
+const {Miniflare,convertV4MiniflareOptions}=require('miniflare');
+const {bundle}=require('./bundle.cjs');
+const root=join(__dirname,'..');
+function expressSource(){
+  let src=readFileSync(join(root,'server.js'),'utf8');
+  const end=src.indexOf('async function start() {');
+  assert(end>0);
+  src=src.slice(0,end);
+  function swap(from,to){
+    assert.equal(src.split(from).length,2,'Server changed: review '+from);
+    src=src.replace(from,()=>to);
+  }
+  swap("require('dotenv').config();",'');
+  swap('installProcessFaultGuards(console);','');
+  swap("const { runMigrations } = require('./scripts/migrate');",'');
+  swap("const supabasePrimary = primaryDatabaseMode() === 'supabase';",'');
+  swap('const pool = handleIdleClientErrors(new Pool(primaryPoolOptions(configuredPrimaryPool(), { supabasePrimary })));',
+    "const pool = require('./request-pool.mjs').pool;");
+  swap("const STATIC_CSP_SCRIPT_HASHES = computeStaticCspScriptHashes(path.join(__dirname, 'public'));",
+    "const STATIC_CSP_SCRIPT_HASHES = '';");
+  const start=src.indexOf('app.use(express.static(');
+  const api=src.indexOf("app.use('/api', (_req, res) => res.status(404)");
+  assert(start>0 && api>start);
+  src=src.slice(0,start)+src.slice(api);
+  assert(!src.includes('app.listen('));
+  return src+'\nmodule.exports=app;';
+}
+async function run(){
+  const app=expressSource();
+  console.log('API modules:',(app.match(/(?:^|\.)register\w+\(app,/gm)||[]).length);
+  const entry=[
+    "import {httpServerHandler} from 'cloudflare:node';",
+    "import {createServer} from 'node:http';",
+    "import {withPool} from './request-pool.mjs';",
+    "import app from './express-app.cjs';",
+    "const server=createServer(app);server.listen(8080);",
+    "const dispatch=httpServerHandler({port:8080});",
+    "export default {async fetch(req,env,ctx){",
+    "  const mock={query:async q=>{if((q.text||q).trim()!=='SELECT 1')throw Error('Unexpected SQL');return {rows:[[1]]}},end:async()=>{}};",
+    "  return withPool(mock,()=>dispatch.fetch(req,env,ctx));",
+    "}};"
+  ].join('\n');
+  const built=await bundle({stdin:{contents:entry,resolveDir:__dirname},minify:true,
+    define:{__dirname:JSON.stringify('/bundle'),__filename:JSON.stringify('/bundle/server.js')},
+    external:['cloudflare:node','cloudflare:workers','cloudflare:sockets'],
+    plugins:[{name:'api-entry',setup(b){
+      b.onResolve({filter:/^\.\/express-app\.cjs$/},()=>({path:'express-app.cjs',namespace:'api'}));
+      b.onLoad({filter:/.*/,namespace:'api'},()=>({contents:app,resolveDir:root}));
+      b.onResolve({filter:/^\.\/request-pool\.mjs$/},()=>({path:join(__dirname,'request-pool.mjs')}));
+    }}]});
+  const script=built.outputFiles[0].text;
+  const size=gzipSync(script).length;
+  console.log('Compressed API bytes (without static files):',size);
+  const mf=new Miniflare(convertV4MiniflareOptions({workers:[{name:'local',modules:true,script,
+    compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat'],outboundService:()=>new Response(null,{status:403})}]}));
+  try{
+    const result=await mf.dispatchFetch('https://local.invalid/api/startup-readiness');
+    assert.equal(result.status,200);
+    assert.deepEqual(await result.json(),{service:'attendigo',ready:true});
+    const missing=await mf.dispatchFetch('https://local.invalid/api/nonexistent-compatibility-test');
+    assert.equal(missing.status,404);
+    assert.ok(size<=3*1024*1024,'Requires splitting the Worker before deployment');
+  }finally{await mf.dispose()}
+}
+run().catch(e=>{console.error(String(e.stack||e).split('\n').map(s=>s.slice(0,300)).slice(0,15).join('\n'));process.exitCode=1});
