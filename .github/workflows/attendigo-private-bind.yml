@@ -31,3 +31,52 @@ jobs:
           cd ..
           sha256sum health.mjs
           echo '92e76da5b254c388982163209cd44456258d8020e3ec0a9fd7bb2c0138dacd1c  health.mjs' | sha256sum -c -
+      - name: Create private attendigo-api only and verify binding
+        env:
+          AUTH: ${{ secrets.ATTENDIGO_BIND_1228_ONCE }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {createHash} from 'node:crypto'
+          import {readFileSync} from 'node:fs'
+          const hash=x=>createHash('sha256').update(x).digest('hex')
+          let stage='validate'
+          function check(ok){if(!ok)throw Error()}
+          try{
+            const {account,db,token}=JSON.parse(process.env.AUTH)
+            check(/^[a-zA-Z0-9_-]{30,200}$/.test(token))
+            console.log('::add-mask::'+token)
+            check(hash(account+':'+db)==='14af6338a4e5af8bfac78f1385526cff90812815c5f8e73c78144a71d0e97207')
+            const src=readFileSync('health.mjs')
+            check(hash(src)==='92e76da5b254c388982163209cd44456258d8020e3ec0a9fd7bb2c0138dacd1c')
+            const name='attendigo-api', script='/scripts/'+name
+            async function api(path,method='GET',body){
+              const headers={Authorization:'Bearer '+token}
+              if(typeof body==='string')headers['Content-Type']='application/json'
+              const res=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+'/workers'+path,{method,headers,body,redirect:'error',signal:AbortSignal.timeout(30000)})
+              const json=await res.json()
+              console.log('Cloudflare status',stage,res.status,(json.errors||[]).map(e=>Number(e.code)))
+              check(res.ok&&json.success)
+              return json.result
+            }
+            function privateOnly(s){check(s?.enabled===false&&s.previews_enabled===false)}
+            stage='create'
+            const worker=await api('/workers','POST',JSON.stringify({name,subdomain:{enabled:false,previews_enabled:false}}))
+            stage='check identity'
+            check(worker.name===name&&worker.id&&!worker.references?.domains?.length)
+            stage='check privacy'
+            privateOnly(worker.subdomain)
+            const form=new FormData()
+            const bindings=[{name:'AUTH_DB',type:'hyperdrive',id:db},{name:'MAINTENANCE',type:'plain_text',text:'false'}]
+            const meta={main_module:'health.mjs',compatibility_date:'2026-12-01',compatibility_flags:['nodejs_compat'],bindings}
+            form.set('metadata',new Blob([JSON.stringify(meta)],{type:'application/json'}),'metadata.json')
+            form.set('health.mjs',new Blob([src],{type:'application/javascript+module'}),'health.mjs')
+            stage='upload'
+            await api(script,'PUT',form)
+            stage='verify privacy'
+            privateOnly(await api(script+'/subdomain'))
+            stage='verify bindings'
+            const settings=await api(script+'/settings')
+            check(settings.bindings.length===2&&bindings.every(b=>settings.bindings.some(c=>Object.keys(b).every(k=>c[k]===b[k]))))
+            console.log('PRIVATE verified with expected Hyperdrive binding and no public subdomain or previews')
+          }catch{console.log('Deployment refused',stage);process.exitCode=1}
+          NODE
