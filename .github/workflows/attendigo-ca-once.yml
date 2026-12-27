@@ -43,6 +43,8 @@ jobs:
                 const data=await res.json();
                 if(!res.ok||!data.success){
                   console.log('HTTP',Number(res.status),'Cloudflare code',Number(data.errors?.[0]?.code));
+                  const msg=String(data.errors?.[0]?.message||'').toLowerCase();
+                  for(const reason of ['permission','unauthorized','authenticat','certificate','tls','invalid','origin','connection limit','postgres','hostname','resolve','timeout','password','database','network','refused','forbidden','access denied','ssl','unsupported'])if(msg.includes(reason))console.log('Category',reason);
                   throw Error();
                 }
                 return data.result;
