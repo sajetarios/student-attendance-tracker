@@ -25,10 +25,18 @@ export const pool = Object.freeze({
   connect(...args) { return current().connect(...args); }
 });
 
+export function createPoolState(db) {
+  return { pool: db, active: true, attached: new Set() };
+}
+
+export function runWithPoolState(state, run) {
+  return requests.run(state, run);
+}
+
 export async function withPool(db, run) {
-  const state = {pool: db, active:true, attached:new Set()};
-  try { return await requests.run(state,run); }
-  finally { state.active=false; await db.end(); }
+  const state = createPoolState(db);
+  try { return await requests.run(state, run); }
+  finally { state.active = false; await db.end(); }
 }
 
 // Only for bounded API responses. Consume the response body inside run
