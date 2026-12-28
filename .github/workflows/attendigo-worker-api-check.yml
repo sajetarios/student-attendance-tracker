@@ -24,3 +24,4 @@ jobs:
       - run: node cloudflare-free/check-production-health.cjs
       - run: node cloudflare-free/auth-runtime.cjs
       - run: node cloudflare-free/school-runtime.cjs
+      - run: node cloudflare-free/jobs-runtime.cjs
