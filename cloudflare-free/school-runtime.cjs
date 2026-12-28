@@ -13,7 +13,13 @@ for(const file of ['academic','department','scheduling-config','special-program'
    extra.push([verb.toUpperCase(),path.replace(/:\w+/g,department)]);
 }
 assert.equal(extra.length,41);
+const media=[['GET','sf2/submissions/'+department+'/download']];
+for(const [,verb,path] of require('node:fs').readFileSync(require.resolve('../profile-photo-routes.js'),'utf8')
+ .matchAll(/app\.(get|post)\('\/api\/([^']+)'/g))media.push([verb.toUpperCase(),path.replace(/:\w+/g,department)]);
+assert.equal(media.length,11);
 const sqlFixture=`
+import {createHash} from 'node:crypto';
+import {Buffer} from 'node:buffer';
 export class Pool {
  constructor({connectionString}){this.school=connectionString}
  on(){}
@@ -34,7 +40,19 @@ export class Pool {
    if(sql==='BEGIN'){this.tx=true;return}
    if(sql==='COMMIT'||sql==='ROLLBACK'){if(!this.tx)throw Error('No transaction');this.tx=false;return}
    if(sql.includes('INSERT INTO school_departments')&&this.tx&&args[0]===this.school&&args[1]==='ABC')return one({name:args[2]});
+   if(sql.includes('JOIN platform_users'))return {rows:[],rowCount:0};
    if(args?.[0]!==this.school)throw Error('Wrong tenant');
+   if(sql.includes('FROM sf2_submissions')){
+     if(args[1]!=='${department}'||args[4]!=='staff')throw Error('Invalid submission scope');
+     const fileBytes=Buffer.from('fixture');
+     if(this.school.endsWith(':legacy'))return one({filePath:'/legacy'});
+     return one({fileBytes,fileName:'fixture.xlsx',fileSize:fileBytes.length,
+       fileSha256:this.school.endsWith(':bad')?'bad':createHash('sha256').update(fileBytes).digest('hex')});
+   }
+   if(sql.includes('SELECT image_data,image_mime FROM official_profile_photos')){
+     if(args[1]!=='STAFF'||args[2]!=='staff')throw Error('Wrong photo owner');
+     return one({image_data:Buffer.from([137,80,78,71,13,10,26,10]),image_mime:'image/png'});
+   }
    if(sql.includes('FROM school_settings'))return one({setting_key:'school_start_time',setting_value:{time:this.school}});
    if(sql.includes('studentScansToday'))return one({studentScansToday:2,teacherPunchesToday:1});
    return {rows:[],rowCount:0};
@@ -62,7 +80,7 @@ async function run(){
  const locked=create(real,{MAINTENANCE:'false'});
  try{
    await locked.ready;
-   for(const [method,path] of [...reads.map(p=>['GET',p]),...extra]){
+   for(const [method,path] of [...reads.map(p=>['GET',p]),...extra,...media]){
      const r=await locked.dispatchFetch(origin+'/api/'+path,{method});
      assert.equal(r.status,404,path);
      await r.arrayBuffer();
@@ -103,6 +121,21 @@ async function run(){
        await check(path,200,role);
      }
    }
+   for(const [method,path] of media){
+     await check(path,401,'SCHOOL_ADMIN',{authorization:'',writes:'true'},method);
+     if(method==='POST')await check(path,405,'SCHOOL_ADMIN',{},method);
+   }
+   const download=media[0][1];
+   assert.equal(await check(download,200,'TEACHER'),'fixture');
+   await check(download,503,'TEACHER:legacy');
+   await check(download,503,'TEACHER:bad');
+   await check(download,403,'PARENT');
+   await check('platform/profile-photo',401,'SCHOOL_ADMIN');
+   await check('photos/requests',403,'TEACHER');
+   const photo=await mf.dispatchFetch(origin+'/api/photos/me',{headers:{fixture:'TEACHER',authorization:'Bearer fixture'}});
+   assert.equal(photo.headers.get('content-type'),'image/png');
+   assert.match(photo.headers.get('cache-control'),/no-store/);
+   assert.equal((await photo.arrayBuffer()).byteLength,8);
    const post=async(body,status,headers={})=>{
      const r=await mf.dispatchFetch(origin+'/api/departments',{method:'POST',body,headers:{
        fixture:'SCHOOL_ADMIN',authorization:'Bearer fixture',writes:'true',origin,'content-type':'application/json',...headers}});
@@ -126,7 +159,7 @@ async function run(){
      const school='TEACHER:'+i;
      assert.equal(JSON.parse(await check('settings',200,school)).schoolStartTime,school);
    }));
-   console.log('PASS',reads.length+extra.length,'protected school routes, 24 concurrent tenant fixtures, gzip bytes',bytes);
+   console.log('PASS',reads.length+extra.length+media.length,'protected school routes, 24 concurrent tenant fixtures, gzip bytes',bytes);
  }finally{await mf.dispose()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

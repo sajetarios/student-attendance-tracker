@@ -7,6 +7,7 @@ import departments from '../department-routes.js';
 import schedules from '../scheduling-config-routes.js';
 import programs from '../special-program-routes.js';
 import subjects from '../subject-management-routes.js';
+import photos from '../profile-photo-routes.js';
 import entry from './private-api.mjs';
 export {PasswordEngine,LoginBudget} from './private-api.mjs';
 
@@ -35,11 +36,13 @@ register({get(path,...chain){
 }},pool);
 for(const attach of [years.registerAcademicRoutes,departments.registerDepartmentRoutes,
  schedules.registerSchedulingConfigRoutes,programs.registerSpecialProgramRoutes,
- subjects.registerSubjectManagementRoutes]){
+ subjects.registerSubjectManagementRoutes,photos.registerPhotoRoutes,photos.registerPlatformPhotoRoutes]){
  const guarded={};
  for(const [verb,add] of Object.entries(app)){
    guarded[verb]=(path,...chain)=>{
-     if(chain[0]!==auth.authenticateSchoolClient)throw Error('Missing school authentication');
+     if(path.startsWith('/api/platform/')){
+       if(chain[0]!==auth.authenticatePlatform||chain[1]!==auth.requirePlatformAdmin)throw Error('Missing platform guards');
+     }else if(chain[0]!==auth.authenticateSchoolClient)throw Error('Missing school authentication');
      add(path,...chain);
    };
  }
@@ -58,7 +61,7 @@ function match(url,method){
    }))return {chain:r.chain,params};
  }
 }
-async function parseBody(request){
+async function parseBody(request,limit){
  if(!request.body||request.headers.get('content-length')==='0')return {};
  if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return 415;
  const reader=request.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
@@ -68,7 +71,7 @@ async function parseBody(request){
      const {value,done}=await reader.read();
      if(done)break;
      length+=value.length;
-     if(length>512*1024){await reader.cancel();return 413}
+     if(length>limit){await reader.cancel();return 413}
      text+=decoder.decode(value,{stream:true});
    }
    const data=JSON.parse(text+decoder.decode());
@@ -81,12 +84,26 @@ async function dispatch(request,url,{chain,params},body){
    query[key]=Object.hasOwn(query,key)?[].concat(query[key],value):value;
  }
  const req={query,params,body,headers:Object.fromEntries(request.headers),path:url.pathname,method:request.method};
+ const responseHeaders=new Headers(headers);
  let status=200,result,index=0;
  const res={
    status(n){status=n;return this},
    set(name,value){
      if(name.toLowerCase()!=='cache-control'||!value.includes('no-store'))throw Error('Unexpected header');
      return this;
+   },
+   setHeader(name,value){
+     const key=name.toLowerCase();
+     if(key==='cache-control')return this.set(key,value);
+     if(key==='content-type'&&!['image/png','image/jpeg','image/webp','application/octet-stream',
+       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'].includes(value))throw Error('Unsafe content type');
+     if(!['content-type','content-length','content-disposition','x-content-type-options'].includes(key))throw Error('Unsafe header');
+     responseHeaders.set(key,value);
+   },
+   end(data=null){
+     if(result)throw Error('Duplicate response');
+     result=new Response(request.method==='HEAD'?null:data,{status,headers:responseHeaders});
+     return result;
    },
    json(data){
      if(result)throw Error('Duplicate response');
@@ -113,7 +130,7 @@ export default {
      const site=request.headers.get('sec-fetch-site'),origin=request.headers.get('origin');
      if((site&&site!=='same-origin')||(origin&&origin!==url.origin)||
        (request.headers.has('cookie')&&!origin&&site!=='same-origin'))return reject(403);
-     body=await parseBody(request);
+     body=await parseBody(request,url.pathname.startsWith('/api/photos/')?10*1024*1024:512*1024);
      if(typeof body==='number')return reject(body);
    }
    try{return await withAuthDb(env,Pool,()=>dispatch(request,url,route,body))}

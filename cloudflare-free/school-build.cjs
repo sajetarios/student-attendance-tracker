@@ -31,10 +31,19 @@ function source(){
    assert.ok(end>i&&handler.split('app.').length===2&&!/\b(?:UPDATE|DELETE|INSERT|TRUNCATE)\b/.test(handler),path);
    return handler;
  });
- return ["'use strict';","const {createAuthMiddleware}=require('./auth-middleware');",
+ const sf=readFileSync(join(root,'sf2-routes.js'),'utf8').replace(/\r\n/g,'\n');
+ assert.equal(createHash('sha256').update(sf).digest('hex'),'562c9078e0a5270600b14fafd773d654b4bf974581792d58d6b0e673e45a2b15');
+ // Preserve the original scope, digest and length checks. Files that exist
+ // only on the Render filesystem must not be silently served or redirected.
+ const download=sf.slice(sf.indexOf("  app.get('/api/sf2/submissions/:submissionId/download'"),sf.indexOf('      // Compatibility only for submissions'))
+  + "      return res.status(503).json({error:'Legacy workbook storage is unavailable.'});"+
+    "    }catch{return res.status(500).json({error:'Could not download the submitted SF2 file.'})}});";
+ assert.ok(download.includes('fileSha256')&&download.includes('canReviewSubmissions'));
+ return ["'use strict';","const crypto=require('node:crypto');","const {hasPermission}=require('./role-permissions');",
+   "const {attachmentName}=require('./private-report-files');",sf.split('\n')[50],"const {createAuthMiddleware}=require('./auth-middleware');",
    "module.exports=function register(app,pool){",
    "const {authenticateSchoolClient,requireSchoolRoles,requireSchoolClient,requireSchoolPermission}=createAuthMiddleware(pool);",
-   ...helpers.map(([a,b])=>section(a,b)),...routes,'};'].join('\n');
+   ...helpers.map(([a,b])=>section(a,b)),...routes,download,'};'].join('\n');
 }
 function build(options={}){
  return bundle({entryPoints:[join(__dirname,'school-api.mjs')],minify:true,
