@@ -1,0 +1,46 @@
+name: AttendiGo private release preflight
+on:
+  push:
+    branches: ['migration/attendigo-worker-api-20261227']
+    paths: ['.github/workflows/attendigo-private-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 68852079b3803e02b53974476e37f1453a1dd1c3
+          persist-credentials: false
+      - name: Verify Cloudflare access without exposing settings
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import {discover} from './cloudflare-free/deploy-attendigo.mjs';
+          const info = await discover().catch(()=>null);
+          if (!info) throw Error('Cloudflare account or Hyperdrive verification failed');
+          const names = new Set(info.workerBindings.map(b=>b.name));
+          if (!info.hyperdriveCachingDisabled || !info.workerBindings.some(b=>b.name==='AUTH_DB'&&b.id===info.hyperdriveId)) throw Error('Database binding check failed');
+          if (!['ATTENDIGO_MFA_KEY_BASE64','ATTENDIGO_OFFLINE_SIGNING_KEY','LOGIN_BUDGET','PASSWORD_ENGINE'].every(k=>names.has(k))) throw Error('Existing bindings missing');
+          if (info.zoneStatus!=='active'||!info.activeDeployment.length) throw Error('Zone or deployment unavailable');
+          if (info.workerSubdomain?.enabled!==false || info.workerSubdomain?.previews_enabled!==false || info.workerRoutes.some(r=>r.script==='attendigo-api')) throw Error('Check Worker exposure');
+          console.log('Verified existing private Worker, active zone and database binding');
+          JS
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 68852079b3803e02b53974476e37f1453a1dd1c3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2 miniflare@5.20261216.0
+      - run: node cloudflare-free/attendigo-build.cjs --out /tmp/attendigo.mjs
+      - run: node cloudflare-free/stage-assets.cjs --out /tmp/attendigo-assets
