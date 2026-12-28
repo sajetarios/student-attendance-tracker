@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: github.event.before == '1ad6371a168107c700e2a8a7c91518a5ac9b96c5' && github.run_attempt == 1
+    if: github.event.before == '0629624849f05d135a02c7aaafbe3747ba8fe402' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -44,8 +44,9 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm install --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2 miniflare@5.20261216.0
-      - run: node cloudflare-free/attendigo-build.cjs --out /tmp/attendigo.mjs
-      - run: node cloudflare-free/stage-assets.cjs --out /tmp/attendigo-assets
+      - run: mkdir -p /tmp/attendigo-release
+      - run: node cloudflare-free/attendigo-build.cjs --out /tmp/attendigo-release/attendigo.mjs
+      - run: node cloudflare-free/stage-assets.cjs --out /tmp/attendigo-release/attendigo-assets
 
       - run: npm install --prefix /tmp/cf-cli --ignore-scripts --no-audit --no-fund wrangler@4
       - name: Deploy private bundle with preserved bindings
@@ -68,11 +69,11 @@ jobs:
             durable_objects:{bindings:objects},hyperdrive:[{binding:'AUTH_DB',id:i.hyperdriveId}],
             vars:{MAINTENANCE:'false',AUTH_ENABLED:'false',API_ENABLED:'false',SCHOOL_READS_ENABLED:'false',SCHOOL_WRITES_ENABLED:'false',
               APP_ORIGIN:'https://attendigo.tech',RENDER_FALLBACK_ORIGIN:'https://student-attendance-tracker-jmp4.onrender.com',ATTENDIGO_PRIMARY_DATABASE:'supabase'}};
-          writeFileSync('/tmp/wrangler.json',JSON.stringify(config));
-          const p=spawnSync('/tmp/cf-cli/node_modules/.bin/wrangler',['deploy','--config','/tmp/wrangler.json','--keep-vars','--message','Private AttendiGo unified build 6885207'],{cwd:'/tmp',encoding:'utf8',timeout:180000});
+          writeFileSync('/tmp/attendigo-release/wrangler.json',JSON.stringify(config));
+          const p=spawnSync('/tmp/cf-cli/node_modules/.bin/wrangler',['deploy','--config','/tmp/attendigo-release/wrangler.json','--keep-vars','--message','Private AttendiGo unified build 6885207'],{cwd:'/tmp/attendigo-release',encoding:'utf8',timeout:180000});
           if(p.status!==0){
             const msg=(p.stderr+' '+p.stdout).replaceAll(i.accountId,'ACCOUNT').replaceAll(i.hyperdriveId,'DB');
-            console.log(msg.split('\n').filter(l=>/error|failed|code:|invalid|not found|permission|migration|missing|unsupported|limit|exceeds/i.test(l)).slice(-15).join('\n'));
+            console.log(msg.split('\n').filter(l=>/error|failed|code:|invalid|not found|permission|migration|missing|unsupported|limit|exceeds|EACCES|ENOENT|scandir|denied|expected|requires|cannot|binding|must be/i.test(l)).slice(-15).join('\n'));
             throw Error('Private deployment failed');
           }
           const j=await discover();
