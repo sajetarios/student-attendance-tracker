@@ -138,12 +138,51 @@ async function run() {
   const gzBytes = gzipSync(realScript, { level: 9 }).length;
   assert.ok(gzBytes < 2.5 * 1024 * 1024, `Unified bundle gzip (${gzBytes}) exceeded 2.5 MiB headroom`);
 
-  // 2. Stage static assets and confirm private HTML exclusion.
+  // 2. Stage static assets, confirm private HTML exclusion, and verify real Cloudflare _headers in Miniflare.
   const assetsDir = path.join('/tmp', 'attendigo-test-assets-' + process.pid);
   const staged = stageAssets(assetsDir);
   assert.ok(staged.fileCount >= 250);
   assert.ok(!fs.existsSync(path.join(assetsDir, 'principal.html')));
   assert.ok(!fs.existsSync(path.join(assetsDir, 'admin-sdo-coordination.html')));
+
+  const headersCheck = new Miniflare(convertV4MiniflareOptions({
+    workers: [{
+      name: 'headers-check',
+      modules: true,
+      script: 'export default { fetch(req, env) { return env.ASSETS.fetch(req); } };',
+      compatibilityDate: '2026-12-01',
+      assets: { directory: assetsDir, binding: 'ASSETS', assetConfig: { html_handling: 'none' } }
+    }]
+  }));
+  try {
+    await headersCheck.ready;
+    for (const [p, cc, cdn] of [
+      ['/sw.js', 'no-store, private', 'no-store'],
+      ['/assets/attendigo-favicon.png', 'public, max-age=86400', 'public, max-age=604800'],
+      ['/vendor/html5-qrcode.min.js', 'public, max-age=86400', 'public, max-age=604800'],
+      ['/portal.css', 'public, max-age=0, must-revalidate', 'public, max-age=120, must-revalidate'],
+      ['/schedule-form-layout.css', 'no-store, private', 'no-store'],
+      ['/schedule-workspace-ui.js', 'no-store, private', 'no-store'],
+      ['/portal-login.html', 'no-store, private', 'no-store'],
+      ['/portal.html', 'no-store, private', 'no-store'],
+      ['/staff-lunch-checkin.html', 'no-store, private', 'no-store']
+    ]) {
+      const r = await headersCheck.dispatchFetch(APP_ORIGIN + p);
+      assert.equal(r.status, 200, '_headers asset ' + p);
+      assert.equal(r.headers.get('cache-control'), cc, '_headers CC ' + p);
+      assert.equal(r.headers.get('cloudflare-cdn-cache-control'), cdn, '_headers CDN-CC ' + p);
+      const csp = r.headers.get('content-security-policy') || '';
+      assert.equal((csp.match(/default-src/g) || []).length, 1, '_headers single CSP ' + p);
+      if (p === '/portal-login.html') assert.ok(csp.includes('https://media.attendigo.tech/media/'));
+      const pp = r.headers.get('permissions-policy') || '';
+      assert.equal((pp.match(/camera=/g) || []).length, 1, '_headers single Permissions-Policy ' + p);
+      if (p === '/portal.html' || p === '/staff-lunch-checkin.html') assert.ok(pp.includes('geolocation=(self)'));
+      else assert.ok(pp.includes('geolocation=()'));
+      await r.arrayBuffer();
+    }
+  } finally {
+    await headersCheck.dispose();
+  }
 
   // 3. Verify fail-closed locked configuration with the REAL unmodified bundle.
   const locked = new Miniflare(convertV4MiniflareOptions({

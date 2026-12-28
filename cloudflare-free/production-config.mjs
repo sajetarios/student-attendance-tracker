@@ -65,7 +65,8 @@ export function productionConfig({
     assets: {
       directory: assetsDir,
       binding: 'ASSETS',
-      run_worker_first: [...RUN_WORKER_FIRST_PATHS]
+      run_worker_first: [...RUN_WORKER_FIRST_PATHS],
+      html_handling: 'none'
     },
     routes: publicRoutes
       ? [
