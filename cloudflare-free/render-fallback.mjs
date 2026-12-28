@@ -1,6 +1,7 @@
-// Explicit, fail-closed Render origin fallback for ONLY the 15 native/heavy
-// AttendiGo endpoints (@napi-rs/canvas, tesseract OCR, exceljs, @stackline/xlsx,
-// server-side pdfjs-dist) and optional legacy disk-only read fallbacks.
+// Explicit, fail-closed Render origin fallback for ONLY the 12 native/heavy
+// AttendiGo endpoints (@napi-rs/canvas, tesseract OCR, SF1/student Excel/PDF
+// import parsing, server-side pdfjs-dist) and optional legacy disk-only read fallbacks.
+// SF2 export/submission and SF9 export execute natively on Cloudflare Workers Free.
 // Never retries writes on another host after an uncertain result.
 
 const UUID_SEG = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
@@ -14,14 +15,11 @@ export const RENDER_FALLBACK_RULES = Object.freeze([
   { method: 'POST', pattern: new RegExp(`^/api/platform/locator-template-requests/${UUID_SEG}/publish$`), reason: 'locator-canvas' },
   { method: 'GET', pattern: new RegExp(`^/api/school/locator-templates/${UUID_SEG}/preview$`), reason: 'locator-canvas' },
   { method: 'POST', pattern: /^\/api\/school\/locator-template-request$/, reason: 'locator-canvas' },
-  // Heavy ExcelJS / XLSX / PDFJS binary imports & official DepEd exports (8 endpoints)
+  // Heavy ExcelJS / XLSX / PDFJS binary import parsers (5 endpoints)
   { method: 'POST', pattern: /^\/api\/students\/sf1\/preview$/, reason: 'sf1-binary-parser' },
   { method: 'POST', pattern: /^\/api\/students\/sf1\/commit$/, reason: 'sf1-binary-parser' },
   { method: 'POST', pattern: /^\/api\/students\/import\/preview$/, reason: 'exceljs-import' },
   { method: 'POST', pattern: /^\/api\/students\/import\/commit$/, reason: 'exceljs-import' },
-  { method: 'GET', pattern: /^\/api\/sf2\/export$/, reason: 'sf2-exceljs' },
-  { method: 'POST', pattern: /^\/api\/sf2\/submissions$/, reason: 'sf2-exceljs' },
-  { method: 'GET', pattern: /^\/api\/jhs-ecr\/sf9\/export$/, reason: 'sf9-exceljs' },
   { method: 'POST', pattern: /^\/api\/teacher\/question-maker\/from-pdf$/, reason: 'pdfjs-extract' }
 ]);
 

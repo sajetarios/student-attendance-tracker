@@ -1,8 +1,8 @@
 // Unified production Cloudflare Workers Free entrypoint for AttendiGo.
 // Preserves PasswordEngine and LoginBudget SQLite Durable Objects, uncached
 // Hyperdrive AUTH_DB isolation, exact CSP & cache policies, role-gated HTML,
-// full pure-JS Express API (~427 endpoints), explicit Render fallback for the
-// 15 native/heavy endpoints, and single-owner scheduled maintenance jobs.
+// full pure-JS Express API (~430 endpoints including native SF2/SF9 Excel), explicit
+// Render fallback for the 12 native/heavy endpoints, and single-owner cron jobs.
 import { httpServerHandler } from 'cloudflare:node';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';

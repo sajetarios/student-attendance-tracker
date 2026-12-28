@@ -2,7 +2,7 @@
 // End-to-end workerd (Miniflare) runtime verification of the complete unified
 // AttendiGo Cloudflare Workers Free bundle: static assets, redirects, credential
 // URL guard, role-gated embedded HTML, Durable Object scrypt & rate-limiting,
-// 24 concurrent tenant Express requests, SF2 DB + legacy fallback, 15 Render
+// 24 concurrent tenant Express requests, native SF2/SF9 Excel exports, 12 Render
 // fallback routes, and scheduled maintenance/outbox cron triggers.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -497,12 +497,42 @@ async function run() {
     assert.equal(await sf2Legacy.text(), `render-fallback-ok:/api/sf2/submissions/${UUID}/download`);
     assert.equal(sf2Legacy.headers.get('set-cookie'), null);
 
-    // L. Explicit Render fallback routes proxy cleanly with Origin alignment and stripped Set-Cookie.
+    // K2. SF2 export, SF2 submissions, and SF9 export run natively on Cloudflare Workers (never Render fallback).
     for (const [method, p] of [
       ['GET', '/api/sf2/export'],
-      ['GET', '/api/jhs-ecr/sf9/export'],
+      ['POST', '/api/sf2/submissions'],
+      ['GET', '/api/jhs-ecr/sf9/export']
+    ]) {
+      const unauth = await mf.dispatchFetch(APP_ORIGIN + p, {
+        method,
+        headers: { origin: APP_ORIGIN, 'sec-fetch-site': 'same-origin' },
+        ...(method === 'POST' ? { body: '{}' } : {})
+      });
+      assert.equal(unauth.status, 401, 'Native route must reject unauthenticated ' + p);
+      await unauth.arrayBuffer();
+
+      const authed = await mf.dispatchFetch(APP_ORIGIN + p, {
+        method,
+        headers: {
+          authorization: 'Bearer tok',
+          'x-fixture': 'TEACHER',
+          origin: APP_ORIGIN,
+          'sec-fetch-site': 'same-origin',
+          ...(method === 'POST' ? { 'content-type': 'application/json' } : {})
+        },
+        ...(method === 'POST' ? { body: '{}' } : {})
+      });
+      assert.equal(authed.status, 400, 'Native route must reach Express validation for ' + p);
+      const bodyText = await authed.text();
+      assert.ok(!bodyText.startsWith('render-fallback-ok:'), 'Must not proxy ' + p + ' to Render');
+    }
+
+    // L. Explicit Render fallback routes (12 native/import routes) proxy cleanly with Origin alignment and stripped Set-Cookie.
+    for (const [method, p] of [
       ['GET', `/api/staff-attendance/official-business/${UUID}/locator-slip`],
-      ['POST', '/api/students/sf1/preview']
+      ['GET', `/api/school/locator-templates/${UUID}/preview`],
+      ['POST', '/api/students/sf1/preview'],
+      ['POST', '/api/students/import/preview']
     ]) {
       const r = await mf.dispatchFetch(APP_ORIGIN + p, {
         method,
@@ -540,7 +570,7 @@ async function run() {
     console.log(
       `PASS unified AttendiGo Workers Free runtime: gzip=${(gzBytes / 1024 / 1024).toFixed(2)} MiB (${gzBytes} bytes), ` +
       `staticAssets=${staged.fileCount}, 24 concurrent tenants isolated, DO scrypt + rate-limit verified, ` +
-      `role-gated HTML verified, 15 Render fallbacks + legacy SF2 verified, 7 scheduled tasks verified`
+      `role-gated HTML verified, 12 Render fallbacks + legacy SF2 verified, 7 scheduled tasks verified`
     );
   } finally {
     await mf.dispose();

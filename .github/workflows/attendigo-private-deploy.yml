@@ -1,0 +1,241 @@
+name: AttendiGo deploy native SF2 and SF9 Excel exports
+on:
+  push:
+    branches: ['migration/attendigo-worker-api-20261227']
+    paths: ['.github/workflows/attendigo-private-deploy.yml']
+permissions:
+  contents: read
+jobs:
+  deploy_and_verify:
+    if: github.repository == 'sajetarios/student-attendance-tracker' && github.event.before == '9eda893e144e9ec4f7490b996d4c9d62fbb7d7c8' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2 miniflare@5.20261216.0
+      - run: node --test cloudflare-free/*.test.mjs
+      - run: node cloudflare-free/attendigo-runtime.cjs
+      - run: node cloudflare-free/sf2-sf9-parity.cjs
+      - run: mkdir -p /tmp/attendigo-release/worker
+      - run: node cloudflare-free/attendigo-build.cjs --out /tmp/attendigo-release/worker/attendigo.mjs
+      - run: node cloudflare-free/stage-assets.cjs --out /tmp/attendigo-release/assets
+      - run: npm install --prefix /tmp/cf-cli --ignore-scripts --no-audit --no-fund wrangler@4
+      - name: Deploy native SF2/SF9 Workers Free build with automatic rollback
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          import { setTimeout as wait } from 'node:timers/promises';
+          import { discover } from './cloudflare-free/deploy-attendigo.mjs';
+          import { RUN_WORKER_FIRST_PATHS } from './cloudflare-free/production-config.mjs';
+
+          const token = process.env.CLOUDFLARE_API_TOKEN;
+          const origin = 'https://attendigo.tech';
+          const releaseDir = '/tmp/attendigo-release';
+          const cli = '/tmp/cf-cli/node_modules/.bin/wrangler';
+
+          const cfApi = async (path, method = 'GET', body) => {
+            const res = await fetch('https://api.cloudflare.com/client/v4' + path, {
+              method,
+              headers: {
+                Authorization: 'Bearer ' + token,
+                ...(body ? { 'Content-Type': 'application/json' } : {})
+              },
+              body: body ? JSON.stringify(body) : undefined,
+              redirect: 'error',
+              signal: AbortSignal.timeout(25000)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+              throw new Error(`Cloudflare ${method} ${path} failed (${res.status}): ${(data.errors || []).map(e => e.code).join(',')}`);
+            }
+            return data.result;
+          };
+
+          const before = await discover();
+          const prevVersion = before.activeDeployment?.[0]?.version_id;
+          assert.ok(prevVersion, 'Expected active deployment version before update');
+          assert.equal(before.hyperdriveCachingDisabled, true, 'Hyperdrive caching must remain disabled');
+          assert.equal(before.workerSubdomain?.enabled, false, 'workers.dev must remain off');
+          assert.equal(before.workerSubdomain?.previews_enabled, false, 'previews must remain off');
+          const beforeSecrets = before.workerBindings.filter(b => b.type === 'secret_text').map(b => b.name).sort();
+          assert.ok(beforeSecrets.length >= 5, 'Expected preserved secrets');
+          const beforeRoutes = before.workerRoutes.filter(r => r.script === 'attendigo-api');
+          assert.ok(beforeRoutes.length >= 2, 'Expected active attendigo-api public routes');
+          const objects = before.workerBindings
+            .filter(b => b.type === 'durable_object_namespace')
+            .map(b => ({ name: b.name, class_name: b.class_name }));
+          assert.equal(objects.length, 2, 'Expected PasswordEngine and LoginBudget DOs');
+
+          const config = {
+            name: 'attendigo-api',
+            account_id: before.accountId,
+            main: 'worker/attendigo.mjs',
+            no_bundle: true,
+            compatibility_date: '2026-12-01',
+            compatibility_flags: ['nodejs_compat'],
+            workers_dev: false,
+            preview_urls: false,
+            assets: {
+              directory: './assets',
+              binding: 'ASSETS',
+              run_worker_first: [...RUN_WORKER_FIRST_PATHS],
+              html_handling: 'none'
+            },
+            durable_objects: { bindings: objects },
+            hyperdrive: [{ binding: 'AUTH_DB', id: before.hyperdriveId }],
+            triggers: { crons: ['* * * * *'] },
+            vars: {
+              APP_ORIGIN: 'https://attendigo.tech',
+              WWW_HOSTNAME: 'www.attendigo.tech',
+              PUBLIC_BASE_URL: 'https://attendigo.tech',
+              RENDER_FALLBACK_ORIGIN: 'https://student-attendance-tracker-jmp4.onrender.com',
+              MAINTENANCE: 'false',
+              AUTH_ENABLED: 'true',
+              API_ENABLED: 'true',
+              SCHOOL_READS_ENABLED: 'true',
+              SCHOOL_WRITES_ENABLED: 'true',
+              JOB_OWNER: 'cloudflare',
+              OUTBOX_OWNER: 'cloudflare',
+              ATTENDIGO_PRIMARY_DATABASE: 'supabase',
+              ATTENDIGO_MIGRATION_MODE: 'off',
+              ATTENDIGO_ENABLE_MFA_ENROLLMENT: 'true',
+              ATTENDIGO_REQUIRE_PRIVILEGED_MFA: 'false',
+              ENABLE_CLASS_QR_PIN_CHECKIN: 'true',
+              DATABASE_STORAGE_LIMIT_BYTES: '1073741824',
+              PARENT_PUSH_VAPID_SUBJECT: 'https://attendigo.tech'
+            }
+          };
+          writeFileSync(releaseDir + '/wrangler.json', JSON.stringify(config, null, 2));
+
+          const deploy = spawnSync(
+            cli,
+            ['deploy', '--config', 'wrangler.json', '--keep-vars', '--message', 'Run SF2 and SF9 Excel exports natively on Cloudflare Workers Free'],
+            { cwd: releaseDir, encoding: 'utf8', timeout: 180000 }
+          );
+          if (deploy.status !== 0) {
+            const msg = (deploy.stderr + '\n' + deploy.stdout)
+              .replaceAll(before.accountId, 'ACCOUNT')
+              .replaceAll(before.hyperdriveId, 'HYPERDRIVE');
+            console.error(msg.split('\n').slice(-25).join('\n'));
+            throw new Error('wrangler deploy failed');
+          }
+
+          const rollback = async (reason) => {
+            console.error('Verification failed; rolling back to previous version:', reason);
+            await cfApi(`/accounts/${before.accountId}/workers/scripts/attendigo-api/deployments`, 'POST', {
+              strategy: 'percentage',
+              versions: [{ version_id: prevVersion, percentage: 100 }],
+              annotations: { 'workers/message': 'Automatic rollback after failed post-deploy check' }
+            });
+            console.log('Rolled back attendigo-api to previous version');
+          };
+
+          try {
+            await wait(8000);
+            const after = await discover();
+            const newVersion = after.activeDeployment?.[0]?.version_id;
+            assert.ok(newVersion && newVersion !== prevVersion, 'Expected new active deployment version');
+            assert.equal(after.workerSubdomain?.enabled, false, 'workers.dev unexpectedly enabled');
+            assert.equal(after.workerSubdomain?.previews_enabled, false, 'previews unexpectedly enabled');
+            const afterSecrets = after.workerBindings.filter(b => b.type === 'secret_text').map(b => b.name).sort();
+            assert.deepEqual(afterSecrets, beforeSecrets, 'Secret bindings changed unexpectedly');
+            const plainVars = new Map(after.workerBindings.filter(b => b.type === 'plain_text').map(b => [b.name, b.text]));
+            assert.equal(plainVars.get('JOB_OWNER'), 'cloudflare', 'Expected JOB_OWNER=cloudflare');
+            assert.equal(plainVars.get('OUTBOX_OWNER'), 'cloudflare', 'Expected OUTBOX_OWNER=cloudflare');
+            const afterRoutes = after.workerRoutes.filter(r => r.script === 'attendigo-api');
+            assert.equal(afterRoutes.length, beforeRoutes.length, 'Public Worker routes count changed');
+
+            const schedules = await cfApi(`/accounts/${before.accountId}/workers/scripts/attendigo-api/schedules`);
+            assert.ok(
+              (schedules?.schedules || []).some(s => s.cron === '* * * * *'),
+              'Expected * * * * * cron schedule to be active'
+            );
+            console.log('Verified bindings, secrets, routes, and * * * * * cron trigger');
+
+            const req = (path, init = {}) => fetch(origin + path, { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(15000), ...init });
+
+            const health = await req('/health');
+            assert.equal(health.status, 200);
+            const healthBody = await health.json();
+            assert.equal(healthBody.ok, true);
+            assert.equal(healthBody.database, 'reachable');
+
+            const reach = await req('/api/offline/reachability');
+            assert.equal(reach.status, 200);
+            const reachBody = await reach.json();
+            assert.equal(reachBody.ok, true);
+            assert.equal(reachBody.dbAvailable, true);
+            assert.equal(reachBody.offlineSigningConfigured, true);
+
+            // Verify SF2 export, SF2 submissions, and SF9 export execute natively on Cloudflare (401 JSON, never Render 429/HTML).
+            for (const [method, p] of [
+              ['GET', '/api/sf2/export'],
+              ['POST', '/api/sf2/submissions'],
+              ['GET', '/api/jhs-ecr/sf9/export']
+            ]) {
+              const r = await req(p, {
+                method,
+                headers: method === 'POST' ? { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' } : {},
+                ...(method === 'POST' ? { body: '{}' } : {})
+              });
+              assert.equal(r.status, 401, `Expected native Cloudflare 401 on ${method} ${p}, got ${r.status}`);
+              assert.match(r.headers.get('content-type') || '', /application\/json/i, `Expected JSON response on ${p}`);
+              assert.equal(r.headers.get('x-render-routing'), null, `${p} must not route to Render`);
+              const j = await r.json();
+              assert.ok(typeof j.error === 'string' && j.error.length > 0, `Expected JSON error message on ${p}`);
+              console.log(`Verified native Cloudflare ${method} ${p}: status=401 JSON (zero Render fallback)`);
+            }
+
+            for (const privPath of ['/api/auth/me', '/api/students', '/principal.html', '/admin-sdo-coordination.html']) {
+              const r = await req(privPath);
+              assert.equal(r.status, 401, 'Expected 401 for ' + privPath);
+              assert.match(r.headers.get('cache-control') || '', /no-store/, 'Expected no-store on ' + privPath);
+              await r.arrayBuffer();
+            }
+
+            const headerChecks = [
+              ['/portal-login.html', 'no-store, private', true],
+              ['/sw.js', 'no-store, private', true],
+              ['/assets/attendigo-favicon.png', 'public, max-age=86400', false],
+              ['/vendor/html5-qrcode.min.js', 'public, max-age=86400', false],
+              ['/portal.css', 'public, max-age=0, must-revalidate', false]
+            ];
+            for (const [p, expectedCc, checkBytes] of headerChecks) {
+              const r = await req(p);
+              assert.equal(r.status, 200, 'Expected 200 for ' + p);
+              assert.equal(r.headers.get('cache-control'), expectedCc, `Cache-Control mismatch on ${p}`);
+              const csp = r.headers.get('content-security-policy') || '';
+              assert.equal((csp.match(/default-src/g) || []).length, 1, 'Duplicate CSP on ' + p);
+              if (checkBytes) {
+                const liveBytes = Buffer.from(await r.arrayBuffer());
+                assert.ok(liveBytes.equals(readFileSync(releaseDir + '/assets' + p)), 'Byte mismatch on ' + p);
+              } else {
+                await r.arrayBuffer();
+              }
+            }
+
+            const www = await fetch('https://www.attendigo.tech/portal-login.html', { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+            assert.ok([301, 302, 307, 308].includes(www.status), 'Expected www redirect');
+            assert.equal(www.headers.get('location'), origin + '/portal-login.html');
+
+            const leak = await req('/portal-login.html?password=test');
+            assert.equal(leak.status, 303);
+            assert.equal(leak.headers.get('location'), '/portal-login.html');
+
+            console.log('ALL LIVE POST-DEPLOY CHECKS PASSED (native SF2 & SF9 Excel exports live on Cloudflare)');
+          } catch (err) {
+            await rollback(err.message);
+            throw err;
+          }
+          JS

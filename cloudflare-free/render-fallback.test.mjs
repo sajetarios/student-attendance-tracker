@@ -7,8 +7,8 @@ const UUID = '12345678-1234-4123-a123-123456789012';
 const APP_ORIGIN = 'https://attendigo.tech';
 const RENDER_ORIGIN = 'https://student-attendance-tracker-jmp4.onrender.com';
 
-test('allowlist matches exactly the 15 native/heavy endpoints and leaves pure-JS routes on Workers', () => {
-  assert.equal(RENDER_FALLBACK_RULES.length, 15);
+test('allowlist matches exactly the 12 native/heavy endpoints and leaves pure-JS + SF2/SF9 routes on Workers', () => {
+  assert.equal(RENDER_FALLBACK_RULES.length, 12);
   const fallbackCases = [
     ['GET', `/api/staff-attendance/official-business/${UUID}/locator-slip`],
     ['HEAD', `/api/staff-attendance/official-business/${UUID}/locator-slip`],
@@ -22,9 +22,6 @@ test('allowlist matches exactly the 15 native/heavy endpoints and leaves pure-JS
     ['POST', '/api/students/sf1/commit'],
     ['POST', '/api/students/import/preview'],
     ['POST', '/api/students/import/commit'],
-    ['GET', '/api/sf2/export'],
-    ['POST', '/api/sf2/submissions'],
-    ['GET', '/api/jhs-ecr/sf9/export'],
     ['POST', '/api/teacher/question-maker/from-pdf']
   ];
   for (const [method, path] of fallbackCases) {
@@ -37,9 +34,12 @@ test('allowlist matches exactly the 15 native/heavy endpoints and leaves pure-JS
     ['POST', '/api/sync/events'],
     ['POST', '/api/auth/school/login'],
     ['GET', '/api/sf2/preview'],
+    ['GET', '/api/sf2/export'],
+    ['POST', '/api/sf2/submissions'],
     ['GET', `/api/sf2/submissions/${UUID}/download`],
     ['POST', '/api/jhs-ecr/record'],
     ['POST', '/api/jhs-ecr/sf9/share'],
+    ['GET', '/api/jhs-ecr/sf9/export'],
     ['GET', '/api/staff-attendance/official-business'],
     ['POST', '/api/staff-attendance/official-business'],
     ['POST', '/api/teacher/quickplay/quiz/visual-from-pdf'],

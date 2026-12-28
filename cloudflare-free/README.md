@@ -16,13 +16,14 @@ node cloudflare-free/auth-runtime.cjs
 node cloudflare-free/school-runtime.cjs
 node cloudflare-free/jobs-runtime.cjs
 node cloudflare-free/attendigo-runtime.cjs
+node cloudflare-free/sf2-sf9-parity.cjs
 node cloudflare-free/attendigo-build.cjs --out /tmp/attendigo-worker.mjs
 node cloudflare-free/stage-assets.cjs --out /tmp/attendigo-assets
 node cloudflare-free/school-build.cjs > /tmp/attendigo-school.mjs
 node cloudflare-free/jobs-build.cjs > /tmp/attendigo-jobs.mjs
 ```
 
-The unified Workers Free build (`attendigo-build.cjs` + `attendigo-worker.mjs`, ~0.86 MiB gzipped) serves static frontend assets via Cloudflare Workers Static Assets (`stage-assets.cjs` + `_headers`), embeds private role-gated HTML (`/principal.html`, `/admin-sdo-coordination.html`), routes all password hashing/verification through `PasswordEngine` and distributed rate limits through `LoginBudget` SQLite Durable Objects, handles all ~427 pure-JS API endpoints over per-request uncached Hyperdrive pools, runs single-owner scheduled maintenance jobs (`attendigo-jobs.mjs`), and proxies only the 15 explicit native/heavy endpoints (`@napi-rs/canvas`, `tesseract` OCR, `exceljs`, `@stackline/xlsx`, server-side `pdfjs-dist`) plus read-only legacy disk SF2 files to `RENDER_FALLBACK_ORIGIN` (`render-fallback.mjs`).
+The unified Workers Free build (`attendigo-build.cjs` + `attendigo-worker.mjs`, ~1.01 MiB gzipped) serves static frontend assets via Cloudflare Workers Static Assets (`stage-assets.cjs` + `_headers`), embeds private role-gated HTML (`/principal.html`, `/admin-sdo-coordination.html`), routes all password hashing/verification through `PasswordEngine` and distributed rate limits through `LoginBudget` SQLite Durable Objects, handles all ~430 pure-JS API endpoints over per-request uncached Hyperdrive pools—including native pre-compiled SF2 and SF9 `.xlsx` generation (`worker-sf2-master.mjs`, `worker-sf9-workbook.mjs`, `fast-zip.mjs`)—runs single-owner scheduled maintenance jobs (`attendigo-jobs.mjs`), and proxies only the 12 explicit native/heavy endpoints (`@napi-rs/canvas`, `tesseract` OCR, `@stackline/xlsx` binary import parsers, server-side `pdfjs-dist`) plus read-only legacy disk SF2 files to `RENDER_FALLBACK_ORIGIN` (`render-fallback.mjs`).
 
 The earlier incremental school build (`school-build.cjs`) compiles the reviewed GET handlers directly from server.js. A source digest check stops the build if their enclosing file changes. Review the helper ranges, permissions, response types and SQL before updating that digest. The adapter also registers the original academic, department, schedule, special program, subject and photo handlers. Route tests cover 73 method and path combinations, including the database-backed SF2 download. They use simulated PostgreSQL responses. The wider Express diagnostic substitutes native dependencies and must never be deployed.
 

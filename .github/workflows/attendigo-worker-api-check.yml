@@ -26,4 +26,5 @@ jobs:
       - run: node cloudflare-free/school-runtime.cjs
       - run: node cloudflare-free/jobs-runtime.cjs
       - run: node cloudflare-free/attendigo-runtime.cjs
+      - run: node cloudflare-free/sf2-sf9-parity.cjs
       - run: node cloudflare-free/stage-assets.cjs --out /tmp/attendigo-assets

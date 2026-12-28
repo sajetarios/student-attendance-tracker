@@ -7,13 +7,264 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
-const { gzipSync } = require('node:zlib');
+const { gzipSync, deflateRawSync } = require('node:zlib');
 const { bundle } = require('./bundle.cjs');
 
 const root = path.join(__dirname, '..');
 
 function sha256(text) {
   return crypto.createHash('sha256').update(text).digest('hex');
+}
+
+const CRC_TABLE = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i;
+  for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+  CRC_TABLE[i] = c >>> 0;
+}
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function compressZipEntry(name, buf) {
+  const raw = Buffer.isBuffer(buf) ? buf : Buffer.from(buf, 'utf8');
+  const compressed = deflateRawSync(raw, { level: 6 });
+  return {
+    name,
+    compressedB64: compressed.toString('base64'),
+    crc: crc32(raw),
+    uncompressedSize: raw.length
+  };
+}
+
+async function buildSf2TemplateSource() {
+  const ExcelJS = require('exceljs');
+  const JSZip = require(require.resolve('jszip', { paths: [require.resolve('exceljs')] }));
+  const zip = await JSZip.loadAsync(fs.readFileSync(path.join(root, 'templates', 'Attendigo_SF2_Master.xlsx')));
+
+  const staticEntries = [];
+  for (const [name, file] of Object.entries(zip.files)) {
+    if (file.dir) continue;
+    if (name === 'xl/worksheets/sheet1.xml' || name === 'xl/styles.xml' || name === 'xl/workbook.xml') continue;
+    staticEntries.push(compressZipEntry(name, await file.async('nodebuffer')));
+  }
+
+  const wbXml = await zip.file('xl/workbook.xml').async('string');
+  const workbookOfficial = compressZipEntry('xl/workbook.xml', wbXml);
+  const workbookPersonal = compressZipEntry('xl/workbook.xml', wbXml.replaceAll('School Form 2 (SF2)', 'SF2 Subject Copy'));
+
+  // Pre-parse xl/styles.xml into static surrounding chunks + 518 original <xf> strings.
+  const stylesXml = await zip.file('xl/styles.xml').async('string');
+  const fillBlock = stylesXml.match(/<fills count="(\d+)">([\s\S]*?)<\/fills>/);
+  const xfBlock = stylesXml.match(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/);
+  assert.ok(fillBlock && xfBlock, 'Unexpected SF2 master styles');
+  const fillIdx = stylesXml.indexOf(fillBlock[0]);
+  const xfIdx = stylesXml.indexOf(xfBlock[0]);
+  assert.ok(fillIdx >= 0 && xfIdx > fillIdx, 'Unexpected SF2 master styles ordering');
+  const originals = [...xfBlock[2].matchAll(/<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g)].map(m => m[0]);
+  assert.equal(originals.length, Number(xfBlock[1]), 'Invalid SF2 master style count');
+  const stylesBaseComp = compressZipEntry('xl/styles.xml', stylesXml);
+  const styles = {
+    prefix: stylesXml.slice(0, fillIdx),
+    fillCount: Number(fillBlock[1]),
+    fillsInner: fillBlock[2],
+    mid: stylesXml.slice(fillIdx + fillBlock[0].length, xfIdx),
+    xfsInner: xfBlock[2],
+    originals,
+    suffix: stylesXml.slice(xfIdx + xfBlock[0].length),
+    compressedB64: stylesBaseComp.compressedB64,
+    crc: stylesBaseComp.crc,
+    uncompressedSize: stylesBaseComp.uncompressedSize
+  };
+
+  // Pre-apply static <col> hiding (41..72) & <dimension>, then tokenize <sheetData> rows & cells.
+  let sheetXml = await zip.file('xl/worksheets/sheet1.xml').async('string');
+  assert.ok(/<mergeCells count="257">/.test(sheetXml), 'Unexpected SF2 master geometry');
+  sheetXml = sheetXml.replace(/<col\b([^>]*?)\/>/g, (whole, attrs) => {
+    const min = Number(attrs.match(/\bmin="(\d+)"/)?.[1]);
+    const max = Number(attrs.match(/\bmax="(\d+)"/)?.[1]);
+    if (min < 41 || min > 72) return whole;
+    const hidden = attrs.replace(/\s+hidden="[^"]*"/g, '').replace(/\bmax="\d+"/, 'max="' + Math.min(max, 72) + '"') + ' hidden="1"';
+    const remainder = max > 72 ? '<col' + attrs.replace(/\bmin="\d+"/, 'min="73"') + '/>' : '';
+    return '<col' + hidden + '/>' + remainder;
+  });
+  const covered = new Set();
+  for (const m of sheetXml.matchAll(/<col\b([^>]*?)\/>/g)) {
+    const a = m[1];
+    const min = Number(a.match(/\bmin="(\d+)"/)?.[1]);
+    const max = Number(a.match(/\bmax="(\d+)"/)?.[1]);
+    if (/\bhidden="1"/.test(a)) {
+      for (let n = Math.max(min, 41); n <= Math.min(max, 72); n++) covered.add(n);
+    }
+  }
+  assert.equal(covered.size, 32, 'SF2 nonprinted helper columns are not fully hidden');
+  sheetXml = sheetXml.replace(/<dimension ref="[^"]*"\/>/, '<dimension ref="A1:BT146"/>');
+
+  const sdOpen = '<sheetData>';
+  const sdStart = sheetXml.indexOf(sdOpen);
+  const sdEnd = sheetXml.indexOf('</sheetData>', sdStart);
+  assert.ok(sdStart > 0 && sdEnd > sdStart, 'Missing SF2 <sheetData>');
+  const sheetData = sheetXml.slice(sdStart + sdOpen.length, sdEnd);
+  const slotsSet = new Set([
+    ...Array.from({ length: 50 }, (_, i) => 13 + i),
+    ...Array.from({ length: 50 }, (_, i) => 64 + i)
+  ]);
+
+  const rows = [];
+  let rowPos = 0;
+  const rowRe = /<row\b([^>]*\br="(\d+)"[^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g;
+  let rm;
+  while ((rm = rowRe.exec(sheetData))) {
+    assert.equal(rm.index, rowPos, 'Unexpected non-row content inside SF2 <sheetData>');
+    rowPos = rm.index + rm[0].length;
+    if (rm[3] === undefined) {
+      rows.push(rm[0]);
+      continue;
+    }
+    const rowNum = Number(rm[2]);
+    const baseAttrs = slotsSet.has(rowNum) ? rm[1].replace(/\s+hidden="[^"]*"/g, '') : rm[1];
+    const spanAttrs = baseAttrs.replace(/\bspans="[^"]*"/, 'spans="1:72"');
+    const body = rm[3];
+    const cells = [];
+    let cellPos = 0;
+    const cellRe = /<c\b([^>]*\br="([A-Z]+\d+)"[^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    let cm;
+    while ((cm = cellRe.exec(body))) {
+      assert.equal(cm.index, cellPos, 'Unexpected non-cell content inside SF2 <row ' + rowNum + '>');
+      cellPos = cm.index + cm[0].length;
+      const whole = cm[0];
+      const attrs = cm[1];
+      const addr = cm[2];
+      const sMatch = attrs.match(/\bs="(\d+)"/);
+      assert.ok(sMatch, 'Missing style index on SF2 cell ' + addr);
+      const sid = Number(sMatch[1]);
+      assert.equal(
+        attrs.replace(/\s+t="[^"]*"/g, ''),
+        ' r="' + addr + '" s="' + sid + '"',
+        'Unexpected attribute layout on SF2 cell ' + addr
+      );
+      const orig = whole === '<c r="' + addr + '" s="' + sid + '"/>'
+        ? 0
+        : whole === '<c r="' + addr + '" s="' + sid + '"></c>'
+          ? 1
+          : whole;
+      cells.push([addr, sid, orig]);
+    }
+    assert.equal(cellPos, body.length, 'Trailing content in SF2 <row ' + rowNum + '>');
+    rows.push([rowNum, baseAttrs, spanAttrs, cells]);
+  }
+  assert.equal(rowPos, sheetData.length, 'Trailing content in SF2 <sheetData>');
+
+  // Pre-extract the 32 static guideline strings from the official DepEd SF2 template.
+  const refWb = new ExcelJS.Workbook();
+  await refWb.xlsx.readFile(path.join(root, 'templates', 'School Form 2 (SF2) Daily Attendance Report of Learners.xlsx'));
+  const ws = refWb.worksheets[0];
+  const referenceCells = {};
+  const addrs = ['A65', 'A66', 'A67', 'A75', 'A77', 'A79', 'B80'];
+  for (let r = 122; r <= 146; r++) addrs.push('Q' + (r - 53));
+  for (const addr of addrs) {
+    const val = ws.getCell(addr).value;
+    if (val != null) referenceCells[addr] = val;
+  }
+
+  return 'export default ' + JSON.stringify({
+    staticEntries,
+    workbookOfficial,
+    workbookPersonal,
+    styles,
+    sheet: {
+      prefix: sheetXml.slice(0, sdStart + sdOpen.length),
+      rows,
+      suffix: sheetXml.slice(sdEnd)
+    },
+    referenceCells
+  }) + ';\n';
+}
+
+async function buildSf9TemplateSource() {
+  const JSZip = require(require.resolve('jszip', { paths: [require.resolve('exceljs')] }));
+  const zip = await JSZip.loadAsync(fs.readFileSync(path.join(root, 'templates', 'SF9-G4-10.xlsx')));
+  const entries = [];
+  for (const [name, file] of Object.entries(zip.files)) {
+    if (file.dir) continue;
+    if (name === 'xl/worksheets/sheet1.xml' || name === 'xl/styles.xml') continue;
+    if (name === 'xl/workbook.xml') {
+      let wbXml = await file.async('string');
+      if (/<bookViews>[\s\S]*?<\/bookViews>/.test(wbXml)) {
+        wbXml = wbXml.replace(
+          /<bookViews>[\s\S]*?<\/bookViews>/,
+          '<bookViews><workbookView activeTab="0" firstSheet="0" visibility="visible"/></bookViews>'
+        );
+      }
+      entries.push(compressZipEntry(name, wbXml));
+    } else {
+      entries.push(compressZipEntry(name, await file.async('nodebuffer')));
+    }
+  }
+
+  let sheetXml = await zip.file('xl/worksheets/sheet1.xml').async('string');
+  sheetXml = sheetXml
+    .replace(/<row\b[^>]*\br="(\d+)"[^>]*>[\s\S]*?<\/row>/g, (m, r) => (Number(r) > 52 ? '' : m))
+    .replace(/<dimension ref="[^"]*"\/>/, '<dimension ref="A1:AF52"/>')
+    .replace(/(<pageSetUpPr[^>]*\/>)(<outlinePr[^>]*\/>)/, '$2$1');
+
+  const colLetter = n => {
+    let s = '';
+    for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+    return s;
+  };
+  const extractRowStyles = rowNum => {
+    const map = {};
+    for (let c = 2; c <= 11; c++) {
+      const addr = colLetter(c) + rowNum;
+      const m = sheetXml.match(new RegExp(`<c\\b[^>]*\\br="${addr}"[^>]*\\bs="(\\d+)"`));
+      if (m) map[c] = Number(m[1]);
+    }
+    return map;
+  };
+
+  const stylesXml = await zip.file('xl/styles.xml').async('string');
+  const xfBlock = stylesXml.match(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/);
+  assert.ok(xfBlock, 'Unexpected SF9 template styles');
+  const xfIdx = stylesXml.indexOf(xfBlock[0]);
+  const originals = [...xfBlock[2].matchAll(/<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g)].map(m => m[0]);
+  const stylesBaseComp = compressZipEntry('xl/styles.xml', stylesXml);
+  const styles = {
+    prefix: stylesXml.slice(0, xfIdx),
+    xfsInner: xfBlock[2],
+    originals,
+    suffix: stylesXml.slice(xfIdx + xfBlock[0].length),
+    compressedB64: stylesBaseComp.compressedB64,
+    crc: stylesBaseComp.crc,
+    uncompressedSize: stylesBaseComp.uncompressedSize
+  };
+
+  return 'export default ' + JSON.stringify({
+    entries,
+    sheetXml,
+    row41Styles: extractRowStyles(41),
+    row42Styles: extractRowStyles(42),
+    styles
+  }) + ';\n';
+}
+
+function buildSf9RoutesSource() {
+  let src = fs.readFileSync(path.join(root, 'sf9-report.js'), 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(
+    sha256(src),
+    '95b291fe5e8ce7066f3c5063b889f17a36e1665e5e3b7c0aefa5b34eaad00063',
+    'Review sf9-report.js changes before updating Worker build'
+  );
+  const impFrom = "const Excel=require('exceljs');\nconst Zip=require('jszip');";
+  assert.equal(src.split(impFrom).length, 2, 'Review sf9-report.js imports');
+  src = src.replace(impFrom, () => "const { buildSf9Workbook } = require('./cloudflare-free/worker-sf9-workbook.mjs');");
+  const start = src.indexOf('async function workbook(');
+  const end = src.indexOf('\nfunction register(', start);
+  assert.ok(start > 0 && end > start, 'Review sf9-report.js workbook function boundaries');
+  src = src.slice(0, start) + 'const workbook = buildSf9Workbook;' + src.slice(end);
+  return src;
 }
 
 function computeStaticCspScriptHashes(publicDir) {
@@ -222,6 +473,10 @@ function buildSf2RoutesSource() {
     '562c9078e0a5270600b14fafd773d654b4bf974581792d58d6b0e673e45a2b15',
     'Review sf2-routes.js changes before updating Worker build'
   );
+  src = src.replace("const ExcelJS = require('exceljs');", () => "const ExcelJS = require('./cloudflare-free/worker-sf2-runtime.mjs');");
+  const accessBlock = '    try {\n      await fs.access(TEMPLATE);\n      await fs.access(MASTER);\n    } catch {';
+  assert.equal(src.split(accessBlock).length, 2, 'Review sf2-routes.js template fs.access check');
+  src = src.replace(accessBlock, () => '    try {\n      // Templates are pre-bundled in attendigo:sf2-template.\n    } catch {');
   const marker = "      if (err.code === 'UNSAFE_REPORT_PATH') return res.status(400).json({ error: 'Invalid stored report path.' });";
   assert.equal(src.split(marker).length, 2, 'Review sf2-routes.js legacy download catch');
   src = src.replace(
@@ -257,6 +512,20 @@ function build(options = {}) {
           b.onResolve({ filter: /^attendigo:static-meta$/ }, () => ({ path: 'static-meta.mjs', namespace: 'attendigo' }));
           b.onLoad({ filter: /^static-meta\.mjs$/, namespace: 'attendigo' }, () => ({
             contents: buildStaticMetaSource(),
+            loader: 'js',
+            resolveDir: root
+          }));
+
+          // Virtual pre-extracted SF2 and SF9 templates (zero runtime fs / ExcelJS parsing).
+          b.onResolve({ filter: /^attendigo:sf2-template$/ }, () => ({ path: 'sf2-template.mjs', namespace: 'attendigo' }));
+          b.onLoad({ filter: /^sf2-template\.mjs$/, namespace: 'attendigo' }, async () => ({
+            contents: await buildSf2TemplateSource(),
+            loader: 'js',
+            resolveDir: root
+          }));
+          b.onResolve({ filter: /^attendigo:sf9-template$/ }, () => ({ path: 'sf9-template.mjs', namespace: 'attendigo' }));
+          b.onLoad({ filter: /^sf9-template\.mjs$/, namespace: 'attendigo' }, async () => ({
+            contents: await buildSf9TemplateSource(),
             loader: 'js',
             resolveDir: root
           }));
@@ -328,24 +597,38 @@ function build(options = {}) {
             resolveDir: root
           }));
 
-          // Tag legacy Render-disk-only SF2 downloads for read-only fallback.
+          // Native Cloudflare Workers Free SF2 & SF9 Excel generation (zero Render fallback).
           b.onLoad({ filter: /[/\\]sf2-routes\.js$/ }, () => ({
             contents: buildSf2RoutesSource(),
             loader: 'js',
             resolveDir: root
           }));
-          // sf2-master-export.js runs top-level require.resolve('jszip', ...) which does not exist in Workers;
-          // its routes (/api/sf2/export, POST /api/sf2/submissions) are intercepted by render-fallback.mjs.
-          b.onLoad({ filter: /[/\\]sf2-master-export\.js$/ }, ({ path: p }) => {
-            const lookup = "require(require.resolve('jszip',{paths:[require.resolve('exceljs')]}))";
+          b.onLoad({ filter: /[/\\]sf2-reference-workbook\.js$/ }, ({ path: p }) => {
             const src = fs.readFileSync(p, 'utf8');
-            assert.equal(src.split(lookup).length, 2, 'Review sf2-master-export.js JSZip import');
             return {
-              contents: src.replace(lookup, () => 'null'),
+              contents: src.replace("const ExcelJS = require('exceljs');", () => "const ExcelJS = require('./cloudflare-free/worker-sf2-runtime.mjs');"),
               loader: 'js',
               resolveDir: root
             };
           });
+          b.onLoad({ filter: /[/\\]sf2-master-export\.js$/ }, ({ path: p }) => {
+            const src = fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+            assert.equal(
+              sha256(src),
+              '5d54948e4c22a2922ee4ea7770e103ce3571063b470881d777371f2b02342e4a',
+              'Review sf2-master-export.js changes before updating Worker build'
+            );
+            return {
+              contents: "module.exports = require('./cloudflare-free/worker-sf2-master.mjs');\n",
+              loader: 'js',
+              resolveDir: root
+            };
+          });
+          b.onLoad({ filter: /[/\\]sf9-report\.js$/ }, () => ({
+            contents: buildSf9RoutesSource(),
+            loader: 'js',
+            resolveDir: root
+          }));
           b.onLoad({ filter: /[/\\]private-report-files\.js$/ }, () => ({
             contents: [
               "'use strict';",
