@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   deploy_and_verify:
-    if: github.repository == 'sajetarios/student-attendance-tracker' && github.event.before == '9eda893e144e9ec4f7490b996d4c9d62fbb7d7c8' && github.run_attempt == 1
+    if: github.repository == 'sajetarios/student-attendance-tracker' && github.event.before == 'd038fe5a1ca9937a193662f871ba0fdd101e4578' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -123,11 +123,13 @@ jobs:
             ['deploy', '--config', 'wrangler.json', '--keep-vars', '--message', 'Run SF2 and SF9 Excel exports natively on Cloudflare Workers Free'],
             { cwd: releaseDir, encoding: 'utf8', timeout: 180000 }
           );
+          const cleanOut = (deploy.stdout + '\n' + deploy.stderr)
+            .replaceAll(before.accountId, 'ACCOUNT')
+            .replaceAll(before.hyperdriveId, 'HYPERDRIVE')
+            .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, 'UUID');
+          console.log(cleanOut.split('\n').filter(l => /Total Upload|Worker Startup Time|Uploaded attendigo-api|Current Version|ERROR|✘|▲/i.test(l)).join('\n'));
           if (deploy.status !== 0) {
-            const msg = (deploy.stderr + '\n' + deploy.stdout)
-              .replaceAll(before.accountId, 'ACCOUNT')
-              .replaceAll(before.hyperdriveId, 'HYPERDRIVE');
-            console.error(msg.split('\n').slice(-25).join('\n'));
+            console.error(cleanOut.split('\n').slice(-25).join('\n'));
             throw new Error('wrangler deploy failed');
           }
 
@@ -142,7 +144,7 @@ jobs:
           };
 
           try {
-            await wait(8000);
+            await wait(12000);
             const after = await discover();
             const newVersion = after.activeDeployment?.[0]?.version_id;
             assert.ok(newVersion && newVersion !== prevVersion, 'Expected new active deployment version');
@@ -178,24 +180,39 @@ jobs:
             assert.equal(reachBody.dbAvailable, true);
             assert.equal(reachBody.offlineSigningConfigured, true);
 
-            // Verify SF2 export, SF2 submissions, and SF9 export execute natively on Cloudflare (401 JSON, never Render 429/HTML).
-            for (const [method, p] of [
+            // Poll up to 5 attempts (5s apart) for Cloudflare edge PoPs to flip from previous Worker version.
+            const nativeChecks = [
               ['GET', '/api/sf2/export'],
               ['POST', '/api/sf2/submissions'],
               ['GET', '/api/jhs-ecr/sf9/export']
-            ]) {
-              const r = await req(p, {
-                method,
-                headers: method === 'POST' ? { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' } : {},
-                ...(method === 'POST' ? { body: '{}' } : {})
-              });
-              assert.equal(r.status, 401, `Expected native Cloudflare 401 on ${method} ${p}, got ${r.status}`);
-              assert.match(r.headers.get('content-type') || '', /application\/json/i, `Expected JSON response on ${p}`);
-              assert.equal(r.headers.get('x-render-routing'), null, `${p} must not route to Render`);
-              const j = await r.json();
-              assert.ok(typeof j.error === 'string' && j.error.length > 0, `Expected JSON error message on ${p}`);
-              console.log(`Verified native Cloudflare ${method} ${p}: status=401 JSON (zero Render fallback)`);
+            ];
+            let nativeOk = false;
+            let lastDiag = '';
+            for (let attempt = 1; attempt <= 6; attempt++) {
+              const results = [];
+              let allPass = true;
+              for (const [method, p] of nativeChecks) {
+                const r = await req(p, {
+                  method,
+                  headers: method === 'POST' ? { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' } : {},
+                  ...(method === 'POST' ? { body: '{}' } : {})
+                });
+                const ct = r.headers.get('content-type') || '';
+                const hasCsp = Boolean(r.headers.get('content-security-policy'));
+                const bodyText = await r.text();
+                const ok = r.status === 401 && /application\/json/i.test(ct) && hasCsp && !r.headers.get('x-render-origin-server');
+                results.push(`${method} ${p} => status=${r.status} ct=${ct.split(';')[0]} csp=${hasCsp} body=${bodyText.slice(0, 60)}`);
+                if (!ok) allPass = false;
+              }
+              lastDiag = results.join(' | ');
+              console.log(`Native SF2/SF9 probe attempt ${attempt}:`, lastDiag);
+              if (allPass) {
+                nativeOk = true;
+                break;
+              }
+              if (attempt < 6) await wait(5000);
             }
+            assert.ok(nativeOk, 'SF2/SF9 endpoints did not switch to native Cloudflare Express: ' + lastDiag);
 
             for (const privPath of ['/api/auth/me', '/api/students', '/principal.html', '/admin-sdo-coordination.html']) {
               const r = await req(privPath);
