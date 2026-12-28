@@ -1,4 +1,4 @@
-name: AttendiGo private verification
+name: AttendiGo private Worker deployment
 on:
   push:
     branches: ['migration/attendigo-worker-api-20261227']
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: github.event.before == '47f5dc31a574b23072e0441b5069901351d8cb17' && github.run_attempt == 1
+    if: github.event.before == 'dff490eb103ec778027d4f75000202cf93e8df04' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -49,7 +49,7 @@ jobs:
       - run: node cloudflare-free/stage-assets.cjs --out /tmp/attendigo-release/attendigo-assets
 
       - run: npm install --prefix /tmp/cf-cli --ignore-scripts --no-audit --no-fund wrangler@4
-      - name: Test the deployed Worker through a private service binding
+      - name: Deploy private bundle with preserved bindings
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: 'false'
@@ -67,8 +67,20 @@ jobs:
             compatibility_date:'2026-12-01',compatibility_flags:['nodejs_compat'],workers_dev:false,preview_urls:false,
             assets:{directory:'./attendigo-assets',binding:'ASSETS',run_worker_first:true,html_handling:'none'},
             durable_objects:{bindings:objects},hyperdrive:[{binding:'AUTH_DB',id:i.hyperdriveId}],
-            vars:{MAINTENANCE:'false',AUTH_ENABLED:'false',API_ENABLED:'false',SCHOOL_READS_ENABLED:'false',SCHOOL_WRITES_ENABLED:'false',
-              APP_ORIGIN:'https://attendigo.tech',RENDER_FALLBACK_ORIGIN:'https://student-attendance-tracker-jmp4.onrender.com',ATTENDIGO_PRIMARY_DATABASE:'supabase'}};
+            vars:{MAINTENANCE:'false',AUTH_ENABLED:'true',API_ENABLED:'true',SCHOOL_READS_ENABLED:'true',SCHOOL_WRITES_ENABLED:'true',ATTENDIGO_ENABLE_MFA_ENROLLMENT:'true',ATTENDIGO_REQUIRE_PRIVILEGED_MFA:'false',ENABLE_CLASS_QR_PIN_CHECKIN:'true',
+              APP_ORIGIN:'https://attendigo.tech',RENDER_FALLBACK_ORIGIN:'https://student-attendance-tracker-jmp4.onrender.com',ATTENDIGO_PRIMARY_DATABASE:'supabase',PARENT_PUSH_VAPID_SUBJECT:'https://attendigo.tech'}};
+          writeFileSync('/tmp/attendigo-release/wrangler.json',JSON.stringify(config));
+          const p=spawnSync('/tmp/cf-cli/node_modules/.bin/wrangler',['deploy','--config','/tmp/attendigo-release/wrangler.json','--keep-vars','--message','Private AttendiGo parity build 6885207'],{cwd:'/tmp/attendigo-release',encoding:'utf8',timeout:180000});
+          if(p.status!==0){
+            const msg=(p.stderr+' '+p.stdout).replaceAll(i.accountId,'ACCOUNT').replaceAll(i.hyperdriveId,'DB');
+            console.log(msg.split('\n').filter(l=>/error|failed|code:|invalid|not found|permission|migration|missing|unsupported|limit|exceeds|EACCES|ENOENT|scandir|denied|expected|requires|cannot|binding|must be/i.test(l)).slice(-15).join('\n'));
+            throw Error('Private deployment failed');
+          }
+          const j=await discover();
+          if(j.activeDeployment[0]?.version_id===i.activeDeployment[0]?.version_id||j.workerSubdomain?.enabled!==false||j.workerSubdomain?.previews_enabled!==false||!j.workerBindings.some(b=>b.type==='assets')||!secrets.every(s=>j.workerBindings.some(b=>b.name===s.name&&b.type==='secret_text')))throw Error('Verify deployed version and bindings');
+          console.log('Private release verified with assets and preserved encrypted bindings');
+          console.log('Proxied public hosts', ['attendigo.tech','www.attendigo.tech'].map(h=>j.dnsRecords.some(d=>d.name===h&&d.proxied)));
+          console.log('Existing zone patterns',j.workerRoutes.filter(r=>/^(https?:\/\/)?(www\.)?attendigo\.tech\//.test(r.pattern)).map(r=>r.pattern));
           import {spawn} from 'node:child_process';
           import {setTimeout as wait} from 'node:timers/promises';
           import {readFileSync} from 'node:fs';
@@ -77,7 +89,7 @@ jobs:
           const origin='https://attendigo.tech';
           const smoke=async (info,enabled)=>{
             writeFileSync(dir+'/probe.json',JSON.stringify({name:'attendigo-local-check',main:'probe.mjs',account_id:info.accountId,compatibility_date:'2026-12-01',services:[{binding:'APP',service:'attendigo-api',remote:true}]}));
-            writeFileSync(dir+'/probe.mjs',`export default {fetch(req,env){const u=new URL(req.url);return env.APP.fetch(new Request('https://attendigo.tech'+u.pathname+u.search,{method:req.method,redirect:'manual'}))}}`);
+            writeFileSync(dir+'/probe.mjs',`export default {fetch(req,env){const u=new URL(req.url);if(u.pathname==="/check-render")return fetch("https://student-attendance-tracker-jmp4.onrender.com/health",{redirect:"manual"});return env.APP.fetch(new Request('https://attendigo.tech'+u.pathname+u.search,{method:req.method,redirect:'manual'}))}}`);
             const child=spawn(cli,['dev','--config','probe.json','--ip','127.0.0.1','--port','8799'],{cwd:dir,stdio:['ignore','pipe','pipe'],detached:true});
             let output='';
             for(const pipe of [child.stdout,child.stderr]) pipe.on('data',c=>output+=c);
@@ -93,7 +105,12 @@ jobs:
                 if(n>10)break;
               }
               if(!ok)throw Error('Private health failed');
-              for(const path of ['/portal-login.html','/sw.js','/api/auth/me','/api/students','/api/offline/reachability']){
+              const legacy=await get('/check-render').catch(()=>null);
+              console.log('Render via Workers',legacy?.status,(await legacy?.json().catch(()=>null))?.database==='reachable');
+              for(const host of ['https://attendigo.tech','https://student-attendance-tracker-jmp4.onrender.com']){
+                try{const r=await fetch(host+'/health',{signal:AbortSignal.timeout(50000),redirect:'manual'});console.log('Baseline',host,r.status,(await r.json().catch(()=>null))?.database==='reachable')}catch(e){console.log('Baseline',e.name,e.cause?.code)}
+              }
+              for(const path of ['/portal-login.html','/sw.js','/api/auth/me','/api/students','/api/school/entitlements','/api/offline/snapshot','/api/offline/reachability']){
                 const res=await get(path);
                 console.log('Private response',path,res.status);
                 if(!path.startsWith('/api/')){
@@ -108,13 +125,8 @@ jobs:
               throw e;
             }finally{try{process.kill(-child.pid,'SIGTERM')}catch{}}
           };
-          
-          console.log('Proxied public hosts', ['attendigo.tech','www.attendigo.tech'].map(h=>i.dnsRecords.some(d=>d.name===h&&d.proxied)));
-          console.log('Zone patterns',i.workerRoutes.filter(r=>r.pattern.includes('attendigo.tech')).map(r=>r.pattern));
-          if(!i.workerBindings.some(b=>b.type==='assets'))throw Error('No asset binding');
-          console.log('www DNS record types',i.dnsRecords.filter(d=>d.name==='www.attendigo.tech').map(d=>d.type));
-          for(const host of ['attendigo.tech','www.attendigo.tech','student-attendance-tracker-jmp4.onrender.com']){
-            try{const r=await fetch('https://'+host+'/health',{redirect:'manual',signal:AbortSignal.timeout(12000)});console.log('Baseline',host,r.status,new URL(r.headers.get('location')||r.url,r.url).hostname)}catch(e){console.log('Baseline',host,e.cause?.code||'unreachable')}
-          }
-          await smoke(i,false);
+          console.log('Current scripts',[...new Set(j.workerRoutes.filter(r=>r.pattern.startsWith('https://attendigo.tech/')).map(r=>r.script))]);
+          console.log('www target is Render',j.dnsRecords.some(d=>d.name==='www.attendigo.tech'&&d.content.endsWith('.onrender.com')));
+          await wait(12000);
+          await smoke(j,true);
           JS
