@@ -11,23 +11,16 @@ jobs:
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
-      - name: Build disabled authentication module without credentials
+      - name: Build disabled school API module without credentials
         shell: bash
         run: |
           set -euo pipefail
           git init --quiet
-          git fetch --quiet --depth 1 https://github.com/sajetarios/student-attendance-tracker.git 5e656cadcff4e7872eb4707271986a64e66b9a0a
-          git checkout --quiet --detach 5e656cadcff4e7872eb4707271986a64e66b9a0a
+          git fetch --quiet --depth 1 https://github.com/sajetarios/student-attendance-tracker.git 05931b4c14939665aad80bde53b95519b9509a3e
+          git checkout --quiet --detach 05931b4c14939665aad80bde53b95519b9509a3e
           npm ci --ignore-scripts --no-audit --no-fund
           npm install --no-save --ignore-scripts --no-audit --no-fund esbuild@0.28.2
           node --test cloudflare-free/production-health.test.mjs
-          cd cloudflare-free
-          node <<'NODE'
-          require('./bundle.cjs').bundle({
-            entryPoints:['private-api.mjs'],minify:true,
-            conditions:['workerd','worker'],external:['cloudflare:sockets','cloudflare:workers']
-          }).then(r=>require('node:fs').writeFileSync('../private.mjs',r.outputFiles[0].text))
-          NODE
-          cd ..
+          node cloudflare-free/school-build.cjs >private.mjs
           sha256sum private.mjs
-          echo 'cbdb70f9eaed7cf67c96587f85fa0f8267e953fc1ffff94318395655f43f5f65  private.mjs' | sha256sum -c -
+          echo 'aa985f59f9aeb0447df4197765ff98eb38d2c5834830fa4d4c872606eda24466  private.mjs' | sha256sum -c -
